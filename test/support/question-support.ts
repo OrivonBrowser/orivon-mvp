@@ -3,6 +3,7 @@
 // after the guard that keeps a stray click or key from landing on it.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
+import type { QuestionChange, QuestionResult, QuestionSpec } from '../../src/main/shell/question/question-spec.js'
 import { delay, popoverShown, waitFor } from './smoke-helpers.mjs'
 
 type App = ElectronApplication
@@ -82,6 +83,19 @@ export interface QuestionText {
   choices: string[]
   /** The line under the switches, when it shows. */
   note: string
+  /** The asker's score badge beside the origin (`L4 \u00b7 Attila`, `Not rated`), empty when there is none. */
+  badge: string
+  /** The short lines under the message. */
+  facts: string[]
+  /** The words of the link under them, empty when the question has none. */
+  link: string
+  /** The words of the risk chip of each switch row, in order (empty for a row with none), then the question's own. */
+  risks: string[]
+  /** The line above the buttons that says which need two presses, empty when none does. */
+  doubleNote: string
+  /** The entries of a pick-one list, and which of them is selected. */
+  options: string[]
+  picked: string
 }
 
 /** What the panel says, as the person reads it. */
@@ -96,9 +110,49 @@ export async function readQuestion (page: Page): Promise<QuestionText> {
       buttons: Array.from(document.querySelectorAll('.q .btn-row .btn')).map((button) => button.textContent ?? ''),
       warning: document.querySelector('.q.q-warning') !== null,
       choices: Array.from(document.querySelectorAll('.q .q-choice .q-choice-message')).map((row) => row.textContent ?? ''),
-      note: (document.querySelector('.q .q-note') as HTMLElement | null)?.hidden === false ? document.querySelector('.q .q-note')?.textContent ?? '' : ''
+      note: (document.querySelector('.q .q-note') as HTMLElement | null)?.hidden === false ? document.querySelector('.q .q-note')?.textContent ?? '' : '',
+      badge: text('.q .q-badge-text'),
+      facts: Array.from(document.querySelectorAll('.q .q-fact')).map((fact) => fact.textContent ?? ''),
+      link: text('.q .q-link'),
+      risks: Array.from(document.querySelectorAll('.q .q-choice, .q .q-message-row')).map((row) => row.querySelector('.q-chip')?.textContent ?? ''),
+      doubleNote: text('.q .q-double'),
+      options: Array.from(document.querySelectorAll('.q .q-option .q-option-message')).map((row) => row.textContent ?? ''),
+      picked: document.querySelector('.q .q-option.on .q-option-message')?.textContent ?? ''
     }
   })
+}
+
+/** What each row of the panel says under its words, by its words: the lines of its detail as drawn, and how many elements it holds (none when it is text alone). */
+export async function readChoiceDetails (page: Page): Promise<Array<{ message: string, lines: string[], elements: number }>> {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).map((row) => {
+    const detail = row.querySelector('.q-choice-detail')
+    return { message: row.querySelector('.q-choice-message')?.textContent ?? '', lines: (detail?.textContent ?? '').split('\n').filter((line) => line !== ''), elements: detail?.querySelectorAll('*').length ?? 0 }
+  }))
+}
+
+/** The number boxes of the rows that ask one (a daily budget): the choice each belongs to, the words around the box, what it holds and whether it is greyed. */
+export async function readAmounts (page: Page): Promise<Array<{ choice: string, before: string, value: string, after: string, disabled: boolean }>> {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).flatMap((row) => {
+    const input = row.querySelector('.q-amount-input') as HTMLInputElement | null
+    if (input === null) return []
+    return [{ choice: (row.querySelector('.q-switch') as HTMLElement | null)?.dataset['choice'] ?? '', before: row.querySelector('.q-amount-before')?.textContent ?? '', value: input.value, after: row.querySelector('.q-amount-after')?.textContent ?? '', disabled: input.disabled }]
+  }))
+}
+
+/** Types `text` into the number box of this row and presses Enter, as a person does, and returns what the box shows after the panel has read it back inside the row's bounds (it does so as the key is handled). */
+export async function typeAmount (page: Page, choice: string, text: string): Promise<string> {
+  const input = page.locator(`.q .q-choice:has(.q-switch[data-choice="${choice}"]) .q-amount-input`)
+  await input.fill(text)
+  await input.press('Enter')
+  return await input.inputValue()
+}
+
+/** Types `text` into the number box of the one row a question draws with no switch (a row that is always on), as `typeAmount` does for a row with one. */
+export async function typeFixedAmount (page: Page, text: string): Promise<string> {
+  const input = page.locator('.q .q-choice.fixed .q-amount-input')
+  await input.fill(text)
+  await input.press('Enter')
+  return await input.inputValue()
 }
 
 /** Switches the row of this capability on (or off again) in the panel that is on screen. */
@@ -108,20 +162,95 @@ export async function switchRow (page: Page, capability: string, on = true): Pro
   await page.waitForSelector(`.q .q-switch[data-choice="${capability}"][aria-checked="${String(on)}"]`)
 }
 
+/** The line above the buttons once it reads `expected` (it follows a switch by a round trip through main), or what it reads when that does not happen. */
+export async function waitDoubleNote (page: Page, expected: string): Promise<string> {
+  await waitFor(async () => (await readQuestion(page)).doubleNote === expected)
+  return (await readQuestion(page)).doubleNote
+}
+
 /** The capability ids of the panel's rows, and which of them are switched on. */
 export async function readSwitches (page: Page): Promise<Array<{ capability: string, on: boolean }>> {
   return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-switch')).map((control) => ({ capability: (control as HTMLElement).dataset['choice'] ?? '', on: control.getAttribute('aria-checked') === 'true' })))
 }
 
-/** Waits out the guard, then presses the button with this label. The panel may already be gone by the time the click settles. */
-export async function answerQuestion (app: App, label: string): Promise<void> {
-  const page = await waitQuestion(app)
-  await page.waitForSelector('.q:not(.arming)')
+const gone = (error: unknown): boolean => /closed|destroyed|detached/.test(String(error))
+
+/** What a press came to: the panel closed on it, it waits for a second press, or it only drew the hint to arrive first. */
+type Pressed = 'answered' | 'again' | 'hint' | 'nothing'
+
+async function outcomeOf (page: Page): Promise<Pressed> {
   try {
-    await page.click(`.q .btn-row .btn:text-is("${label}")`)
+    return await page.evaluate(() => new Promise<Pressed>((resolve) => {
+      const started = Date.now()
+      const look = (): void => {
+        if (document.querySelector('.q .btn.pressed') !== null) { resolve('again'); return }
+        if ((document.querySelector('.q .q-hint')?.textContent ?? '') !== '') { resolve('hint'); return }
+        if (document.querySelector('.q') === null) { resolve('answered'); return }
+        if (Date.now() - started > 1_000) { resolve('nothing'); return }
+        setTimeout(look, 25)
+      }
+      look()
+    }))
   } catch (error) {
-    if (!/closed|destroyed/.test(String(error))) throw error
+    if (gone(error)) return 'answered'
+    throw error
   }
+}
+
+/**
+ * Presses the button at `selector` the way a person does. Main arms a double-press button only when the pointer arrives
+ * on it after the guard, so the pointer is moved onto another element and then onto the button; the press is then made
+ * again while the panel announces a double press, and from the start again when it only showed the hint. A panel that
+ * closes under the click is the answer. The panel must already be past its guard (`.q:not(.arming)`).
+ */
+async function pressButton (page: Page, selector: string, timeout = 20_000): Promise<void> {
+  const deadline = Date.now() + timeout
+  try {
+    while (Date.now() < deadline) {
+      await page.locator('.q .q-message').first().hover({ timeout })
+      const button = page.locator(selector)
+      await button.hover({ timeout })
+      await button.click({ timeout })
+      const outcome = await outcomeOf(page)
+      if (outcome === 'hint') continue
+      if (outcome === 'again') await page.locator(selector).click({ timeout })
+      return
+    }
+  } catch (error) {
+    if (!gone(error)) throw error
+  }
+}
+
+/**
+ * The `data-button` index of the button with this label. A panel that has none says what it does show, so a failing spec names the question it met instead
+ * of the one it waited for.
+ */
+async function indexOfLabel (page: Page, label: string): Promise<string | undefined> {
+  try {
+    return (await page.locator(`.q .btn-row .btn:text-is("${label}")`).first().getAttribute('data-button', { timeout: 3_000 })) ?? undefined
+  } catch (error) {
+    if (gone(error)) throw error
+    const shown = await readQuestion(page).catch(() => undefined)
+    throw new Error(`no button labelled ${label}: the panel shows ${shown === undefined ? 'nothing readable' : JSON.stringify({ title: shown.title, buttons: shown.buttons })}`)
+  }
+}
+
+/** Presses the button with this label of a panel already past its guard (twice while the panel asks for a double press). The panel may already be gone by the time the click settles. */
+export async function pressLabelled (page: Page, label: string): Promise<void> {
+  try {
+    const index = await indexOfLabel(page, label)
+    if (index === undefined) throw new Error(`no button labelled ${label}`)
+    await pressButton(page, `.q .btn-row .btn[data-button="${index}"]`)
+  } catch (error) {
+    if (!gone(error)) throw error
+  }
+}
+
+/** Waits out the guard, then presses the button with this label (twice while the panel asks for a double press). `timeoutMs` is how long the question may take to appear. */
+export async function answerQuestion (app: App, label: string, timeoutMs?: number): Promise<void> {
+  const page = await waitQuestion(app, timeoutMs)
+  await page.waitForSelector('.q:not(.arming)')
+  await pressLabelled(page, label)
 }
 
 /** Waits for the panel and answers it, returning what it said first. */
@@ -133,15 +262,11 @@ export async function answerAndRead (app: App, label: string): Promise<QuestionT
 }
 
 /** Waits for the panel and presses its first listed button, the accepting one in every consent question (`Allow`, or `Grant all` where the question is a panel of switches), returning what it said first. */
-export async function answerAccepting (app: App): Promise<QuestionText> {
-  const page = await waitQuestion(app)
+export async function answerAccepting (app: App, timeoutMs?: number): Promise<QuestionText> {
+  const page = await waitQuestion(app, timeoutMs)
   const said = await readQuestion(page)
   await page.waitForSelector('.q:not(.arming)')
-  try {
-    await page.click('.q .btn-row .btn[data-button="0"]')
-  } catch (error) {
-    if (!/closed|destroyed/.test(String(error))) throw error
-  }
+  await pressButton(page, '.q .btn-row .btn[data-button="0"]')
   return said
 }
 
@@ -160,7 +285,8 @@ export async function answeringWith<T> (app: App, label: string, work: Promise<T
       if (page === undefined) { await delay(100); continue }
       try {
         await page.waitForSelector('.q:not(.arming)', { timeout: 3_000 })
-        await page.click(`.q .btn-row .btn:text-is("${label}")`, { timeout: 3_000 })
+        const index = await indexOfLabel(page, label)
+        if (index !== undefined) await pressButton(page, `.q .btn-row .btn[data-button="${index}"]`, 3_000)
       } catch {
         // The panel closed under the click, or `work` ended it: the loop's own check decides whether to go on.
       }
@@ -190,7 +316,7 @@ export function answerEveryQuestion (app: App): { seen: QuestionText[], stop: ()
         if (page === undefined) continue
         await page.waitForSelector('.q:not(.arming) .btn-row .btn', { timeout: 3_000 })
         const said = await readQuestion(page)
-        await page.click('.q .btn-row .btn[data-button="0"]', { timeout: 3_000 })
+        await pressButton(page, '.q .btn-row .btn[data-button="0"]', 3_000)
         seen.push(said)
       } catch {
         // The panel closed under the click, or the app is closing: the loop's own check decides whether to go on.
@@ -198,4 +324,39 @@ export function answerEveryQuestion (app: App): { seen: QuestionText[], stop: ()
     }
   })()
   return { seen, stop: () => { stopped = true } }
+}
+
+/** Puts any question to the person in the tab in front, through the e2e build's test hook (`src/main/shell/question/question-test-hook.ts`); the panel is then driven as a person drives it. `change` is applied to the open question once the panel has drawn it. */
+export async function askDevQuestion (app: App, spec: QuestionSpec, change?: QuestionChange): Promise<void> {
+  const asked = await app.evaluate((_electron, wanted) => {
+    const hook = (globalThis as unknown as { __orivonDevAskQuestion?: { ask: (spec: unknown, change?: unknown) => void } }).__orivonDevAskQuestion
+    hook?.ask(wanted.spec, wanted.change)
+    return hook !== undefined
+  }, { spec, change })
+  expect(asked, 'the e2e build has the question test hook').toBe(true)
+}
+
+/** Presses the link of the question on screen, which does something for the person and leaves the question open. */
+export async function pressQuestionLink (page: Page): Promise<void> {
+  await page.locator('.q .q-link').click()
+}
+
+/** How many times the link of a question asked through the test hook has been pressed. */
+export async function devQuestionLinksPressed (app: App): Promise<number> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAskQuestion?: { links: { pressed: number } } }).__orivonDevAskQuestion?.links.pressed ?? 0)
+}
+
+/** The answers the test hook's questions have been given so far, oldest first. */
+export async function devQuestionResults (app: App): Promise<QuestionResult[]> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevAskQuestion?: { results: unknown[] } }).__orivonDevAskQuestion?.results ?? []) as QuestionResult[]
+}
+
+/** The panel's card sits whole inside its own view: nothing is clipped at an edge and nothing scrolls. */
+export async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string }> {
+  const m = await panel.evaluate(() => {
+    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
+    const root = document.documentElement
+    return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
+  })
+  return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
 }

@@ -1,0 +1,36 @@
+/* The Web3 mark card. The mark and the "!" come from ../../pages/shared/web3-marks.css, the one stylesheet the address bar draws
+   them from; the buttons at the foot are the Web3 Score card's own. */
+
+body[data-overlay='mark-card'] .wm { padding: 16px 18px 12px; }
+body[data-overlay='mark-card'] .wm-head { display: flex; align-items: center; gap: 8px; }
+body[data-overlay='mark-card'] .wm-head .web3-shield { width: 20px; height: 20px; color: var(--wink-dim); }
+body[data-overlay='mark-card'] .sheet-title { margin: 0; }
+body[data-overlay='mark-card'] .wm-mark { margin: 12px 0 8px; }
+body[data-overlay='mark-card'] .wm-marks { display: inline-flex; align-items: center; gap: 8px; }
+body[data-overlay='mark-card'] .wm-verdict { margin: 0 0 10px; line-height: 1.5; }
+
+body[data-overlay='mark-card'] .wm-facts { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='mark-card'] .wm-fact dt { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='mark-card'] .wm-fact dd { margin: 2px 0 0; overflow-wrap: anywhere; word-break: break-word; line-height: 1.4; }
+
+body[data-overlay='mark-card'] .wm-warnings {
+  margin: 12px 0 0;
+  padding: 8px 10px 8px 26px;
+  border-radius: 8px;
+  color: var(--wdanger);
+  background: color-mix(in srgb, var(--wdanger) 10%, transparent);
+  line-height: 1.45;
+}
+body[data-overlay='mark-card'] .wm-unprotected {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--wborder);
+  color: var(--wink-dim);
+  font-size: 12px;
+  line-height: 1.45;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-overlay='mark-card'] .wm-warnings { color: color-mix(in srgb, var(--wdanger) 45%, white); }
+}
+body[data-overlay='mark-card'] .wm-foot { display: flex; justify-content: space-between; margin-top: 12px; }
+body[data-overlay='mark-card'] .wm-foot .link-btn { padding-left: 0; padding-right: 0; }

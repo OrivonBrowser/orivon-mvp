@@ -4,6 +4,7 @@ import { requestSlot } from '../overlays/tab-slots.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { partitionAfterFileBlock } from '../local-files/partition.js'
 import { loadRefusals } from '../route/load-refusals.js'
+import { bridgeSheetWordFor } from '../route/bridge/bridge-sheet.js'
 import { whenTold } from '../route/proxy-mirror/mirror-status.js'
 import { relayReasonFor } from '../route/name-relay/relay-status.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
@@ -27,6 +28,7 @@ export const installLoadErrors: ShellInstaller = {
       online: () => net.isOnline(),
       method: failedMethod,
       relay: (url, code) => code === TUNNEL_FAILED ? relayReasonFor(url) : undefined,
+      bridge: (contents, url, code) => bridgeSheetWordFor(contents.session, url, code),
       movesTab: (partition, url, code) => partitionAfterFileBlock(url, code, true, partition) !== undefined
     }
     services.tabLifecycle.subscribe({

@@ -14,7 +14,7 @@ No installer. No account. No Orivon server in the path of using it.
 
 [![Release](https://img.shields.io/github/v/release/OrivonBrowser/orivon-mvp?include_prereleases&label=release&color=6d3ff2)](https://github.com/OrivonBrowser/orivon-mvp/releases/latest)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-a7e638)](docs/known-limitations.md)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-6d3ff2)](LICENSE)
+[![Licence: BUSL-1.1](https://img.shields.io/badge/licence-BUSL--1.1-6d3ff2)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-1fb4ff)](#download)
 [![CI](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml)
 
@@ -109,7 +109,7 @@ through the same grants. Nothing an app ships runs as machine code on your syste
 
 Nothing of ours sits between you and an app. No account, no cloud: your keys and data stay on your
 machine. Usage statistics and bug reports go to a small endpoint we run, and only if you say yes.
-Copyleft under the AGPL, so it stays that way.
+The source is public, and each version becomes AGPL a year after its release, so it stays that way.
 
 </td>
 </tr>
@@ -194,9 +194,10 @@ flowchart LR
 | 3 | Its code is open source and runs nothing external without your informed consent | Web2.5 |
 | 4 | Trustless in its operations and connections | Web3 |
 
-Levels 1 and 2 are measured by your own machine. Levels 3 and 4 are judged by the score provider you
-pick in Settings, and a lookup names a group of sites rather than the one you are on. Orivon's own
-provider is the default, and you can choose another or none.
+Levels 1 and 2 are measured by your own machine. Levels 3 and 4 are judged by the score providers you
+have on in Integrations, and a lookup names a group of sites rather than the one you are on. Orivon's own
+provider is the default; you can add others, put them in the order you trust them, or turn them all off. The level shown is the
+first provider's that judged the site, named.
 
 ## For developers
 
@@ -264,6 +265,9 @@ irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/rele
 release's AppImage unpacked once so that it starts as fast as the `.deb`, a menu entry and an icon), and opens it. Run it again to update.
 It needs what a desktop already has (GTK 3, NSS, ALSA, GBM) and names what is missing. The AppImage run by itself also
 needs FUSE (package `fuse3` or `fuse`): where it cannot mount, start it with `--appimage-extract-and-run`.
+**On Ubuntu 24.04 and other systems that do not let a program make a user namespace, this install and the AppImage run
+with Chromium's sandbox off**, which the installer and a bar in the browser say; the `.deb` keeps it on
+([details](docs/known-limitations.md#packages)).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash
@@ -284,20 +288,26 @@ git clone https://github.com/OrivonBrowser/orivon-mvp.git
 cd orivon-mvp
 npm install
 npm start         # your real profile, as an installed build
-# npm run dev     # hot reload, on a throwaway profile each launch
+# npm run dev     # developer mode, on a throwaway profile each launch
 ```
 
 You need Node.js 22.13 or newer and no compiler. [`docs/development/setup.md`](docs/development/setup.md)
 is the full account: prerequisites, the commands, the profiles and the traps.
+
+The install also downloads the files of the local nodes and light clients from IPFS gateways, each
+checked against its pinned hash. When no gateway gives a build, the launch does not wait for it: one line
+names the node and how to provide its files by hand, the node stays off, and the next launches skip it for
+six hours (`node scripts/build/fetch-local-nodes.mjs --retry` asks again at once).
 
 ## Roadmap
 
 **Now:** a full browser shell with profiles, private windows and Chrome extensions · the capability
 broker and a Node.js layer · the app loader with hash-pinned apps · `.eth` names and
 `ipfs://` / `ipns://` content verified on your machine · the Web3 Score with providers you choose ·
+a built-in wallet for Ethereum, Bitcoin and Nostr that confirms every signature on its own sheet ·
 packages for Linux, Windows and macOS.
 
-**Expected next, with no promise and no date:** a native wallet is on the way · signed self-update ·
+**Expected next, with no promise and no date:** payments a site asks for, routed across coins and swaps · signed self-update ·
 Orivon Explore as a directory of apps · more ported apps.
 
 **Later:** mobile · cross-device sync · stronger sandboxing of untrusted apps · native desktop apps
@@ -330,8 +340,11 @@ issue privately, as [`SECURITY.md`](SECURITY.md) describes, never in a public is
 
 ## Licence
 
-[AGPL-3.0-only](LICENSE). Copyright (C) 2026 Davide Martinico.
+[Business Source License 1.1](LICENSE) (`BUSL-1.1`). Copyright (C) 2026 Davide Martinico.
 
-Use it, fork it, build on it. If you distribute a modified version, or let others use one over a
-network, its complete source goes out under the same licence. [`vendor/`](vendor/) holds
+Use it, change it, and build apps, sites and integrations for it, for any purpose except one:
+offering it, or a work made from it, in a commercial product or service that competes with Orivon.
+[`LICENSE`](LICENSE) says exactly what that covers, and where to ask for other terms. Each version
+becomes [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html) one year after its release, and
+a version first released under AGPL-3.0-only keeps that licence. [`vendor/`](vendor/) holds
 third-party code under its own licences, beside each package: GPL-3.0, MIT and BSD-3-Clause.

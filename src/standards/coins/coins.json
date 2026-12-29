@@ -1,0 +1,90 @@
+[
+  {
+    "format": "orivon-coin/1",
+    "code": "ETH_0_1",
+    "provenBy": "ETH_NET_0_1",
+    "payloadTypes": [
+      "eth-transaction",
+      "eth-personal-message",
+      "eth-typed-data"
+    ],
+    "names": [
+      "ethereum"
+    ],
+    "requires": {
+      "scheme": "secp256k1-ecdsa",
+      "capabilities": [
+        "sign"
+      ],
+      "keyList": [
+        "m/44'/60'/{*}"
+      ]
+    }
+  },
+  {
+    "format": "orivon-coin/1",
+    "code": "BTC_0_1",
+    "confirmations": 1,
+    "payloadTypes": [
+      "btc-psbt",
+      "btc-bip322",
+      "btc-bip137",
+      "btc-swap-refund"
+    ],
+    "names": [
+      "webln"
+    ],
+    "lists": [
+      "btc_providers"
+    ],
+    "formats": [
+      "p2wpkh",
+      "p2tr",
+      "p2wpkh-testnet",
+      "p2tr-testnet",
+      "p2wpkh-regtest",
+      "p2tr-regtest"
+    ],
+    "invoices": {
+      "form": "bolt11",
+      "code": "LN_0_1",
+      "asset": "BTC"
+    },
+    "requires": {
+      "scheme": "secp256k1-ecdsa",
+      "capabilities": [
+        "sign"
+      ],
+      "keyList": [
+        "m/84'/{*}",
+        "m/86'/{*}"
+      ],
+      "reserved": [
+        "m/44'/0'/{*}",
+        "m/44'/1'/{*}",
+        "m/49'/0'/{*}",
+        "m/49'/1'/{*}"
+      ]
+    }
+  },
+  {
+    "format": "orivon-coin/1",
+    "code": "NOSTR_0_1",
+    "payloadTypes": [
+      "nostr-event"
+    ],
+    "names": [
+      "nostr"
+    ],
+    "requires": {
+      "scheme": "secp256k1-schnorr",
+      "capabilities": [
+        "sign",
+        "nip44-v2"
+      ],
+      "keyList": [
+        "m/44'/1237'/{*}"
+      ]
+    }
+  }
+]

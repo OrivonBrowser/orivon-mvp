@@ -7,6 +7,7 @@ import { originHash, partitionFor } from '../../../broker/grants/origin-hash.js'
 import { LocalFileApps, installLocalFileApps } from '../../local-files/local-file-apps.js'
 import { LOCAL_FILES_PARTITION } from '../../local-files/partition.js'
 import { createSubsystemContext } from '../../registry.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // session-attribution.ts's own subsystem reaches into electron (app, session)
 // at module scope and imports ../shell/tab-view.js, which itself imports
@@ -194,7 +195,8 @@ describe('senderAttributed -- an app the verifier hands to the shell runs in the
   // A host a protocol serves: the shared session reaches the app's handler through the verifier, so no partition of its own.
   const KEPT = 'https://kept.eth'
   const keptOldPartition = session.fromPartition(partitionFor(originFromUrl(KEPT) as string))
-  afterEach(() => { served.delete(KEPT); setSiteRoutes(undefined) })
+  beforeEach(() => { routeDomains('eth') })
+  afterEach(() => { served.delete(KEPT); setSiteRoutes(undefined); routeNothing() })
 
   /** A tab view of the app: it carries the app-tab flag, registers with the subsystem, and commits `url`, answered by the shell or by the network. */
   function appTab (attributed: (sender: unknown, origin: string) => boolean, register: (wc: FakeWebContents) => void, inSession: unknown, options: { answered?: boolean, flagged?: boolean, url?: string } = {}): { wc: FakeWebContents, commit: (answered?: boolean) => void } {
@@ -249,7 +251,9 @@ describe('senderAttributed -- an app the verifier hands to the shell runs in the
       pagesOf: () => Array.from({ length: websitePages }, () => ({})),
       isOwnDocument: () => false,
       isEntering: () => false,
+      committedAt: () => undefined,
       reload: async () => {},
+      renew: async () => {},
       becameOwn: async () => {},
       clear: async () => {},
       limits: { hostMs: 50, pageMs: 50, enteringMs: 50, clearMs: 50 },
@@ -497,7 +501,7 @@ describe('senderAttributed -- an app the verifier hands to the shell runs in the
   it('follows the tunnel choice of the tab the document is in, as a website does', () => {
     served.add(KEPT)
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => 'nym', kindShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed, register } = attributionRig()
     const inDefault = appTab(attributed, register, DEFAULT_SESSION)
     Object.assign(inDefault.wc, { id: 7 })
@@ -590,7 +594,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('attributes a document in the profile the tab\'s choice calls for, and not one in the default session', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, kindShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: (id) => id === 7 ? 'nym' : undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed } = attributionRig()
     expect(attributed(tunnelTab(NYM).wc, OTHER)).toBe(true)
     expect(attributed(tunnelTab(DEFAULT_SESSION).wc, OTHER)).toBe(false)
@@ -598,7 +602,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('attributes a document of a tab with no choice in the default session as it always did', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => undefined, kindShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed } = attributionRig()
     expect(attributed(tunnelTab(DEFAULT_SESSION).wc, OTHER)).toBe(true)
     expect(attributed(tunnelTab(NYM).wc, OTHER)).toBe(false)
@@ -606,7 +610,7 @@ describe('senderAttributed -- a tab with a tunnel choice puts every website in t
 
   it('records the verdict at the commit with the choice the tab had then', () => {
     setSiteRoutes({ profileFor: () => undefined })
-    setTabTunnelSource({ choiceOfContents: () => 'nym', kindShowing: () => undefined })
+    setTabTunnelSource({ choiceOfContents: () => 'nym', choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
     const { attributed, register } = attributionRig()
     const { wc, commit } = tunnelTab(NYM)
     register(wc)

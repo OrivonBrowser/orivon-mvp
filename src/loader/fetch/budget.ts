@@ -105,10 +105,21 @@ export const VERIFIER_IDLE_TIMEOUT_MS = 5 * 60_000
  * deadline. FETCH_IDLE_TIMEOUT_MS stops one stuck request; this stops a
  * peer that trickles one byte just inside the idle deadline forever (the
  * T11b duration-axis DoS the streaming byte budget closes along the memory
- * axis). 30 minutes lets a full MAX_BUNDLE_BYTES (512 MiB) bundle arrive at
- * about 300 KB/s. AI-recommended and uncalibrated, same caveat as above.
+ * axis). What has arrived buys more time (`LEAST_BYTES_PER_SECOND`), so a
+ * large bundle on a slow line ends when it is whole, never at the deadline.
+ * AI-recommended and uncalibrated, same caveat as above.
  */
 export const BUNDLE_TIMEOUT_MS = 30 * 60_000
+
+/** Past `BUNDLE_TIMEOUT_MS` a download goes on for as long as it has come in at this rate or faster since. Uncalibrated, same caveat as above. */
+export const LEAST_BYTES_PER_SECOND = 64 * 1024
+
+/**
+ * What a site may download before the person has answered whether it may run
+ * as an app: opening a page is not an answer, and must not fill a disk. Once
+ * they say yes a bundle takes what the disk has room for.
+ */
+export const UNANSWERED_BUNDLE_BYTES = 512 * 1024 * 1024
 
 /**
  * Why one fetch (or the install-origin guard's own resolution) did not
@@ -124,7 +135,7 @@ export interface FetchBundleRejected {
   readonly reason: string
   /** A fault that may pass on its own (a gateway's 502/503/504, a dropped connection): worth fetching again, and, once the attempts run out, a failed download rather than a bad bundle. */
   readonly transient?: true
-  /** The bundle (or a file of it) is larger than Orivon allows: no gateway will make it smaller. */
+  /** A file is larger than Orivon allows, or the bundle than the disk (or an unanswered question) leaves room for: no gateway will make it smaller. */
   readonly tooLarge?: true
   /** The verifier proved the content is not what its name or address names (`FAILURE_HEADER`): a real integrity failure, never a fault that passes. */
   readonly integrity?: true
@@ -151,27 +162,38 @@ const TRANSIENT_STATUSES: ReadonlySet<number> = new Set([502, 503, 504])
 /**
  * The bundle's byte budget, shared by every asset fetch running at once:
  * each chunk is taken from it as it arrives, in one synchronous step, so
- * concurrent fetches can never together exceed MAX_BUNDLE_BYTES.
+ * concurrent fetches can never together exceed it.
  */
 export class ByteBudget {
-  #remaining: number
+  #total: number
+  #taken = 0
   constructor (total: number) {
-    this.#remaining = total
+    this.#total = total
   }
 
   get remaining (): number {
-    return this.#remaining
+    return this.#total - this.#taken
+  }
+
+  /** The bytes taken so far and not given back. */
+  get taken (): number {
+    return this.#taken
+  }
+
+  /** Makes `total` the most this budget gives, what was taken already counted in it. */
+  allow (total: number): void {
+    this.#total = total
   }
 
   take (bytes: number): boolean {
-    if (bytes > this.#remaining) return false
-    this.#remaining -= bytes
+    if (bytes > this.remaining) return false
+    this.#taken += bytes
     return true
   }
 
   /** Returns bytes taken by a download that is being fetched again from the start. */
   give (bytes: number): void {
-    this.#remaining += bytes
+    this.#taken -= bytes
   }
 }
 
@@ -292,6 +314,7 @@ export async function fetchWithBudget (
   const abortError = (): Error => bundleSignal.aborted
     ? deadlineError()
     : new Error(`timed out: no progress for ${String(idleMs)}ms`)
+  let complete = false
   try {
     let response: FetchResponse
     try {
@@ -303,6 +326,7 @@ export async function fetchWithBudget (
     }
     if (conditional !== undefined && response.status === NOT_MODIFIED) {
       response.body?.cancel().catch(() => {})
+      complete = true
       return { response, byteLength: 0 }
     }
     if (!response.ok) {
@@ -320,7 +344,10 @@ export async function fetchWithBudget (
     }
 
     const body = response.body
-    if (body === null) return { response, byteLength: 0 }
+    if (body === null) {
+      complete = true
+      return { response, byteLength: 0 }
+    }
     const reader = body.getReader()
     let total = 0
     let taken = 0
@@ -344,7 +371,7 @@ export async function fetchWithBudget (
       }
       if (!budget.take(step.value.byteLength)) {
         reader.cancel().catch(() => {})
-        return tooLargeRejected(`${label} does not fit in the bundle's remaining byte budget (MAX_BUNDLE_BYTES): ${url}`)
+        return tooLargeRejected(`${label} does not fit in the bundle's remaining byte budget: ${url}`)
       }
       taken += step.value.byteLength
       idle.pause()
@@ -356,9 +383,12 @@ export async function fetchWithBudget (
         return rejected(`${label} could not be written to local storage: ${url}`)
       }
     }
+    complete = true
     return { response, byteLength: total }
   } finally {
     idle.pause()
+    // Only an abort ends a transfer: a cancelled or unread body keeps its connection.
+    if (!complete) controller.abort()
     bundleSignal.removeEventListener('abort', forwardBundleAbort)
   }
 }

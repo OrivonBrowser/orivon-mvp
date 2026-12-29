@@ -1,7 +1,7 @@
 // The Profiles page: every profile with its name and colour, and what can be done
 // to it: open it (in a browser of its own), rename it, recolour it, delete it. A
 // profile is a separate browser with its own bookmarks, history, permissions and
-// apps, so this is also where a new one is made. A private window is started here too.
+// Web3sites, so this is also where a new one is made. A private window is started here too.
 import { internalBridge } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { profilesIcon } from '../shared/icons.js'
@@ -51,10 +51,12 @@ async function load (): Promise<void> {
   render()
 }
 
-async function act (command: object): Promise<void> {
+/** True once main did what was asked. */
+async function act (command: object): Promise<boolean> {
   const outcome = await request(command) as Outcome | undefined
   problem.textContent = outcome?.ok === true ? '' : REASONS[(outcome as { reason?: string } | undefined)?.reason ?? 'failed'] ?? REASONS['failed'] ?? ''
   await load()
+  return outcome?.ok === true
 }
 
 /** `scope` keeps each row's swatches apart in their `data-focus` keys. */
@@ -110,11 +112,12 @@ function renderCreate (): void {
   const button = h('button', { className: 'btn primary', type: 'button', textContent: 'Create profile', disabled: reply.isPrivate })
   button.dataset['focus'] = 'create:button'
   button.addEventListener('click', () => {
-    void act({ type: 'create', name: name.value, color: newColor }).then(() => { newName = ''; renderCreate() })
+    // A refused name stays in the box, to be corrected.
+    void act({ type: 'create', name: name.value, color: newColor }).then((made) => { if (made) { newName = ''; renderCreate() } })
   })
   replaceChildren(create,
     h('h2', { textContent: 'New profile' }),
-    h('p', { className: 'help', textContent: 'A profile is a separate browser: its own bookmarks, history, permissions and apps. Nothing is shared between profiles.' }),
+    h('p', { className: 'help', textContent: 'A profile is a separate browser: its own bookmarks, history, permissions and Web3sites. Nothing is shared between profiles.' }),
     h('div', { className: 'row' }, name, button),
     swatches(newColor, (color) => { newColor = color; redrawKeepingFocus(create, renderCreate) }, 'create'))
 }
@@ -135,8 +138,6 @@ document.getElementById('app')?.append(
     list,
     create))
 
-// Coming back to the tab shows who is open now.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load() })
 
 // A rename, a colour, a new or deleted profile -- made here, in Settings, in
 // another Profiles tab or in another profile's process. `load` redraws every
@@ -157,5 +158,12 @@ bridge.onEvent((topic) => {
   reloadUnlessBusy()
 })
 document.addEventListener('focusout', () => { setTimeout(reloadUnlessBusy) })
+
+// Coming back to the tab shows who is open now, once nothing is being typed or armed.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  reloadPending = true
+  reloadUnlessBusy()
+})
 
 void load()

@@ -1,6 +1,7 @@
 // What the History page is showing and has chosen: one object, read by the modules that draw it and the ones that
 // react to keys, so nothing is held in two places.
 import type { HistoryEntry, HistoryOrder } from '../../../main/history/history-store.js'
+import type { HistoryBadges } from '../../../main/history/history-domain.js'
 import type { HistoryStatus } from '../../../main/history/history-service.js'
 import type { Grouping, Section } from './layout.js'
 import { visibleIds } from './layout.js'
@@ -11,6 +12,8 @@ export const PAGE_SIZE = 100
 export interface PageState {
   entries: HistoryEntry[]
   status: HistoryStatus | null
+  /** What the last list was told of the addresses that wear a badge. */
+  badges: HistoryBadges
   /** The last request filled its page, so there may be more. */
   more: boolean
   /** A request for the next page is on its way. */
@@ -32,7 +35,7 @@ export interface PageState {
 }
 
 export const state: PageState = {
-  entries: [], status: null, more: false, loadingMore: false, query: '', order: 'recent', grouping: 'day',
+  entries: [], status: null, badges: { schemes: [], domains: [] }, more: false, loadingMore: false, query: '', order: 'recent', grouping: 'day',
   selected: new Set(), anchor: null, focusId: null, collapsed: new Set(), closed: [], armed: false, sections: []
 }
 

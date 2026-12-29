@@ -3,7 +3,7 @@ import { grantAll } from './install-consent.test-helpers.js'
 import type { InstallConsentPrompt } from '../install-consent.js'
 import { driveLoadResult } from '../update-outcomes.js'
 import type { UpdateOutcomeDeps } from '../update-outcomes.js'
-import { APP } from '../../../broker/transport/tests/ipc.test-helpers.js'
+import { APP, stubBroker } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { BrokerCall } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { LoadContext, LoadNeedsCapabilityPrompt, LoadNeedsReconsent, LoadNeedsRollbackChoice, LoadResult } from '../../../loader/index.js'
 import type { Grant, Manifest } from '../../../contracts/index.js'
@@ -23,7 +23,7 @@ function fakeTree (): { root: string, assets: [] } {
 }
 
 function reconsentResult (manifest = manifestWith()): LoadNeedsReconsent {
-  return { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: fakeTree(), entries: [], declaration: { bundleHash: fakeTree().root, leaves: [] }, content: { cid: 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', via: 'ipfs', pointersVerified: true } }
+  return { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: fakeTree(), entries: [], declaration: { bundleHash: fakeTree().root, leaves: [] }, content: { identity: 'cid:bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi', type: 'ipfs', via: 'content', pointersVerified: true } }
 }
 
 function capabilityPromptResult (manifest = manifestWithCapabilities(), requestedPatterns: LoadNeedsCapabilityPrompt['requestedPatterns'] = { 'tcp.connect': ['api.example.com:443'] }): LoadNeedsCapabilityPrompt {
@@ -69,6 +69,21 @@ describe('driveLoadResult: needs-reconsent', () => {
     expect(loader.installFetched).not.toHaveBeenCalled()
     expect(consoleError).toHaveBeenCalled()
     consoleError.mockRestore()
+  })
+
+  it('a declined, throwing or unprompted reconsent ends the fetched bundle\'s staging area, and an accepted one does not', async () => {
+    const pending = reconsentResult()
+    const declined = fakeLoader({ outcome: 'rejected', reason: 'unused' })
+    await driveLoadResult({ broker: fakeBroker(), loader: declined, reconsentPrompt: async () => false }, pending, NO_GRANTS)
+    expect(declined.discardFetched).toHaveBeenCalledWith(APP, pending.entries)
+
+    const unprompted = fakeLoader({ outcome: 'rejected', reason: 'unused' })
+    await driveLoadResult({ broker: fakeBroker(), loader: unprompted }, pending, NO_GRANTS)
+    expect(unprompted.discardFetched).toHaveBeenCalledTimes(1)
+
+    const accepted = fakeLoader({ outcome: 'rejected', reason: 'unused' }, { installFetched: vi.fn(async () => ({ outcome: 'rejected' as const, reason: 'x' })) })
+    await driveLoadResult({ broker: fakeBroker(), loader: accepted, reconsentPrompt: async () => true }, pending, NO_GRANTS)
+    expect(accepted.discardFetched).not.toHaveBeenCalled()
   })
 
   // The exit criterion this lane names verbatim: "declining leaves the
@@ -187,7 +202,7 @@ describe('driveLoadResult: needs-capability-prompt', () => {
 
     await driveLoadResult({ broker: fakeBroker(), loader, capabilityPrompt }, pending, NO_GRANTS)
 
-    expect(capabilityPrompt).toHaveBeenCalledExactlyOnceWith(APP, pending.manifest, requestedPatterns)
+    expect(capabilityPrompt).toHaveBeenCalledExactlyOnceWith(APP, pending.manifest, requestedPatterns, undefined, [])
   })
 
   it('accepting installs the bytes already fetched, with no second loader.load() call', async () => {
@@ -215,25 +230,82 @@ describe('driveLoadResult: needs-capability-prompt', () => {
     expect(calls).toContainEqual({ method: 'grant', origin: APP, args: { capability: 'tcp.connect', patterns: ['api.example.com:443'] } })
   })
 
-  // A172(3), MEDIUM: `requestedPatterns` is the manifest's WHOLE current
-  // declared set (patternSetFromCapabilities(manifest.capabilities),
-  // src/loader/index.ts) -- the same construction install-consent.ts's own
-  // all-or-nothing accept uses for `capabilities` -- so accepting this
-  // prompt is the same kind of "yes to everything declared" as that accept
-  // branch, and must clear an old decline the same way. It did not:
-  // `clearDeclinedConsent`'s only caller anywhere in this tree used to be
-  // install-consent.ts's own accept branch, which this outcome does not
-  // reach when nothing is left unheld once grantChangedCapabilities runs.
-  it('A172(3): accepting clears any earlier declined-consent record for this origin', async () => {
+  // A172(3): accepting retires the refusal of a kind the question named -- each was shown and accepted -- and of no other
+  // kind: a refusal of something the question did not ask about is not undone by one unrelated widening.
+  it('A172(3): accepting retires the refusal of a kind it asked about', async () => {
     const calls: BrokerCall[] = []
     const pending = capabilityPromptResult()
     const installed: LoadResult = { outcome: 'installed', canonicalOrigin: APP, manifest: pending.manifest, pin: { schema: 1, origin: APP, bundleHash: pending.tree.root, assets: [], version: pending.manifest.version, pinnedAt: 0 } }
     const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, { installFetched: vi.fn(async () => installed) })
     const capabilityPrompt = vi.fn(async () => true)
 
-    await driveLoadResult({ broker: fakeBroker({ declinedCapabilities: ['fs'] }, calls), loader, capabilityPrompt }, pending, NO_GRANTS)
+    await driveLoadResult({ broker: fakeBroker({ declinedCapabilities: ['tcp.connect'] }, calls), loader, capabilityPrompt }, pending, NO_GRANTS)
 
     expect(calls).toContainEqual({ method: 'clearDeclinedConsent', origin: APP, args: undefined })
+  })
+
+  it('a capability the person refused stays refused through an accepted update: only the refusals of the kinds asked are retired', async () => {
+    const calls: BrokerCall[] = []
+    const pending = capabilityPromptResult()
+    const installed: LoadResult = { outcome: 'installed', canonicalOrigin: APP, manifest: pending.manifest, pin: { schema: 1, origin: APP, bundleHash: pending.tree.root, assets: [], version: pending.manifest.version, pinnedAt: 0 } }
+    const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, { installFetched: vi.fn(async () => installed) })
+    const capabilityPrompt = vi.fn(async () => true)
+
+    await driveLoadResult({ broker: fakeBroker({ declinedCapabilities: ['secrets', 'tcp.connect'] }, calls), loader, capabilityPrompt }, pending, NO_GRANTS)
+
+    expect(calls.some((call) => call.method === 'clearDeclinedConsent')).toBe(false)
+    expect(calls).toContainEqual({ method: 'recordDeclinedConsent', origin: APP, args: expect.anything() })
+    const recorded = calls.find((call) => call.method === 'recordDeclinedConsent')
+    expect(JSON.stringify(recorded?.args)).toContain('secrets')
+    expect(JSON.stringify(recorded?.args)).not.toContain('tcp.connect')
+    expect(calls.filter((call) => call.method === 'grant').map((call) => (call.args as { capability: string }).capability)).toEqual(['tcp.connect'])
+  })
+
+  it('a refusal nobody asked about is not touched when the update only widens something else', async () => {
+    const calls: BrokerCall[] = []
+    const pending = capabilityPromptResult()
+    const installed: LoadResult = { outcome: 'installed', canonicalOrigin: APP, manifest: pending.manifest, pin: { schema: 1, origin: APP, bundleHash: pending.tree.root, assets: [], version: pending.manifest.version, pinnedAt: 0 } }
+    const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, { installFetched: vi.fn(async () => installed) })
+
+    await driveLoadResult({ broker: fakeBroker({ declinedCapabilities: ['secrets'] }, calls), loader, capabilityPrompt: vi.fn(async () => true) }, pending, NO_GRANTS)
+
+    expect(calls.some((call) => call.method === 'clearDeclinedConsent' || call.method === 'recordDeclinedConsent')).toBe(false)
+  })
+
+  describe('the rows the person already allows are named to the question', () => {
+    const HELD: Grant = { id: 'g0', origin: APP, capability: 'tcp.connect', patterns: ['api.example.com:443'], grantedAt: 0 }
+    const manifestWithFs = (quotaBytes: number): Manifest => ({ orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: { net: { tcp: { connect: ['api.example.com:443'] } }, fs: { quotaBytes } } })
+    const asked = { 'tcp.connect': ['api.example.com:443'], fs: [] } as const
+
+    async function heldSeenBy (previous: Manifest | undefined, next: Manifest): Promise<unknown> {
+      const capabilityPrompt = vi.fn(async (..._args: unknown[]) => false)
+      const broker = stubBroker([], {
+        grants: async () => [HELD],
+        manifest: async () => { if (previous === undefined) throw new Error('no manifest'); return previous }
+      })
+      await driveLoadResult({ broker, loader: fakeLoader({ outcome: 'rejected', reason: 'unused' }), capabilityPrompt }, capabilityPromptResult(next, asked), NO_GRANTS)
+      return capabilityPrompt.mock.calls[0]?.[4]
+    }
+
+    it('names a kind held in full, so the new row stands out', async () => {
+      expect(await heldSeenBy(manifestWithFs(1024), manifestWithFs(1024))).toEqual(['tcp.connect'])
+    })
+
+    it('names none when a limit the patterns cannot show grew, since a row would then read as unchanged', async () => {
+      expect(await heldSeenBy(manifestWithFs(1024), manifestWithFs(4096))).toEqual([])
+    })
+
+    it('names none when the manifest in force cannot be read', async () => {
+      expect(await heldSeenBy(undefined, manifestWithFs(1024))).toEqual([])
+    })
+
+    it('does not call a widened kind held', async () => {
+      const capabilityPrompt = vi.fn(async (..._args: unknown[]) => false)
+      const broker = stubBroker([], { grants: async () => [HELD], manifest: async () => manifestWithFs(1024) })
+      const wide: Manifest = { ...manifestWithFs(1024), capabilities: { net: { tcp: { connect: ['*:*'] } } } }
+      await driveLoadResult({ broker, loader: fakeLoader({ outcome: 'rejected', reason: 'unused' }), capabilityPrompt }, capabilityPromptResult(wide, { 'tcp.connect': ['*:*'] }), NO_GRANTS)
+      expect(capabilityPrompt.mock.calls[0]?.[4]).toEqual([])
+    })
   })
 
   // capability-api.md design rule 4: a grant can never exceed the manifest.
@@ -447,7 +519,7 @@ describe('driveLoadResult: needs-rollback-choice', () => {
 
     const result = await driveLoadResult({ broker: fakeBroker({ acknowledgeRollback: async () => {} }, calls), loader, rollbackChoicePrompt, capabilityPrompt }, pending, NO_GRANTS)
 
-    expect(capabilityPrompt).toHaveBeenCalledExactlyOnceWith(APP, widened.manifest, widened.requestedPatterns)
+    expect(capabilityPrompt).toHaveBeenCalledExactlyOnceWith(APP, widened.manifest, widened.requestedPatterns, undefined, [])
     expect(loader.installFetched).toHaveBeenCalledExactlyOnceWith(widened.canonicalOrigin, widened.manifest, widened.tree, widened.entries, widened.declaration, widened.content)
     expect(calls).toContainEqual({ method: 'grant', origin: APP, args: { capability: 'tcp.connect', patterns: ['api.example.com:443'] } })
     expect(result).toBe(installed)

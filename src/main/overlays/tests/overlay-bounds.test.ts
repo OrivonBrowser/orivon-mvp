@@ -137,3 +137,27 @@ describe('overlayBounds: height', () => {
     expect(overlayBounds(placement, { x: 900.4, y: 40.2, width: 30, height: 30 }, FRAME, 250.6, LIMITS)).toMatchObject({ y: 76, height: 251 })
   })
 })
+
+describe('overlayBounds: a centred sheet with a margin', () => {
+  const SHEET = { kind: 'area', at: 'center', width: 800, margin: 24 } as const
+  const TALL = { min: 240, max: 600 }
+
+  it('is as wide as asked when the area has room, and centred in it', () => {
+    const rect = overlayBounds(SHEET, undefined, FRAME, 400, TALL)
+    expect(rect.width).toBe(800)
+    expect(rect.x).toBe(200)
+  })
+
+  it('keeps the margin to the edges of a pane narrower than the sheet, not only to the window\'s', () => {
+    const pane = { ...FRAME, area: { x: 600, y: 76, width: 600, height: 724 } }
+    const rect = overlayBounds(SHEET, undefined, pane, 400, TALL)
+    expect(rect.width).toBe(552)
+    expect(rect.x).toBe(624)
+  })
+
+  it('is cut to the room left in the area and never taller than its limit', () => {
+    expect(overlayBounds(SHEET, undefined, FRAME, 900, TALL).height).toBe(600)
+    const short = { ...FRAME, area: { x: 0, y: 76, width: 1200, height: 400 } }
+    expect(overlayBounds(SHEET, undefined, short, 900, TALL).height).toBe(384)
+  })
+})

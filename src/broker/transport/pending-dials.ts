@@ -13,6 +13,8 @@ export interface PendingDials {
   begin: (frame: object, origin: string, requestId: string) => PendingDial
   /** A no-op for a call nobody began, one that has ended, and one another frame or origin began. */
   cancel: (frame: object, origin: string, requestId: string) => void
+  /** Whether `frame` has a call begun under `requestId` for `origin` that has not ended. */
+  holds: (frame: object, origin: string, requestId: string) => boolean
 }
 
 export function createPendingDials (): PendingDials {
@@ -34,6 +36,7 @@ export function createPendingDials (): PendingDials {
     },
     cancel: (frame, origin, requestId) => {
       byFrame.get(frame)?.get(keyOf(origin, requestId))?.abort()
-    }
+    },
+    holds: (frame, origin, requestId) => byFrame.get(frame)?.has(keyOf(origin, requestId)) === true
   }
 }

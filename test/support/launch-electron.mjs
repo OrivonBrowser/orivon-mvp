@@ -21,10 +21,14 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
+import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, takeNodeStandIns, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
+import { fixtureNodesOf } from './fixture-nodes-env.mjs'
+import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
+import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
-export { noFocusDefault, visibleDesktopRefusal }
+
+export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
 /**
  * The minimal shape registerLaunchForTeardown/closeElectron actually call --
@@ -168,7 +172,7 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   passes `sandbox: true`. On a machine with no usable sandbox (no setuid
  *   helper and unprivileged user namespaces disabled), the launch throws
  *   a clear error instead of returning a window-less app or hanging -- see
- *   waitForShellWindow's SHELL_WINDOW_WAIT_MS bound below.
+ *   the sandbox check below, bounded by CHROME_READY_TIMEOUT_MS.
  * @param {string} [options.profileParent] An existing folder the fresh profile is made in, for a spec about the
  *   profile's own path (letters outside ASCII, very long); the system's temporary folder otherwise, which is where
  *   Chromium's own temporary files stay.
@@ -194,6 +198,11 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  * @param {boolean} [options.freshDefaultBrowserAsk] With ORIVON_TEST_DEFAULT_BROWSER set, a profile whose
  *   seed wrote no default-browser ask clock gets one that is not due (seedDefaultBrowserAskNotDue); true
  *   leaves it fresh, for a spec of the first ask itself.
+ * @param {boolean} [options.resumeWorkers] Default false: start a second client of the browser that sets the
+ *   service workers of a site running (resume-workers.mjs). Under the driver such a worker can stay parked
+ *   before it loads its script, and a tab the worker answers then waits on the loading screen for as long as
+ *   the browser runs. A spec whose site has a service worker that answers its pages asks for it on every
+ *   driven launch it makes; a launch that does not ask starts no second client.
  * @param {string} [options.reuseProfile] A profile directory from an earlier
  *   launch in this process, kept by closeElectron(app, { keepProfile: true }),
  *   for a test that relaunches on the state the first run wrote. Only a
@@ -217,6 +226,7 @@ export async function launchElectron ({
   chrome = true,
   webReady = true,
   freshDefaultBrowserAsk = false,
+  resumeWorkers = false,
   profileParent,
   onLaunch
 } = {}) {
@@ -247,13 +257,21 @@ export async function launchElectron ({
   // someone who runs them without xvfb-run, on a platform with no virtual
   // display at all (docs/development/setup.md).
   if (env['ORIVON_WINDOW_NO_FOCUS'] === undefined) env['ORIVON_WINDOW_NO_FOCUS'] = noFocusDefault(process.platform, env)
-  // The same for the Ethereum light client: off unless a caller turns it on,
-  // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
-  // name then fails closed; fixture names still load in a test build.
-  if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
-  // And the welcome screen: off unless a test asks for it. Every launch here
-  // has a fresh profile, so the default would put it over every page a test
-  // drives, and the window count tests wait for would include its view.
+  // On macOS the window may be taller than the screen, as it already can be elsewhere: a runner's display is 768 high, and
+  // the 800 the specs ask of `prepareWindow` would be cut to about 737 there. A caller that wants the real cap sets '0'.
+  const larger = largerThanScreenDefault(process.platform)
+  if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
+  // The same for the Ethereum light client: off unless a caller turns it on, so no test run contacts a mainnet RPC or beacon API, and every real `.eth` name fails closed; fixture names
+  // still load in a test build. Helios is a package, so its row starts off (`ORIVON_TEST_ROWS_OFF`, with the IPFS node's rows so no real node is asked first: launch-env.mjs `defaultRowsOff`);
+  // Gnosis Chain's client, still the browser's own, follows the variable. A spec's stand-in IPFS or Swarm node answers its package's node port (launch-env.mjs `takeNodeStandIns`).
+  if (env['ORIVON_TEST_ROWS_OFF'] === undefined) env['ORIVON_TEST_ROWS_OFF'] = defaultRowsOff(env)
+  const servers = takeNodeStandIns(env)
+  if (servers !== undefined) env['ORIVON_TEST_INTEGRATION_SERVERS'] = servers
+  // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in fixture-nodes-env.mjs and nowhere in the core; one that sets ORIVON_TEST_NODE_RPC itself is left alone.
+  const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
+  if (nodes !== undefined) env['ORIVON_TEST_NODE_RPC'] = nodes
+  // And the welcome screen: off unless a test asks for it. Every launch here has a fresh profile, so the default would
+  // put it over every page a test drives, and the window count tests wait for would include its view.
   if (env['ORIVON_INTRO'] === undefined) env['ORIVON_INTRO'] = 'off'
   // And the default profile: off unless a spec asks for it, so a launch starts with no bookmarks and no
   // extension, as every spec written before it assumes (src/main/default-profile/).
@@ -271,19 +289,16 @@ export async function launchElectron ({
   if (env['ORIVON_TEST_NO_PAINT_HOLD'] === undefined) env['ORIVON_TEST_NO_PAINT_HOLD'] = '1'
   // A spec that turns it on sends to a loopback address of its own, or to this closed port: never the real server.
   if (env['ORIVON_TELEMETRY_URL'] === undefined) env['ORIVON_TELEMETRY_URL'] = 'http://127.0.0.1:9/'
+  // And the built-in Account: a run has no OS keyring, so the first start would find none and show its card on every
+  // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
+  // instead. A spec of the first start sets the variable to an empty string.
+  if (env['ORIVON_TEST_WALLET_MNEMONIC'] === undefined) env['ORIVON_TEST_WALLET_MNEMONIC'] = 'test test test test test test test test test test test junk'
+  // The same phrase reaches an installed wallet through the generic seam of every integration host (`orivonIntegration.testValue`, read by package name): no core file names the package. A spec's own values keep their entry; an empty mnemonic hands none. The IPFS package's reader and node page are handed the wait before the node is asked again and the time its answer about being reached takes to count the same way.
+  env['ORIVON_TEST_INTEGRATION_VALUES'] = withIpfsTestValue(withWalletTestValue(env['ORIVON_TEST_INTEGRATION_VALUES'], env['ORIVON_TEST_WALLET_MNEMONIC']), env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'], env['ORIVON_TEST_IPFS_SETTLE_MS'], env['ORIVON_TEST_IPFS_STARTS'])
 
-  // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
-  // defaults to this machine's actual `orivon` profile directory
-  // (app.getPath('userData'), ~/.config/orivon on Linux) -- the SAME one a
-  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/qa/smoke.mjs)
-  // blackholes the network, but nothing blackholed disk state: a leftover
-  // bookmarks.json from an earlier manual run silently added a second tile
-  // to the dashboard's bookmarks grid, which `page.click('#bookmarks-grid
-  // .tile')` (a plain CSS selector, not a strict Locator) clicked instead of
-  // the fixture the test just starred -- confirmed by reading that file's
-  // actual contents on this machine. A fresh, unique directory per launch is
-  // what "hermetic by construction" (this file's own header, and
-  // smoke.mjs's) already promised for the network; it never covered disk.
+  // Without --user-data-dir Electron takes this machine's real `orivon` profile, the one `npm run dev` writes: a leftover
+  // bookmarks.json there once put a second tile on the dashboard and a spec clicked it. A fresh directory per launch makes
+  // disk as hermetic as the network (HERMETIC_RESOLVER, scripts/qa/smoke.mjs).
   if (reuseProfile !== undefined && !isOwnTempProfile(reuseProfile)) {
     throw new Error(`reuseProfile must be a profile directory this process made and kept, got ${reuseProfile}`)
   }
@@ -293,10 +308,11 @@ export async function launchElectron ({
   // the machine's own, so what it shows does not depend on who runs it.
   if (env['ORIVON_TEST_IMPORT_HOME'] === undefined) env['ORIVON_TEST_IMPORT_HOME'] = join(userDataDir, 'no-browsers-home')
   let app
+  let stopAnswers
   try {
-    // Inside the same try as the launch, so a throwing seed is cleaned up by
-    // the same catch rather than leaking the directory it was given.
+    // Inside the same try as the launch, so a throwing seed is cleaned up by the same catch rather than leaking the directory.
     if (seedProfile !== undefined) await seedProfile(userDataDir)
+    stopAnswers = await answerPacketProviders(env, appPath)
     if (reuseProfile === undefined) await seedNoScoreProvider(userDataDir)
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
@@ -314,12 +330,11 @@ export async function launchElectron ({
       ...(scheme === undefined ? {} : { colorScheme: null })
     })
   } catch (error) {
-    // electron.launch() itself threw -- a missing out/ build, a bad
-    // argument, a missing binary. Nothing has been registered for teardown
-    // yet at this point, so this is the only place responsible for the
-    // directory created above (C-12: found via one leftover
+    // electron.launch() itself threw -- a missing out/ build, a bad argument, a missing binary. Nothing has been registered for
+    // teardown yet, so this is the only place responsible for the directory created above (C-12: found via one leftover
     // /tmp/orivon-test-* whose timestamp matched a launch that had failed).
     if (reuseProfile === undefined) await rmUserDataDir(userDataDir, 'launchElectron')
+    await stopAnswers?.()
     if (sandbox) {
       throw new Error(
         'Sandboxed launch (chromiumSandbox: true) failed before a CDP connection was established -- ' +
@@ -339,7 +354,13 @@ export async function launchElectron ({
   // same path, instead of the bare `app.close()` this file used to call
   // there (which never removed userDataDir on that path either).
   registerLaunchForTeardown(app, { userDataDir })
+  app.once('close', () => { void stopAnswers?.() })
   onLaunch?.(app)
+
+  // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it
+  // answers on the loading screen. A spec whose site has a service worker that answers its pages asks for a second client of the
+  // browser that sets such a worker running (`resumeWorkers`, resume-workers.mjs); a launch that does not ask starts none.
+  if (resumeWorkers) await watchWorkersOf(app, userDataDir)
 
   // Applies to every page this app produces, including tab views created
   // later. Without it a click on a selector that cannot match blocks instead
@@ -391,16 +412,17 @@ export async function launchElectron ({
   // waitForShellWindow never throws (its own header) -- a plain sandboxed
   // launch that fails to open a window would otherwise come back here
   // silently, indistinguishable from a slow-but-healthy one, and a caller's
-  // very next window-dependent call would hang instead. Bounded by the same
-  // SHELL_WINDOW_WAIT_MS the wait above already spent, so this adds no new
-  // wait of its own.
+  // very next window-dependent call would hang instead. The first window follows the
+  // packages the build carries (about 20 s of a fresh profile's start), so the check waits
+  // CHROME_READY_TIMEOUT_MS in all, as the chrome wait below does; a window ends it at once.
   if (sandbox) {
+    await waitForShellWindow(app, CHROME_READY_TIMEOUT_MS - SHELL_WINDOW_WAIT_MS)
     const hasWindow = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length > 0).catch(() => false)
     if (!hasWindow) {
       const output = mainOutput(app)
       await closeElectron(app)
       throw new Error(
-        `Sandboxed launch (chromiumSandbox: true) produced no window within ${String(SHELL_WINDOW_WAIT_MS)}ms -- ` +
+        `Sandboxed launch (chromiumSandbox: true) produced no window within ${String(CHROME_READY_TIMEOUT_MS)}ms -- ` +
         'likely no usable Chromium sandbox on this machine (no setuid chrome-sandbox helper, and ' +
         `unprivileged user namespaces disabled). Main process output:\n${output}`
       )
@@ -740,6 +762,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
         console.error(`[closeElectron] beforeClose did not settle within ${raceMs}ms -- tearing down anyway`)
       }
     }
+    await stopWatchingWorkersOf(app)
     // Nothing to close when the app already quit on its own.
     const closed = pid !== undefined && !isAlive(pid) ? true : await settledWithin(app.close(), raceMs)
     if (!closed) {

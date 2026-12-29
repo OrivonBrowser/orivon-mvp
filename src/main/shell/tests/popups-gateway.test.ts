@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
 
 const { windowOpenHandler, processWindowBudget } = await import('../popups.js')
@@ -44,7 +46,7 @@ describe('windowOpenHandler and a gateway address', () => {
   it('opens a sized popup to a gateway address through the window path, never adopted', () => {
     processWindowBudget.reset()
     const { host, openTab, openWindow } = hostWith(gateway)
-    openWindow.mockReturnValue({} as WebContents)
+    openWindow.mockReturnValue(new EventEmitter() as unknown as WebContents)
     const result = windowOpenHandler(host, () => OPENER)({ ...details('https://site.eth.limo/page', 'new-window'), features: 'width=500,height=600' })
     expect(result.action).toBe('deny')
     expect(openWindow).toHaveBeenCalledWith('https://site.eth.limo/page', undefined)

@@ -2,7 +2,7 @@
 // offline-first app does, on every start after the first). The page such a worker answers is the app's, so it holds the
 // app's grants; a worker the shell did not serve is the network's, and neither installs nor gives grants:
 //
-//   1. The app registers its worker on the first page, and from then on a reload, another address, Back, a reload with the gateway
+//   1. The app registers its worker on the first page, and from then on a reload, another address, Back, a reload with the content source
 //      gone and the first page after a restart are answered by the worker and still show `window.orivon` working (a grant-backed call
 //      succeeds).
 //   2. In the moment between the shell serving an app and the verifier host learning it, the host answers from the network:
@@ -19,14 +19,15 @@
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { pageValue, pinPath, withDeclaredTree } from './first-visit-support.js'
 
-type Running = Awaited<ReturnType<typeof launchElectron>>
+type Running = Awaited<ReturnType<typeof launchPhase>>
 
 /** The page records how it was answered, whether a worker controls it, what its grants call said and how its own worker's registration ended. */
 const APP_SCRIPT = [
@@ -93,40 +94,30 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function openFixtureApp (gateway: Awaited<ReturnType<typeof startFixtureGateway>>, reuseProfile?: string): Promise<{ app: Running, chrome: ReturnType<typeof findChrome>, userData: string }> {
-  const app = await launchElectron({
-    appPath: '.',
-    args: [HERMETIC_RESOLVER],
-    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
-    ...(reuseProfile === undefined ? {} : { reuseProfile })
-  })
+async function openFixtureApp (rig: Rig, names: Record<string, string>, reuseProfile?: string): Promise<{ app: Running, chrome: ReturnType<typeof findChrome>, userData: string }> {
+  // The site's worker answers its pages, so the driver's parked workers are set running on every launch (the first page after a restart is the worker's).
+  const app = await launchPhase(rig, { names, resumeWorkers: true, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }, ...(reuseProfile === undefined ? {} : { reuse: reuseProfile }) })
   await stubNativeDialogs(app)
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
   const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-  await waitFor(() => app.windows().length >= 2)
-  const chrome = findChrome(app)
-  await waitForAddressBarStable(chrome)
-  return { app, chrome, userData }
+  return { app, chrome: findChrome(app), userData }
 }
 
-it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on a page its own service worker answers, on a reload, with the gateway gone and after a restart', async () => {
+it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on a page its own service worker answers, on a reload, with its content source gone and after a restart', async () => {
   await runPhase('allowed app worker keeps grants', async (check) => {
-    const gateway = await startFixtureGateway({ worker: await withDeclaredTree(files('Worker app', 'allowed.app.worker')) })
+    const rig = await startRig({ worker: await withDeclaredTree(files('Worker app', 'allowed.app.worker')) }, {})
+    const names = { 'worker.eth': 'worker' }
     let app: Running | undefined
-    let gatewayOpen = true
     let profile: string | undefined
     try {
-      const opened = await openFixtureApp(gateway)
+      const opened = await openFixtureApp(rig, names)
       app = opened.app
       const running = app
       const { chrome, userData } = opened
       profile = userData
-      const root = gateway.roots['worker']!
-      const origin = `https://${root}.ipfs.orivon`
+      const origin = 'https://worker.eth'
       const url = `${origin}/`
 
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, url)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       let first = null as Facts | null
@@ -152,26 +143,25 @@ it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on
       const returned = await waitFor(async () => { previous = await factsOf(running, url); return previous !== null && !previous.marked && previous.app === 'ran' && previous.grants !== null }, 60_000)
       check(`and Back to the first page holds them too (${JSON.stringify(previous)})`, returned && previous?.via === 'worker' && previous.grants === 'granted:fs')
 
-      await gateway.close()
-      gatewayOpen = false
+      await rig.gateway.close()
       check('the page to reload is marked again', await markPage(running, url))
       await reloadTab(chrome)
       let offline = null as Facts | null
       const again = await waitFor(async () => { offline = await factsOf(running, url); return offline !== null && !offline.marked && offline.app === 'ran' && offline.grants !== null }, 60_000)
-      check(`with the gateway gone the worker answers again, with the grants (${JSON.stringify(offline)})`, again && offline?.via === 'worker' && offline.grants === 'granted:fs')
+      check(`with its content source gone the worker answers again, with the grants (${JSON.stringify(offline)})`, again && offline?.via === 'worker' && offline.grants === 'granted:fs')
 
       // A start: the pinned app is served again before any page asks, and the worker the profile kept answers its first page.
       app = undefined
       await closeElectronApp(running, APP_CLOSE_RACE_MS, { keepProfile: true })
-      const restarted = await openFixtureApp(gateway, userData)
+      const restarted = await openFixtureApp(rig, names, userData)
       app = restarted.app
-      await clickAddressBarRetrying(restarted.chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(restarted.chrome, url)
       let started = null as Facts | null
       const back = await waitFor(async () => { started = await factsOf(restarted.app, url); return started !== null && started.app === 'ran' && started.grants !== null }, 60_000)
       check(`after a restart the worker answers the first page, with the grants (${JSON.stringify(started)})`, back && started?.via === 'worker' && started.controlled === 'yes' && started.grants === 'granted:fs')
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      if (gatewayOpen) await gateway.close()
+      await rig.close()
       if (profile !== undefined) await rm(profile, { recursive: true, force: true })
     }
   })
@@ -179,19 +169,18 @@ it('[app:allowed-app-worker-keeps-grants] keeps the grants of an allowed site on
 
 it('[app:allowed-app-unchecked-worker-never-installs] refuses a service worker script the shell did not answer, so a page the host answered holds no grants through it', async () => {
   await runPhase('allowed app unchecked worker', async (check) => {
-    const gateway = await startFixtureGateway({ held: await withDeclaredTree(files('Held worker app', 'allowed.app.held.worker')) })
+    const rig = await startRig({ held: await withDeclaredTree(files('Held worker app', 'allowed.app.held.worker')) }, {})
     let app: Running | undefined
     try {
-      const opened = await openFixtureApp(gateway)
+      const opened = await openFixtureApp(rig, { 'held.eth': 'held' })
       app = opened.app
       const running = app
       const { chrome } = opened
-      const root = gateway.roots['held']!
-      const url = `https://${root}.ipfs.orivon/`
+      const url = 'https://held.eth/'
 
       // The verifier host does not yet know the shell serves the app: what it answers comes from the network, with no mark of the shell's.
       await running.evaluate(() => { (globalThis as { __orivonDevEthFixtures?: { holdServed?: (hold: boolean) => void } }).__orivonDevEthFixtures?.holdServed?.(true) })
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, url)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
       let held = null as Facts | null
@@ -210,7 +199,7 @@ it('[app:allowed-app-unchecked-worker-never-installs] refuses a service worker s
       check(`and a reload after that is the app's own worker's, with the grants (${JSON.stringify(workerPage.facts)})`, workerPage.hit)
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

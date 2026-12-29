@@ -1,8 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { openShortcutSheet, shortcutAddressFor, shortcutHint, SHORTCUT_OVERLAY } from '../shortcut-open.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-const page = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean } = {}): { isNewTab: boolean, isInternal: boolean, displayUrl: string } => ({ isNewTab: false, isInternal: false, displayUrl, ...over })
+// A tab shown as `ipfs://` is a protocol address, not a web page, while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
+
+const page = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): { isNewTab: boolean, isInternal: boolean, displayUrl: string, url: string } => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 
 describe('shortcutAddressFor', () => {
   it('is an http or https page\'s address, normalised', () => {
@@ -10,11 +15,23 @@ describe('shortcutAddressFor', () => {
     expect(shortcutAddressFor(page('http://127.0.0.1:3000/x'))).toBe('http://127.0.0.1:3000/x')
   })
 
+  it('is the https address of a name the bar shows with no scheme', () => {
+    expect(shortcutAddressFor(page('vitalik.eth/blog', { url: 'https://vitalik.eth/blog' }))).toBe('https://vitalik.eth/blog')
+  })
+
   it('is nothing for a protocol address, a shell page or the new-tab page', () => {
     expect(shortcutAddressFor(page('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/'))).toBeUndefined()
     expect(shortcutAddressFor(page('orivon://settings', { isInternal: true }))).toBeUndefined()
     expect(shortcutAddressFor(page('https://example.com/', { isNewTab: true }))).toBeUndefined()
     expect(shortcutAddressFor(undefined)).toBeUndefined()
+  })
+})
+
+describe('a shortcut while the bar names an address still loading', () => {
+  it('is to no address: the page the tab holds is not the address the bar names', () => {
+    const pending = { ...page('https://engine.example/#/search?q=cats', { url: 'https://held.example/' }), addressPending: true as const }
+    expect(shortcutAddressFor(pending)).toBeUndefined()
+    expect(shortcutHint(pending, 'linux', false)).toBe('No address')
   })
 })
 

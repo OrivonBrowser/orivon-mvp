@@ -31,15 +31,16 @@ export function unavailableReason (facts: DefaultBrowserFacts): Exclude<Unavaila
 
 export const canOfferDefault = (facts: DefaultBrowserFacts): boolean => unavailableReason(facts) === undefined
 
-type WebProtocol = 'http' | 'https'
-
 /** What Orivon asks the desktop to open with it, on top of the web protocols, where it is the default browser on Linux. SVG is left under Open with. */
 export const LINUX_DOCUMENT_TYPES: readonly string[] = ['text/html', 'application/xhtml+xml', 'application/pdf']
 
 /** What the operating system says and does, behind calls a test replaces. */
 export interface DefaultBrowserHost extends DefaultBrowserFacts {
-  isDefault: (protocol: WebProtocol) => Promise<boolean>
-  setDefault: (protocol: WebProtocol) => boolean | Promise<boolean>
+  /** Whether Orivon is the program the system opens `protocol` links with: `http` and `https` for the browser, the scheme of a row for `scheme-app.ts`. */
+  isDefault: (protocol: string) => Promise<boolean>
+  setDefault: (protocol: string) => boolean | Promise<boolean>
+  /** Windows: whether registering `scheme` would leave every other class of the system as it is (it names no file type's entry). Absent where a registration never reaches another entry. */
+  mayRegister?: (scheme: string) => Promise<boolean>
   /** Linux: makes Orivon the program that opens `mimeType`. Absent where the system asks the person instead. */
   setDocumentDefault?: (mimeType: string) => Promise<boolean>
   /** Windows lets only the person choose a default browser: this opens the page where they do. */

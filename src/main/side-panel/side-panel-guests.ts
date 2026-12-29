@@ -2,14 +2,18 @@
 // state, because an entry belongs to the process (an extension), not to a window.
 import type { ShellWindow } from '../shell/window-registry.js'
 
-/** An entry of the picker that Orivon does not draw: `id` is `ext:<extensionId>`. */
+/** An entry of the picker that Orivon does not draw: `id` is `ext:<extensionId>`, or `ai:agent` for the AI agent in use. */
 export interface PanelGuestEntry { id: string, title: string, icon?: string }
 
-const ENTRY_ID = /^ext:[A-Za-z0-9._-]{1,64}$/
+const ENTRY_ID = /^(ext|ai):[A-Za-z0-9._-]{1,64}$/
 const MAX_ENTRIES = 50
 const MAX_TITLE = 100
 const MAX_ICON = 48_000
+/** Who publishes entries when a caller names none: the extensions. */
+const EXTENSIONS = 'extensions'
 
+/** Each publisher's entries, kept apart so one replacing its own never drops another's. */
+const published = new Map<string, readonly PanelGuestEntry[]>()
 let entries: readonly PanelGuestEntry[] = []
 const chosen = new Set<(window: ShellWindow, entryId: string) => void>()
 const entryListeners = new Set<() => void>()
@@ -21,10 +25,11 @@ function vetted (entry: PanelGuestEntry): PanelGuestEntry | null {
   return { id: entry.id, title: entry.title.slice(0, MAX_TITLE), ...(icon === undefined ? {} : { icon }) }
 }
 
-/** Replaces the entries every window's picker lists after Orivon's own views, by title. */
-export function setGuestEntries (next: readonly PanelGuestEntry[]): void {
+/** Replaces the entries `source` lists in every window's picker after Orivon's own views, by title; the entries of any other source stay. */
+export function setGuestEntries (next: readonly PanelGuestEntry[], source: string = EXTENSIONS): void {
+  published.set(source, next)
   const seen = new Set<string>()
-  entries = next.flatMap((entry) => {
+  entries = [...published.values()].flat().flatMap((entry) => {
     const kept = vetted(entry)
     if (kept === null || seen.has(kept.id)) return []
     seen.add(kept.id)

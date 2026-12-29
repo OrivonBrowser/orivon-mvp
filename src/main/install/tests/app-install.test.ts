@@ -160,6 +160,7 @@ describe('installFromHint', () => {
       }),
       installFetched: vi.fn(async () => { throw new Error('installFetched was not stubbed for this test') }),
       reconsider: vi.fn(async () => { throw new Error('reconsider was not stubbed for this test') }),
+      discardFetched: vi.fn(async () => {}),
       pinFor: vi.fn(async () => null),
       ddocFor: vi.fn(async () => undefined),
       applyUpdate: vi.fn(async () => ({ outcome: 'rejected' as const, reason: 'unused' })),

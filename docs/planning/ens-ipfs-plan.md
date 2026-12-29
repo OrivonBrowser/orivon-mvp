@@ -502,7 +502,8 @@ Numbers are assigned when `security-model.md` is edited, from T27.
 - **Running an IPFS node**: bitswap, providing, or pinning content for others. Gateways supply
   availability; nothing here makes Orivon a peer.
 - **Editing endpoints in Settings**, and a way to paste a checkpoint.
-- **`window.ethereum`, wallets, ENS text records and avatars.**
+- **`window.ethereum`, wallets and avatars**, and every ENS text record except a name's `content.*` records and its `url`
+  record, which [the ADR for loading a name from several records](../decisions/ADR-0146-a-name-loads-from-several-records-in-the-order-the-person-sets.md) reads.
 - **An L2 light client.** L2 names resolve through CCIP-Read with proofs that the L1 resolver
   contract checks, so the L1 light client covers them.
 
@@ -543,7 +544,7 @@ Updated 2026-09-25. Each item is built to its exit criterion unless noted.
 | EI-0 | Done. The roadmap change put ENS, IPFS and the ENS anchor in scope and dropped `ipfs` and `ens` from the scope-creep rule; `ADR-0005`, `ADR-0006`, `ADR-0029` and `ADR-0030` are amended; decision-log rows `d-0108` to `d-0117`; B3 answered the canonical way and C5 for ENS and IPFS |
 | EI-1 | Done: [`spike-results/ens-ipfs.md`](spike-results/ens-ipfs.md). GO for the loopback design |
 | EI-2, EI-3, EI-4, EI-6 | Done, with unit tests |
-| EI-5, EI-7 | Done. `test/web3/e2e-eth-verified.test.ts`: a fixture name loads verified, a tampered block is refused, and the Local Network Access canary holds |
+| EI-5, EI-7 | Done. `src/packages/ipfs/e2e/e2e-eth-verified.test.ts`: a fixture name loads verified, a tampered block is refused, and the Local Network Access canary holds (also `test/web3/e2e-served-page-address-space.test.ts`, on any served name) |
 | EI-8 | Done. An opt-in live test resolves the five names through Helios and refuses a tampered proof; the real shell loads `vitalik.eth` from mainnet |
 | EI-9 | Done. `test/web3/e2e-eth-install.test.ts` installs a `.eth` app through the real hint; its pin carries the CID and it opens from cache with the gateway gone |
 | EI-10 | Done. `test/web3/e2e-eth-website-level.test.ts`: an `ipfs` fixture name is Level 2 with its CID, a DNSLink fixture is Level 2 naming the domain with D4 unmet, an ordinary page is Level 1, and none shows Level 3 or above. An installed site whose files match its published tree is Level 2 (unit-tested) |

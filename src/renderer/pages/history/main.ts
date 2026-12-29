@@ -1,6 +1,7 @@
 // The History page: the pages that were visited, under a heading for each day or session or in a sorted list,
 // with a search, site icons, rows that can be chosen and opened or forgotten by key or mouse, and the tabs
 // closed a moment ago. What is kept, and for how long, is set in Settings.
+import type { HistoryBadges } from '../../../main/history/history-domain.js'
 import type { HistoryEntry } from '../../../main/history/history-store.js'
 import type { HistoryStatus } from '../../../main/history/history-service.js'
 import { guardMiddleClickPaste } from '../shared/middle-click-guard.js'
@@ -48,7 +49,7 @@ let disarm: ReturnType<typeof setTimeout> | undefined
 
 const request = async (command: object): Promise<unknown> => await bridge.request('history', command)
 
-interface ListReply { readonly entries: readonly PackedRow[], readonly icons: readonly string[], readonly status: HistoryStatus }
+interface ListReply { readonly entries: readonly PackedRow[], readonly icons: readonly string[], readonly status: HistoryStatus, readonly badges?: HistoryBadges }
 
 /** `limit` is one page unless a reload wants to keep as much on screen as was already loaded. A newer load makes an older reply stale. */
 async function load (append: boolean, limit = PAGE_SIZE): Promise<void> {
@@ -65,6 +66,7 @@ async function load (append: boolean, limit = PAGE_SIZE): Promise<void> {
     const entries = unpackEntries(reply.entries, reply.icons)
     state.entries = append ? [...state.entries, ...entries] : entries
     state.status = reply.status
+    state.badges = reply.badges ?? state.badges
     state.more = reply.entries.length === limit
   } finally {
     if (append) state.loadingMore = false
@@ -193,7 +195,7 @@ function render (focus = false): void {
   state.selected = new Set([...state.selected].filter((id) => entryById(id) !== undefined))
   if (state.selected.size === 0) { state.anchor = null; state.armed = false }
   if (state.focusId === null || !ids.includes(state.focusId)) state.focusId = ids[0] ?? null
-  const view = { selected: state.selected, showVisits: state.order === 'visits', showDate: state.order !== 'recent', now: Date.now() }
+  const view = { selected: state.selected, showVisits: state.order === 'visits', showDate: state.order !== 'recent', now: Date.now(), badges: state.badges }
   replaceChildren(list, state.entries.length === 0 ? renderEmpty(state.query) : h('div', { className: 'sections' }, ...renderSections(state.sections, view, rowActions)))
   list.classList.toggle('selecting', state.selected.size > 0)
   applyRoving(list, state.focusId)

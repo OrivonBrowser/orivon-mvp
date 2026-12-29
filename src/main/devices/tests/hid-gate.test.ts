@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createHidGate } from '../hid-gate.js'
-import { deviceKey, type HidDeviceInfo } from '../hid-policy.js'
+import { deviceKey, integrationDeviceKey, type HidDeviceInfo } from '../hid-policy.js'
 
 const APP = 'https://wallet.example'
 const SITE = 'https://shop.example'
@@ -103,5 +103,64 @@ describe('the person\'s block', () => {
     expect(gate.chooserDevices(APP, [NANO])).toBeNull()
     expect(gate.devicePermission(APP, NANO)).toBe(false)
     expect(requestAsk).not.toHaveBeenCalled()
+  })
+})
+
+describe('an integration', () => {
+  const LEDGER = 'integration:https://ledger.example#ledger'
+  const REENUMERATED: HidDeviceInfo = { ...NANO, productId: 0x4015, name: 'Nano X (Ethereum)' }
+
+  function integrationGate (options: { patterns?: readonly string[], approved?: HidDeviceInfo[] } = {}) {
+    const approved = new Set((options.approved ?? []).map((device) => integrationDeviceKey(device)))
+    const requestAsk = vi.fn()
+    const gate = createHidGate({
+      approvals: { has: () => true },
+      declaresHid: () => true,
+      appPatterns: () => ['vendor=2c97'],
+      siteBlocked: () => false,
+      requestAsk,
+      integrations: {
+        approvals: { has: (principal, key) => principal === LEDGER && approved.has(key) },
+        patterns: (principal) => principal === LEDGER ? options.patterns : undefined
+      }
+    })
+    return { gate, requestAsk }
+  }
+
+  it('may use hid only while its grant row hands out filters', () => {
+    expect(integrationGate({ patterns: ['vendor=2c97'] }).gate.integrationMayUse(LEDGER)).toBe(true)
+    expect(integrationGate({}).gate.integrationMayUse(LEDGER)).toBe(false)
+    expect(integrationGate({ patterns: ['vendor=2c97'] }).gate.integrationMayUse('integration:https://other.example#ledger')).toBe(false)
+  })
+
+  it('is handed an approved device that re-enumerated, and never asked about a device that was not approved', () => {
+    const { gate, requestAsk } = integrationGate({ patterns: ['vendor=2c97'], approved: [NANO] })
+    expect(gate.integrationDevicePermission(LEDGER, REENUMERATED)).toBe(true)
+    expect(gate.integrationDevicePermission(LEDGER, { ...NANO, serialNumber: '0002' })).toBe(false)
+    expect(requestAsk).not.toHaveBeenCalled()
+  })
+
+  it('is handed nothing of what an origin of the same name approved, and the origin nothing of its own', () => {
+    const { gate } = integrationGate({ patterns: ['vendor=2c97'], approved: [] })
+    expect(gate.integrationDevicePermission(LEDGER, NANO)).toBe(false)
+    const siteApproved = createHidGate({ approvals: { has: () => true }, declaresHid: () => false, appPatterns: () => undefined, siteBlocked: () => false, requestAsk: vi.fn() })
+    expect(siteApproved.devicePermission('https://ledger.example', NANO)).toBe(true)
+    expect(siteApproved.integrationDevicePermission(LEDGER, NANO)).toBe(false)
+  })
+
+  it('lists in the chooser only the devices its declared filters match, and nothing while the row is off', () => {
+    const listed = [NANO, OTHER]
+    expect(integrationGate({ patterns: ['vendor=2c97'] }).gate.integrationChooserDevices(LEDGER, listed)).toEqual([NANO])
+    expect(integrationGate({}).gate.integrationChooserDevices(LEDGER, listed)).toBeNull()
+  })
+
+  it('offers and hands over only a device that has a serial number, since without one an approval would stand for every device of the model', () => {
+    const bare: HidDeviceInfo = { vendorId: 0x2c97, productId: 0x4011, name: 'Nano X' }
+    const empty: HidDeviceInfo = { ...bare, serialNumber: '' }
+    const { gate } = integrationGate({ patterns: ['vendor=2c97'], approved: [bare, empty] })
+    expect(gate.integrationChooserDevices(LEDGER, [bare, empty, NANO])).toEqual([NANO])
+    expect(gate.integrationDevicePermission(LEDGER, bare)).toBe(false)
+    expect(gate.integrationDevicePermission(LEDGER, empty)).toBe(false)
+    expect(gate.integrationDevicePermission(LEDGER, NANO)).toBe(false)
   })
 })

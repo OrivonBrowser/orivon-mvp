@@ -20,6 +20,7 @@ import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { isPacketHostUrl } from '../support/preinstalled-packets.js'
 
 const SHOTS_DIR = process.env.ORIVON_UI_SHOTS_DIR
 const PAGE_WITH_FILE_LINK = (href: string): string => `<!doctype html><title>Linker</title><a id="file" href="${href}" style="font:20px sans-serif">a local file</a>`
@@ -360,9 +361,12 @@ it('loads no file: address a web page links to, and opens one the person types a
   const linker = await startServer((_request, response) => { html(response, PAGE_WITH_FILE_LINK(fileUrl)) })
   const { app, chrome } = await launched()
   // The shell's own views are not pages: pointing at the link builds the link bubble's, and that opens nothing.
-  const urls = async (): Promise<string[]> => await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((wc) => wc.getURL()).filter((url) => !url.startsWith('orivon-shell://')))
+  // A packet's host page may start between the two reads: it is no page the link opened.
+  const urls = async (): Promise<string[]> => (await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((wc) => wc.getURL()).filter((url) => !url.startsWith('orivon-shell://')))).filter((url) => !isPacketHostUrl(url))
   try {
     const page = await visit(app, chrome, `${linker.origin}/`)
+    // A view that has not loaded yet has no address: the read waits for it to take one.
+    expect(await waitFor(async () => !(await urls()).includes(''))).toBe(true)
     const before = await urls()
     await page.click('#file')
     // A refusal cannot be polled for: wait it out, then read.

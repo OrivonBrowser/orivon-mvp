@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { installRelayCallers, MAX_PINS, PIN_MS, pinnedCredentials, pinnedEndpoint, relayLookup, sharedPinnedEndpoint } from '../pinned-endpoint.js'
 import type { ConnectedReport, PinnedEndpoint, PinnedEndpointOptions } from '../pinned-endpoint.js'
 import type { RefusalWord } from '../relay-failures.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 
 const SITE = 'shop.example'
@@ -16,6 +17,7 @@ const PUBLIC_V6 = '2001:db8::7'
 
 const endpoints: PinnedEndpoint[] = []
 afterEach(async () => {
+  routeNothing()
   installRelayCallers(undefined)
   for (const endpoint of endpoints.splice(0)) await endpoint.close()
   await closeAll()
@@ -192,6 +194,7 @@ describe('a pinned host and port', () => {
   })
 
   it('is refused for a name the verifier serves, pinned or not', async () => {
+    routeDomains('eth')
     const proxy = await startConnectProxy({ targets: {} })
     const { endpoint, refused, secret } = await start(`PROXY 127.0.0.1:${String(proxy.port)}`)
     endpoint.pin('vitalik.eth', 443, PUBLIC_A)
@@ -264,11 +267,11 @@ describe('who may use the endpoint', () => {
     expect(pinnedCredentials(askTwo)?.password).toBe(two.secret())
   })
 
-  it('takes every scheme to itself and keeps the names the verifier serves out, in both spellings', async () => {
+  it('takes every scheme to itself and sends nothing past it: the config has no exception, so no name goes direct', async () => {
     const { endpoint } = await start('DIRECT')
     expect(endpoint.config.mode).toBe('fixed_servers')
     expect(endpoint.config.proxyRules).toBe(`http://127.0.0.1:${String(portOf(endpoint))}`)
-    expect(String(endpoint.config.proxyBypassRules).split(';')).toEqual(expect.arrayContaining(['*.eth', '*.eth.']))
+    expect(endpoint.config.proxyBypassRules).toBeUndefined()
   })
 
   it('stops listening when closed, and drops its pins', async () => {

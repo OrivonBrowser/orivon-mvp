@@ -5,6 +5,7 @@
 
 import { classifyAddress } from './address.js'
 import { MAX_HOST_LENGTH, normalizeHost } from './canonical-host.js'
+import { isExtensionId } from './extension-id.js'
 
 /**
  * Only these two schemes yield an origin.
@@ -218,6 +219,26 @@ export function isPersistableOrigin (origin: string): boolean {
 }
 
 /**
+ * Whether a page at `origin` (already in `originFromUrl`'s or `localFileKey`'s shape) is one nothing on the network can rewrite: `https:`, a file
+ * of this computer, or `http:` to this machine, which never leaves it. This is the line a browser draws for a secure context. A plain-`http:` page
+ * to anywhere else is served in the clear, so whoever is on the way to it writes its script, and a feature that moves money or keys on its word
+ * does not take its requests.
+ */
+export function isSecurePageOrigin (origin: string): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(origin)
+  } catch {
+    return false
+  }
+  if (parsed.protocol === 'file:') return isLocalFileKey(origin)
+  if (parsed.protocol === 'https:') return canonicalHost(parsed.hostname) !== null
+  if (parsed.protocol !== 'http:') return false
+  const host = canonicalHost(parsed.hostname)
+  return host !== null && isLoopbackHost(host)
+}
+
+/**
  * The shape of Electron's `WebFrameMain` that origin derivation reads.
  * Structural on purpose: the broker passes the real frame, every test passes a
  * literal, and this file stays importable without electron.
@@ -321,6 +342,22 @@ const LOCAL_FILE_FRAME_ORIGIN = 'file://'
  * disagreement and is refused.
  */
 export function callerKeyFromSenderFrame (frame: SenderFrameLike | null | undefined): string | null {
+  const key = frameKey(frame)
+  return key !== null && isReservedPrincipalKey(key) ? null : key
+}
+
+/**
+ * The first characters of a principal that is not a site (`principal.ts`). A frame never speaks for one:
+ * only main, from what it has verified, builds such a principal.
+ */
+export const RESERVED_PRINCIPAL_PREFIXES: readonly string[] = ['internal:', 'integration:', 'chrome-extension:']
+
+/** Whether `key` is spelled as an internal or integration principal, whatever produced it. */
+export function isReservedPrincipalKey (key: string): boolean {
+  return RESERVED_PRINCIPAL_PREFIXES.some((prefix) => key.startsWith(prefix))
+}
+
+function frameKey (frame: SenderFrameLike | null | undefined): string | null {
   const web = originFromSenderFrame(frame)
   if (web !== null || frame == null) return web
 
@@ -378,4 +415,43 @@ export function isAttributedSession (
   if (sender === undefined || senderFrame === null) return false
   if (senderFrame !== sender.mainFrame) return false
   return attributed(sender, origin)
+}
+
+/**
+ * The principal of an extension, when `frame` is the top frame of one of its own pages (a popup, an options page, a tab it
+ * opened) and the extension is running; null for everything else. Like `originFromSenderFrame`, it reads the committed `url`
+ * and Chromium's own `origin` and requires them to agree, so a sandboxed page (an opaque origin) is refused; it never sees a
+ * payload. The frame must be the main frame of its WebContents: a frame of an extension inside a website's page is a frame
+ * the website's own script can drive. `running` is main's answer for an id, so a disabled or removed extension holds nothing.
+ *
+ * Only a call that may be made as an extension asks (`use.*`); every other method goes through `callerKeyFromSenderFrame`,
+ * which refuses this frame.
+ */
+export function extensionPrincipalOf (
+  frame: SenderFrameLike | null | undefined,
+  sender: { readonly mainFrame: unknown } | undefined,
+  running: (id: string) => boolean
+): string | null {
+  if (frame == null || sender === undefined || frame !== sender.mainFrame) return null
+
+  let url: string | undefined
+  let claimed: string | undefined
+  try {
+    url = frame.url
+    claimed = frame.origin
+  } catch {
+    return null
+  }
+  if (typeof url !== 'string' || typeof claimed !== 'string') return null
+
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'chrome-extension:' || parsed.username !== '' || parsed.password !== '' || parsed.port !== '') return null
+  const id = parsed.hostname
+  if (!isExtensionId(id) || claimed !== `chrome-extension://${id}`) return null
+  return running(id) ? `chrome-extension://${id}` : null
 }

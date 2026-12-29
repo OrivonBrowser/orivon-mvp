@@ -6,8 +6,9 @@ import { profileForTab, tabWebsitesTunnel, tunnelOfPage } from '../route/tab-tun
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { alwaysState } from '../route/site-always.js'
 import type { Profile } from '../route/site-partition.js'
-import type { TunnelEntry } from '../route/route-state.js'
+import type { TunnelEntry, TunnelKind } from '../route/route-state.js'
 import type { SiteTunnel, SiteTunnelKind } from './site-info.js'
+import type { TunnelView } from '../route/tunnel-view.js'
 
 /** What the popover calls the subject of a tab's tunnel, where it names a site's origin for a website. */
 export const THIS_TAB = 'This tab'
@@ -29,12 +30,13 @@ export interface TabTunnelFacts {
   readonly choice: TabTunnelChoice | undefined
   /** The whole browser is on the default tunnel unless an origin says otherwise. */
   readonly everywhere: boolean
-  readonly defaultKind: SiteTunnelKind
+  readonly defaultKind: TunnelKind
   readonly unreadable: boolean
   /** The tunnel every website takes while the settings cannot be read (`unreadableTunnel`); undefined while they can be. */
-  readonly unreadableKind?: SiteTunnelKind
+  readonly unreadableKind?: TunnelKind
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
+  readonly tunnels: readonly TunnelView[]
 }
 
 /**
@@ -42,22 +44,26 @@ export interface TabTunnelFacts {
  * cannot be read (which a direct choice yields to), else none for a direct choice, else the default tunnel while the whole browser
  * is on one, else none (`tabWebsitesTunnel`).
  */
-export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean, defaultKind: SiteTunnelKind, unreadableKind?: SiteTunnelKind): SiteTunnelKind | null {
+export function tabVia (choice: TabTunnelChoice | undefined, everywhere: boolean, defaultKind: TunnelKind, unreadableKind?: TunnelKind): TunnelKind | null {
   return tabWebsitesTunnel(choice, everywhere ? defaultKind : undefined, unreadableKind) ?? null
 }
 
-/** The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first. */
+/**
+ * The tunnel switches of a tab. A tab's choice moves no website's own storage for the first time the way a website's entry does, so it asks no notice first.
+ */
 export function tabTunnel (facts: TabTunnelFacts): SiteTunnel {
+  const via = tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind)
   return {
-    via: tabVia(facts.choice, facts.everywhere, facts.defaultKind, facts.unreadableKind),
+    via,
     following: facts.choice === undefined,
     subject: 'tab',
     blocked: facts.blocked,
     notices: {},
-    swarm: false,
+    nodeOnly: false,
     unreadable: facts.unreadable,
     defaultKind: facts.defaultKind,
     proxy: facts.proxy,
+    tunnels: facts.tunnels,
     ...(facts.choice === undefined ? {} : { tabChoice: facts.choice })
   }
 }
@@ -72,8 +78,9 @@ export interface TabSiteFacts {
   readonly everywhere: boolean
   /** The tunnel every website takes while the settings cannot be read; undefined while they can be. */
   readonly unreadableKind?: SiteTunnelKind
-  /** The website's own panel, built for the tunnel the page really goes through: why a tunnel cannot be chosen, the storage notices, Swarm, the proxy, whether the settings could be read. */
+  /** The website's own panel, built for the tunnel the page really goes through: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node, the proxy, whether the settings could be read. */
   readonly site: SiteTunnel
+  readonly tunnels: readonly TunnelView[]
 }
 
 /**
@@ -85,14 +92,17 @@ export function tabSiteTunnel (facts: TabSiteFacts): SiteTunnel {
   const { site, choice, entry, origin } = facts
   const browser = tabVia(undefined, facts.everywhere, site.defaultKind, facts.unreadableKind) ?? undefined
   const profile = profileForTab(choice, origin, facts.ownProfile)
+  const via = tunnelOfPage(choice, origin, facts.ownProfile, browser)
   return {
     blocked: site.blocked,
     notices: site.notices,
-    swarm: site.swarm,
+    nodeOnly: site.nodeOnly,
+    ...(site.nodeOnlyBy === undefined ? {} : { nodeOnlyBy: site.nodeOnlyBy }),
     unreadable: site.unreadable,
     defaultKind: site.defaultKind,
     proxy: site.proxy,
-    via: tunnelOfPage(choice, origin, facts.ownProfile, browser) ?? null,
+    tunnels: facts.tunnels,
+    via: via ?? null,
     following: choice === undefined && entry === undefined,
     subject: 'tab',
     ...(profile === undefined ? {} : { profile }),

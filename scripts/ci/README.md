@@ -49,7 +49,7 @@ spec. A new `src/` directory fails `check:impact-map` until it has a rule.
 
 ## Shards
 
-The selected specs are packed, longest first, onto the lightest of at most ten shards of about four minutes each
+The selected specs are packed, longest first, onto the lightest of at most sixteen shards of about four minutes each
 (`TARGET_SECONDS`, `MAX_SHARDS` in `select-e2e.mjs`), by the weights in `test/spec-weights.json`; a file with no
 weight counts as the median. Each shard runs on its own runner. Refresh the weights when the suite's shape
 changes enough that shards drift well apart.
@@ -83,9 +83,21 @@ and smoke check; the evidence lands in `qa-artifacts/cross-os/<run id>/<system>/
 failed job's `job.log`, and `qa-artifacts/latest/` with the screenshots and `inspect.md`, read as the `orivon-qa`
 skill says. Pixel baselines are never compared there (`CI=true`): read the screenshots, do not diff them.
 
+A Windows job runs in the hosted runner's default `TEMP` (`C:\Users\RUNNER~1\AppData\Local\Temp`, 36 characters), so a spec's
+profile folder (`orivon-test-` and six more characters under it) is 55. Windows makes a path of at most 259 characters and Electron's binary
+declares no long-path support, so a service worker whose cache has no room for its deepest file fails its install without a word, and a page
+it should answer is not answered. With a session folder named from 32 digits of a hash, that file
+(`Partitions\app-<32 hex>\Service Worker\CacheStorage\<40>\<36>\index-dir\the-real-index`) is 234 characters deep there, and 242 in the
+longest session folder name, a sealed integration host's (`integration-<32 hex>`). `test/app-loading/e2e-app-service-worker-cache.test.ts`
+fills such a cache, and a spec that fills one on Windows says how long its path is (`test/web3/reask-support.ts`). That the default `TEMP`
+leaves room is arithmetic, provisional until a Windows run passes those specs; they fail by name when it does not.
+
 The macOS runner's screen is 1024x768 and AppKit keeps a window's height inside the screen less the menu bar and the
 Dock, so the workflow hides the Dock before `smoke`: a window gets the height a Mac without a Dock gives it, not 677 px.
 The screen's visible frame is in `cross-os/screen.txt` of the evidence.
+A launch of the test build, the one the specs make, also lets the window pass the screen (`ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN`,
+which `launchElectron` sets on macOS), so the 1280 by 800 window `prepareWindow` asks for is held there as on Windows and Linux; `smoke`
+runs the ordinary build, which has no such seam and keeps the real cap.
 
 ### Timing a start
 
@@ -167,12 +179,12 @@ changes the live session's files starts one on each system and drives it once th
 [`eth-canary.yml`](../../.github/workflows/eth-canary.yml) runs every night (in the official repository only), on demand, and on a pull request that changes
 the workflow, the live spec, these scripts or the default servers' test. It is not a required check. Six kinds of job:
 
-- **default servers**: `src/main/verifier/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
+- **default servers**: `src/packages/helios/integration/tests/live-default-servers.test.ts` with `ORIVON_LIVE_ETH=1`: every server
   in the defaults resolves on Quad9 and answers. The job reads the `Tests` line, because a skipped test exits 0.
 - **from source**, one job per system: the e2e build, then `eth-canary.mjs`, which runs
-  [`test/web3/e2e-eth-live.test.ts`](../../test/web3/e2e-eth-live.test.ts) under each setting in turn, each on a fresh
+  [`src/packages/helios/e2e/e2e-eth-live.test.ts`](../../src/packages/helios/e2e/e2e-eth-live.test.ts) under each setting in turn, each on a fresh
   profile. The table of seconds or failures is in the run's summary; each setting's `result.json`, screenshots, the
-  words of the page, Settings' light client and checkpoint rows and the verifier's log lines are in the artifact. A try that did
+  words of the page, report's text and the verifier's log lines are in the artifact. A try that did
   not open also keeps the address bar, every page's address and words, their pictures and the last 200 lines of the log,
   and the table says how many first tries failed, which a second try that opens would otherwise hide.
 - **network**: one job builds once and uploads the build, the local nodes' files and the bundled extension; then up to

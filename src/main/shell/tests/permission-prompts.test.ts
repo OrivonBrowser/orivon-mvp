@@ -67,6 +67,16 @@ describe('confirmExternalLink', () => {
   })
 })
 
+describe('who the external link question names', () => {
+  it('says when a page embedded in the tab asks, and when it may be one', async () => {
+    const question = { scheme: 'mailto', url: 'mailto:a@example.com', origin: 'https://ads.example' }
+    await confirmExternalLink({} as never, { ...question, frame: 'embedded' })
+    expect(lastSpec().detail).toBe('An embedded page on https://ads.example wants to open:\nmailto:a@example.com')
+    await confirmExternalLink({} as never, { ...question, frame: 'either' })
+    expect(lastSpec().detail).toMatch(/^https:\/\/ads\.example, or a page embedded in it, wants to open:/)
+  })
+})
+
 describe('displayableUrl', () => {
   it('shows a short URL whole', () => {
     expect(displayableUrl('mailto:someone@example.com')).toBe('mailto:someone@example.com')

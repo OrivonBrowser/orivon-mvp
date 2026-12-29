@@ -25,7 +25,7 @@ manifest declares the kind and none is held, and revocable in Settings like any 
 | `share-registry.ts` | The running shares: starts on the display handler's answer (unconfirmed until the preload reports its call received the stream), ends on the tracks of a confirmed share, a failed call, the requester's page, the shown tab's destruction, and Stop; marks a picked tab pending until its share starts |
 | `install-display-capture.ts` | Wires the above into the shell: the asker (added first), the handler, the channels, the registry, the page's lifecycle |
 | `bindings.ts` | Where the gate finds the picker, the app media grants and the share registry; each refuses until bound |
-| `app-media-grants.ts` | Pure: `AppMediaGrants`, the interface the display gate reads. `held` reads the ledger; `request` asks once per page load for a declared kind that is not held |
+| `app-media-grants.ts` | Pure: `AppMediaGrants`, the interface the display gate reads. `held` reads the ledger; `request` asks for a declared kind that is not held, and refuses a kind a no without a pressed Deny covers until the page loads again |
 | `app-media-asker.ts` | Pure: the `SiteAsker` that answers `media` for the kinds an app's manifest declares, on its top frame: a block wins, undeclared kinds are asked as a website, a device check reads `held`, and everything else is `undefined` |
 | `install-media-grants.ts` | The installer: builds the grants over the broker and the request-grant flow, binds them where the display gate finds them, and adds the asker to the registry |
 | `install-display-ui.ts` | The shell installer for the picker and the indicators: binds the picker the gate asks, and starts what draws a running share |

@@ -33,10 +33,14 @@ const FRAME = `<!doctype html><title>frame</title><body>frame<script>
 const CSP_SANDBOXED = `<!doctype html><title>Sandboxed top</title><body>top
 <button id="ask" onclick="window.results = [prompt('csp prompt', 'x'), confirm('csp confirm')]">ask</button></body>`
 
+/** A prompt default holding an emoji with its variation selector, a joiner sequence and a zero-width non-joiner: the page's own characters, which come back to it unedited. */
+const PROMPT_DEFAULT = 'Coffee \u2615\uFE0F \u{1F468}\u200D\u{1F469}\u200D\u{1F467} \u0645\u06CC\u200C\u062E'
+
 const mainPage = (frameOrigin: string): string => `<!doctype html><title>Dialogs fixture</title><body style="font:16px sans-serif">
 <button id="alert" onclick="alert('Hello there'); window.alerted = true">alert</button>
 <button id="confirm" onclick="window.confirmed = confirm('Delete everything?')">confirm</button>
 <button id="prompt" onclick="window.typed = prompt('Your name?', 'anon')">prompt</button>
+<button id="prompt-emoji" onclick="window.typedEmoji = prompt('Rename it', PAGE_DEFAULT)">prompt with an emoji</button>
 <button id="loop" onclick="window.loop = [confirm('one'), confirm('two'), confirm('three'), confirm('four'), confirm('five')]">loop</button>
 <button id="later" onclick="setTimeout(function () { window.later = confirm('later?') }, 300)">later</button>
 <button id="blank" onclick="var f = document.createElement('iframe'); document.body.appendChild(f); window.blank = f.contentWindow.confirm('blank')">blank</button>
@@ -49,6 +53,7 @@ const mainPage = (frameOrigin: string): string => `<!doctype html><title>Dialogs
 <iframe name="sandboxed" sandbox="allow-scripts" src="${frameOrigin}/frame"></iframe>
 <button id="ask-sandboxed" onclick="window.frameAnswer = undefined; frames.sandboxed.postMessage('ask', '*')">ask sandboxed</button>
 <button id="dismissal" onclick="onbeforeunload = function () { confirm('Call this number now') }; onpagehide = function () { alert('Your PC is infected'); prompt('Enter your password') }">dismissal dialogs</button>
+<script>var PAGE_DEFAULT = ${JSON.stringify(PROMPT_DEFAULT)}</script>
 <script>addEventListener('message', function (e) { if (typeof e.data === 'string' && e.data.indexOf('answered:') === 0) window.frameAnswer = e.data })</script>
 </body>`
 
@@ -131,6 +136,14 @@ it('asks a page\'s alert, confirm and prompt in the panel, headed with the page\
     await cancelling
     expect(await read<string | null>(view, 'typed')).toBeNull()
 
+    // prompt, a default of the page's own characters: pressing OK hands them back unedited, an emoji's selector and a joiner not written out as escapes.
+    const promptingEmoji = view.click('#prompt-emoji')
+    const emojiPanel = await waitQuestionSaying(app, 'Rename it')
+    expect(await emojiPanel.inputValue('.q-input')).toBe(PROMPT_DEFAULT)
+    await answerQuestion(app, 'OK')
+    await promptingEmoji
+    expect(await read<string>(view, 'typedEmoji')).toBe(PROMPT_DEFAULT)
+
     // A loop, on a fresh document: the third dialog offers to stop the rest; ticking it answers the fourth and fifth without a panel.
     await view.reload()
     const looping = view.click('#loop')
@@ -141,6 +154,8 @@ it('asks a page\'s alert, confirm and prompt in the panel, headed with the page\
     await answerQuestion(app, 'OK')
     const third = await waitQuestionSaying(app, 'three')
     expect(await third.locator('.q-check').count()).toBe(1)
+    // The box takes a tick only once the panel has armed: a click that lands while it arms ticks nothing, as no other control of the panel answers then.
+    await third.waitForSelector('.q:not(.arming)')
     await third.check('.q-check input')
     await answerQuestion(app, 'OK')
     await looping

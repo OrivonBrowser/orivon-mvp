@@ -75,6 +75,33 @@ describe('readFirefoxBookmarks', () => {
     }
   })
 
+  it('reads a very large folder in time in step with its size', async () => {
+    const many: FirefoxBookmark[] = Array.from({ length: 80_000 }, (_, at) => ({ id: 100 + at, type: 1, parent: 5, position: at, title: 'p', guid: `p${String(at)}`, url: `https://p.test/${String(at % 10)}` }))
+    const db = makeFirefoxPlaces(path(), [], [])
+    db.exec('BEGIN')
+    const insert = db.prepare('INSERT INTO moz_bookmarks (id, type, fk, parent, position, title, dateAdded, guid) VALUES (?, ?, ?, ?, ?, ?, 0, ?)')
+    insert.run(1, 2, null, 0, 0, '', 'root________')
+    insert.run(5, 2, null, 1, 0, 'Other Bookmarks', 'unfiled_____')
+    db.prepare("INSERT INTO moz_places (id, url) VALUES (1, 'https://p.test/')").run()
+    for (const row of many) insert.run(row.id, row.type, 1, row.parent, row.position, row.title, row.guid)
+    db.exec('COMMIT')
+    db.close()
+    expect((await withDatabaseCopy(path(), readFirefoxBookmarks)).other).toHaveLength(20_000)
+  }, 15_000)
+
+  it('ends on a folder that is inside itself', async () => {
+    const ring: FirefoxBookmark[] = [
+      { id: 3, type: 2, parent: 40, position: 0, title: 'Bookmarks Toolbar', guid: 'toolbar_____' },
+      ...Array.from({ length: 39 }, (_, at): FirefoxBookmark => ({ id: at + 4, type: 2, parent: at + 3, position: 0, title: 'f', guid: `f${String(at)}` })),
+      { id: 43, type: 2, parent: 42, position: 0, title: 'f', guid: 'back' },
+      { id: 100, type: 1, parent: 42, position: 1, title: 'Deep', guid: 'deep', url: 'https://deep.test/' }
+    ]
+    ring[0] = { ...ring[0] as FirefoxBookmark, parent: 43 }
+    makeFirefoxPlaces(path(), [], ring).close()
+    const { bar } = await withDatabaseCopy(path(), readFirefoxBookmarks)
+    expect(JSON.stringify(bar)).toContain('deep.test')
+  }, 15_000)
+
   it('reports a database with no bookmarks table as unreadable', async () => {
     const { DatabaseSync } = await import('node:sqlite')
     const db = new DatabaseSync(path())

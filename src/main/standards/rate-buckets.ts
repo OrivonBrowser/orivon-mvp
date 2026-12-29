@@ -1,0 +1,68 @@
+// The calls a principal may make on one code in a while: a bucket per key that holds a number of calls and refills at a steady rate.
+// The router chooses the key (who is metered, and by what) and asks `take` once per call.
+
+/** A principal's bucket on one code holds this many calls, and gains `REFILL_PER_SECOND` a second. */
+export const BUCKET_CAPACITY = 64
+export const REFILL_PER_SECOND = 8
+/** Codes whose bucket holds more: a page that lists sites asks the Web3 Score about some sixty of them on one load. */
+const BURST_BY_CODE: Readonly<Record<string, number>> = { WEB3_SCORE_0_1: 128 }
+
+/** What a bucket holds: it refills at `REFILL_PER_SECOND`. */
+interface Allowance { readonly burst: number }
+
+/**
+ * Codes whose bucket is larger for a call that serves a request: the browser's own, and an integration's on behalf of the site it works for. A site's own page
+ * keeps the default. The browser reads a site from a source that runs as a page one 1 MiB chunk at a time, so one load of a few hundred files or of a file of a
+ * few hundred MiB must not stop midway; reading one EthFS file or planning a folder of them asks the Ethereum node for each of its hundred data contracts,
+ * whoever reads them.
+ */
+const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = {
+  DATA_GATHERING_0_1: { burst: 1024 },
+  // The browser reads a page of an address scheme from the row that serves it one 1 MiB chunk at a time, as it reads a source that runs as a page.
+  PROTOCOL_0_1: { burst: 1024 },
+  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the bucket of the
+  // origin it serves (standard-router.ts, `meter`): the paying site's. A send made in the wallet page reads for its sheet and for planning again, when the quote ran short, on the
+  // wallet page's origin, shared by the sends of the page, and for its executor on the origin its payer carries, which holds the send's token, so a send has a bucket of its
+  // own for what it runs. 3 x 102 reads and some to spare.
+  // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.
+  // The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
+  BTC_NET_0_1: { burst: 384 },
+  ETH_NET_0_1: { burst: 512 }
+}
+
+interface Bucket { tokens: number, at: number, capacity: number }
+
+export interface RateBuckets {
+  /** Spends one call from the bucket of `key`, whose size depends on the module code and on whether the call serves a request (the browser's own, or an integration's for a site); false when it is empty. */
+  take (key: string, moduleCode: string, serving: boolean): boolean
+}
+
+export function createRateBuckets (now: () => number): RateBuckets {
+  const buckets = new Map<string, Bucket>()
+
+  function take (key: string, moduleCode: string, serving: boolean): boolean {
+    const time = now()
+    const own = serving ? INTERNAL_BY_CODE[moduleCode] : undefined
+    const capacity = own?.burst ?? BURST_BY_CODE[moduleCode] ?? BUCKET_CAPACITY
+    const bucket = buckets.get(key) ?? { tokens: capacity, at: time, capacity }
+    bucket.tokens = Math.min(bucket.capacity, bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000)
+    bucket.at = time
+    if (bucket.tokens < 1) {
+      buckets.set(key, bucket)
+      return false
+    }
+    bucket.tokens -= 1
+    buckets.set(key, bucket)
+    if (buckets.size > 1024) sweep(time)
+    return true
+  }
+
+  /** A bucket that has refilled completely is the same as no bucket. */
+  function sweep (time: number): void {
+    for (const [key, bucket] of buckets) {
+      if (bucket.tokens + Math.max(0, time - bucket.at) * REFILL_PER_SECOND / 1000 >= bucket.capacity) buckets.delete(key)
+    }
+  }
+
+  return { take }
+}

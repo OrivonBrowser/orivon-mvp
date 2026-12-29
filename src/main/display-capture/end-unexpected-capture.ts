@@ -5,8 +5,18 @@
 // The tab then shows the sad-tab card, and the share registry ends a share whose requester's renderer is gone.
 import type { WebContents } from 'electron'
 
+/** The site alone: the log outlives the page, and an address names what was on it. */
+function siteOf (url: string): string {
+  try {
+    const { protocol, host } = new URL(url)
+    return `${protocol}//${host}`
+  } catch {
+    return ''
+  }
+}
+
 export function endUnexpectedCapture (contents: Pick<WebContents, 'forcefullyCrashRenderer' | 'isDestroyed' | 'getURL'>, reason: string): void {
   if (contents.isDestroyed()) return
-  console.error(`[display-capture] ${reason}; the tab's renderer is ended:`, contents.getURL())
+  console.error(`[display-capture] ${reason}; the tab's renderer is ended:`, siteOf(contents.getURL()))
   contents.forcefullyCrashRenderer()
 }

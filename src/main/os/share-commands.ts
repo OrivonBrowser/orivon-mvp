@@ -1,7 +1,7 @@
 // The `share.*` commands: copy the address of a tab, or start an email about it. `tabId` names the tab the tab's own
 // menu was opened on; a command from a key or the main menu acts on the tab in front.
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { showToast } from '../page-tools/toast.js'
+import { showFailure, showToast } from '../page-tools/toast.js'
 import type { ExternalLinkQuestion } from '../sessions/external-links.js'
 import type { QuestionTarget } from '../shell/question/ask-question.js'
 import type { TabState } from '../shell/tab-types.js'
@@ -32,7 +32,7 @@ export async function copyLinkCommand (target: ShellWindow, deps: ShareDeps, tab
     showToast(target, 'linkCopied')
   } catch (error) {
     console.error('[os] could not copy the link', error)
-    showToast(target, 'linkCopyFailed')
+    showFailure(target, 'linkCopyFailed', error)
   }
 }
 
@@ -45,7 +45,7 @@ export async function copyWebLinkCommand (target: ShellWindow, deps: ShareDeps, 
     showToast(target, 'webLinkCopied')
   } catch (error) {
     console.error('[os] could not copy the web link', error)
-    showToast(target, 'linkCopyFailed')
+    showFailure(target, 'linkCopyFailed', error)
   }
 }
 

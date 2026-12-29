@@ -4,19 +4,20 @@
 overlay that draws it. `loading-screen-watch.ts` follows one tab's `webContents`: from a moment after a
 main-frame navigation to an address that has a screen starts until that page's document is ready, it asks for
 the screen through the tab's slot queue ([`../overlays/tab-slots.ts`](../overlays/tab-slots.ts), the `cover`
-slot). `loading-screen-overlay.ts` declares the overlay (a `pane` cover on the `page` surface) and words it from the
-protocol's descriptor. `install-loading-screen.ts` wires the watcher to every tab. The page is
+slot). `loading-screen-overlay.ts` declares the overlay (a `pane` cover on the `page` surface), words it from the
+protocol's descriptor, and follows the steps of the load it covers; `screen-steps.ts` words the stretches only the shell sees, from `page-activity.ts`: what the tab's page has asked for since its navigation began, told by `page-watch.ts` from the network events of the tab's session. `page-ready.ts` carries one fact from the watcher to the overlay when a cover closes: that the page's document was ready. `install-loading-screen.ts` wires the watcher to every tab. `load-progress-store.ts` keeps the steps the verifier host reports for each load (`onLoadProgress(host, partition, route, listener)`), for the screen to draw and, once a load ends, for a bug report to tell. The page is
 [`../../renderer/overlay/loading-screen/`](../../renderer/overlay/loading-screen/); the words come from a
-protocol's `loadingScreen` in its descriptor ([`../../protocols/README.md`](../../protocols/README.md)), found by
-`ProtocolAddresses.loadingScreenFor`.
+protocol's `loadingScreen` in its descriptor, or in the claim of an integration that serves the scheme ([`../../protocols/README.md`](../../protocols/README.md)), found by
+`ProtocolAddresses.loadingScreenFor`. A screen a claim gives is worded `by <integration's name>` (`LoadingScreenView.by`), under the words the integration chose and never in place of them: the screen shows who is speaking.
 
-**What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`);
-[`../../protocols/`](../../protocols/) (`builtin.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
-[`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts), [`../verifier/ethereum-signals.ts`](../verifier/ethereum-signals.ts) and [`../verifier/node-signals.ts`](../verifier/node-signals.ts) (the three things it takes from the verifier: when a `.eth` name's scheme is learned, and whether the light client or the node a page reads from is still connecting, which the screen then says);
+**What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`); [`../verifier/partition.ts`](../verifier/partition.ts) (`requestPartition`, the partition a main-frame request to the address is filed under), [`../verifier/load-steps-check.ts`](../verifier/load-steps-check.ts) (`LOAD_ROUTES`, the routes a load travels), and for the installer [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts) (`loadRouteOf`, the route of a tab's page); [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts) (the events of a tab's requests), [`../shell/state/integration-wait.ts`](../shell/state/integration-wait.ts) (`callsServing`, for the installer alone) and [`../../loader/`](../../loader/) (`electron/app-partitions.ts`: how an origin is served);
+[`../../protocols/`](../../protocols/) (`address.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);
+[`../verifier/name-scheme-events.ts`](../verifier/name-scheme-events.ts), [`../verifier/node-signals.ts`](../verifier/node-signals.ts) (scheme, node start);
+[`../../protocols/`](../../protocols/) also, for what `load-progress-store.ts` reads: `address.ts`'s `ADDRESSES`, `resolution/load-order.ts`'s `BUILTIN_ROW_IDS` and `rowNameOf`, `resolution/records.ts`'s `RESOLVER_TITLES`, and the `LoadStep` and `LoadSteps` types of `resolution/progress.ts`; [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts) (the `IntegrationEntry` type and `OTHER_NAMES_KEY`: the rows of the registry that `load-progress-store.ts` is handed); [`../diagnostics/diagnostics-facts.ts`](../diagnostics/diagnostics-facts.ts) (the `LoadReading` type only);
 [`../sad-tab/sad-tab-text.ts`](../sad-tab/sad-tab-text.ts) (`ADDRESS_LIMIT`); [`../shell/`](../shell/)
 (`window-registry.ts` and `shell-installers.ts`, types only).
 
-**What it must never import.** The renderer, a protocol's code (only the descriptors in `builtin.ts`), or a
+**What it must never import.** The renderer, a protocol's code (only the descriptors in `address.ts`), or a
 value from the rest of the shell: the shell lists this feature (`overlays/overlays.ts`, `shell-installers.ts`),
 not the other way round.
 
@@ -26,35 +27,4 @@ not the other way round.
 `did-redirect-navigation`, `did-navigate`, `dom-ready`, `did-fail-load`, `did-stop-loading`, `render-process-gone`
 and `destroyed`. The rule it applies, and the overlay's validation, need nothing of it.
 
-## Design notes
-
-**A taken app update words the cover for its tabs, and it shows at once.** `../install/update-cover.ts` asks the same `{ url, text }` for every open tab of the app
-the moment the person says yes, with no 300 ms wait (the wait is the watcher's, not the slot's), and claims the tab's cover so the protocol's screen for the
-reload that follows stays off until the new page is ready.
-
-**A first visit's sheet words the cover under it.** `{ url, text: { title, detail, busy } }` is shown as given, for an address no protocol has a
-screen for, and `claim.ts` keeps the protocol's own screen off that tab while the sheet is up ([`../app-setup/`](../app-setup/README.md)).
-
-**A scheme learned while it shows words it again.** A `.eth` name is shown as its plain origin, with ENS's
-neutral title, until the verifier host reports which network its records point to, which it does before it
-fetches any content. The overlay keeps the last address it was shown and, on `onNameSchemeChange`, sends the page a
-new view: title and address from the protocol of the learned scheme, or only the address when a caller brought its own words.
-
-**The screen waits 300 ms.** A load that finishes sooner (a cached site, a reload) never flashes it. The wait
-restarts when a newer navigation to a screened address begins before the screen is up; once it is up, a newer
-one changes its address at once.
-
-**Only the new page's own `dom-ready` takes it away.** The previous page's `dom-ready` can land after the new
-navigation started, so the watcher counts one only after a main-frame commit (`did-navigate`) of the navigation
-it armed for. For a single-page app the screen stays until its deferred bundle has run, which is the blank
-stretch it exists for. A failure other than `ERR_ABORTED` (a navigation replaced by a newer one), a stop, a
-redirect to an address with no screen, a crashed renderer and a destroyed tab all take it away; the load-error
-sheet then takes over for a failure.
-
-**It lies under every sheet and prompt, on purpose.** A page blocked on `alert()` never reaches `dom-ready`, and
-a sign-in sheet or a permission prompt may be what the load is waiting for. The cover layer, not the watcher,
-keeps them on top ([`../overlays/README.md`](../overlays/README.md)).
-
-**It takes no focus and has no button.** The person's keyboard stays in the address bar or the page, and the
-overlay's `request` accepts no command. Escape closes nothing, because the cover is not what the person is
-reading.
+**Why it is so** is in [`DESIGN.md`](DESIGN.md): read it only when changing a decision there.

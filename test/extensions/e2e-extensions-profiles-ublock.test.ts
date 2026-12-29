@@ -1,5 +1,5 @@
-// uBlock Origin, the real one Orivon ships in a new profile (loaded from the folder the build unpacked it into, as a new profile's first
-// start leaves it), blocks in the two profile sessions as it does in the default one: a
+// uBlock Origin, the real one Orivon ships in a new profile (the extension the packet `orivon.extensions` carries, added at the first start), blocks in the two profile sessions as it does in the default one, whether the profile
+// held a copy from before (loaded in place from the folder the build unpacked it into, taken over by the packet's copy with no second one) or is new: a
 // page in each loads an ad script from two hosts its lists name and a script from a host they do not, and the lists' two are cancelled
 // before they leave (nothing arrives at the tunnel or at the server) while the other loads, whichever session the page runs in.
 // uBlock Origin blocks only through blocking webRequest listeners, so this is the bridge of ADR-0053 working on each session.
@@ -7,56 +7,24 @@
 // it needs the fetched and unpacked package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-ublock.test.ts
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { readBundledRecord } from '../../src/main/extensions/bundled-folder.js'
-import { canonicalizeManifestKey } from '../../src/main/extensions/registry-runner.js'
-import { parseRegistry, serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
+import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { seedUnpackedUblockOrigin } from '../support/extensions-fixtures.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-
-/** The folder the build unpacked uBlock Origin into, which a new profile loads it from. */
-const UBLOCK_ORIGIN_FOLDER = fileURLToPath(new URL('../../resources/default-profile/extensions/ublock-origin', import.meta.url))
-
-/** Registers the unpacked uBlock Origin in a profile's registry as a new profile's first start leaves it: the folder the build made, no copy of it in the profile. */
-function seedBundledUblockOrigin (userDataDir: string): InstalledExtension {
-  const record = readBundledRecord(join(UBLOCK_ORIGIN_FOLDER, '..'), 'ublock-origin')
-  if (record === undefined) throw new Error('uBlock Origin is not unpacked: run node scripts/build/fetch-bundled-extensions.mjs')
-  const parsed = readExtensionManifest(record.manifest)
-  if (!parsed.ok) throw new Error(`uBlock Origin's manifest was refused: ${parsed.reason}`)
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id: generateId(canonicalizeManifestKey(record.manifest['key'] as string) as string),
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'bundled', folder: 'ublock-origin' },
-    updater: { kind: 'none', reason: 'comes with Orivon' },
-    path: UBLOCK_ORIGIN_FOLDER,
-    stripped: loadableManifest(record.manifest).stripped
-  }
-  mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
-  const registryPath = join(userDataDir, 'extensions', 'registry.json')
-  const earlier = existsSync(registryPath) ? parseRegistry(readFileSync(registryPath, 'utf8')).entries : []
-  writeFileSync(registryPath, serializeRegistry([...earlier, entry]))
-  return entry
-}
 
 const SITES = { tunnelled: 'tunnelled.socks.test', direct: 'direct.socks.test', plain: 'plain.socks.test' } as const
 type Site = keyof typeof SITES
@@ -66,7 +34,12 @@ const CLEAN = 'static.socks.test'
 const TUNNEL = 'persist:proxy-profile'
 const DIRECT = 'persist:direct-profile'
 
+const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
+const PACKET_ORIGIN = 'https://extensions.orivon.eth'
+
 let socks: Socks5Fixture
+let held: InstalledExtension
+let start: (options: { holdsCopy: boolean }) => Promise<void>
 let app: ElectronApplication
 let chrome: Page
 let dir: string
@@ -124,17 +97,23 @@ beforeAll(async () => {
   socks = await startSocks5Fixture({ preferAuth: true, names: reachable })
   const mapping = [...Object.values(SITES), ...ADS, CLEAN].map((name) => `MAP ${name} 127.0.0.1`).join(', ')
   const origin = (site: Site): string => `https://${SITES[site]}:${String(ports[site])}`
-  const launched = await launchShell({
-    sandbox: true,
-    args: [`--host-resolver-rules=${mapping}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
-    seedProfile: async (userDataDir: string) => {
-      seedBundledUblockOrigin(userDataDir)
-      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
-      writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, origins: [origin('tunnelled')], off: [origin('direct')], apart: [origin('tunnelled')], apartDirect: [origin('direct')] }))
-    }
-  })
-  app = launched.app
-  chrome = launched.chrome
+  // A profile that holds uBlock Origin from before (the unpacked copy, loaded in place) or a new one, which has only what the packet adds.
+  start = async ({ holdsCopy }) => {
+    const launched = await launchShell({
+      sandbox: true,
+      // The packet that carries uBlock Origin adds it only while the default profile's switch is on, which these launches leave off.
+      env: { ORIVON_DEFAULT_PROFILE: 'on' },
+      args: [`--host-resolver-rules=${mapping}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
+      seedProfile: async (userDataDir: string) => {
+        if (holdsCopy) held = seedUnpackedUblockOrigin(userDataDir)
+        writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
+        writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, origins: [origin('tunnelled')], off: [origin('direct')], apart: [origin('tunnelled')], apartDirect: [origin('direct')] }))
+      }
+    })
+    app = launched.app
+    chrome = launched.chrome
+  }
+  await start({ holdsCopy: true })
 }, 240_000)
 
 afterAll(async () => {
@@ -164,10 +143,29 @@ async function outcomeOn (site: Site, session: string): Promise<Record<string, s
   return await view.evaluate(() => (window as unknown as { __outcome: Record<string, string> }).__outcome)
 }
 
+/** The copies of uBlock Origin the profile holds: one, and the packet's. */
+const copiesOf = (): InstalledExtension[] => readRegistry(profileDirOf(app) as string).filter((entry) => entry.id === UBLOCK_ORIGIN_ID)
+
 it('[app:extensions-run-in-the-profiles] uBlock Origin cancels the ad requests of a page in the default session, in the tunnel profile and in the direct profile, and leaves the clean one', async () => {
+  // The profile held the unpacked copy: the packet's copy took it over, with its extension id, its time of install and no second copy.
+  expect(await waitFor(() => copiesOf().some((entry) => entry.source.kind === 'site'))).toBe(true)
+  expect(copiesOf()).toHaveLength(1)
+  expect(copiesOf()[0]).toMatchObject({ id: held.id, installedAt: held.installedAt, enabled: true, source: { kind: 'site', origin: PACKET_ORIGIN, declarationId: 'ublock-origin' } })
   const expected = { [ADS[0]]: 'blocked', [ADS[1]]: 'blocked', [CLEAN]: 'ran' }
   expect(await outcomeOn('plain', 'default'), 'default session').toEqual(expected)
   expect(await outcomeOn('tunnelled', TUNNEL), 'tunnel profile').toEqual(expected)
   expect(await outcomeOn('direct', DIRECT), 'direct profile').toEqual(expected)
   expect(hits.filter((hit) => hit.includes('pagead/x.js') && ADS.some((ad) => hit.startsWith(ad))), 'no ad script reached the server').toEqual([])
+}, 6 * QA_TEST_TIMEOUT_MS)
+
+it('blocks the same in a new profile, which has the copy the packet adds and no other', async () => {
+  await app.close().catch(() => {})
+  await start({ holdsCopy: false })
+  expect(await waitFor(() => copiesOf().some((entry) => entry.source.kind === 'site'))).toBe(true)
+  expect(copiesOf()).toHaveLength(1)
+  expect(copiesOf()[0]).toMatchObject({ enabled: true, source: { kind: 'site', origin: PACKET_ORIGIN, declarationId: 'ublock-origin' } })
+  const expected = { [ADS[0]]: 'blocked', [ADS[1]]: 'blocked', [CLEAN]: 'ran' }
+  expect(await outcomeOn('plain', 'default'), 'default session').toEqual(expected)
+  expect(await outcomeOn('tunnelled', TUNNEL), 'tunnel profile').toEqual(expected)
+  expect(await outcomeOn('direct', DIRECT), 'direct profile').toEqual(expected)
 }, 6 * QA_TEST_TIMEOUT_MS)

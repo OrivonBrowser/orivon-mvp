@@ -72,7 +72,7 @@ describe('resolveRequestPath', () => {
     expect(resolved.ok).toBe(false)
   })
 
-  it('denies a directory-ish path other than the bare root -- no directory index fallback beyond "/"', async () => {
+  it('denies a folder that pins no index.html -- the root and a folder\'s own index.html are the only directory answers', async () => {
     const tree = await bundleTree(entries)
     const pin = fromBundleTree(ORIGIN, tree.root, tree.assets, '1.0.0', 0)
 

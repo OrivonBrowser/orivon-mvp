@@ -83,7 +83,8 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
       if (bookmarks.fillMissingFavicon(tab.url, tab.favicon)) filled = true
       if (changed) {
         offeredIcons.set(tab.id, { url: tab.url, displayUrl: tab.displayUrl, favicon: tab.favicon })
-        rememberIcon(tab.displayUrl, tab.favicon)
+        // A pending address is not the page that sent the icon.
+        if (tab.addressPending !== true) rememberIcon(tab.displayUrl, tab.favicon)
       }
     }
     for (const id of offeredIcons.keys()) if (!open.has(id)) offeredIcons.delete(id)
@@ -202,6 +203,8 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
   // Read when the profiles change, not on every push: it reads the disk.
   let profileLook = services.profiles.look()
   const stopListeningToProfiles = services.profiles.onChange(() => { profileLook = services.profiles.look(); pushState() })
+  // A set of provider marks that arrives or changes redraws the page that is open: the chrome asks its Web3 Score again on a push.
+  const stopListeningToMarks = services.scoreMarks.onChange(pushState)
   const stopListeningToBookmarks = bookmarks.onChange(onBookmarksChanged)
   const stopListeningToSettings = services.settings.onChange(({ key }) => {
     if (key === 'appearance.bookmarksBar') onBookmarksChanged()
@@ -222,6 +225,7 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
       stopListeningToSettings()
       stopListeningToZoom()
       stopListeningToProfiles()
+      stopListeningToMarks()
       stopWatchingParts()
       stopListeningToNameSchemes()
     }

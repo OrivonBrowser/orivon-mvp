@@ -8,10 +8,10 @@ vi.mock('electron', () => ({
 }))
 
 // The REAL isSandboxPageUrl's own correctness (glob grammar, normalisation,
-// ReDoS/cap limits) is router-sandbox-page-refusal.test.ts's job -- this
+// ReDoS limits) is the platform's own tests' job -- this
 // file only needs a stand-in that behaves like it for exact-name entries,
 // the only shape these tests use.
-vi.mock('orivon:crx-extensions-router', () => ({
+vi.mock('../../extension-platform/sandbox-pages.js', () => ({
   isSandboxPageUrl: (pages: string[] | undefined, url: string) => {
     if (pages === undefined) return false
     const path = new URL(url).pathname.replace(/^\//, '')
@@ -27,7 +27,7 @@ function detailsFor (url: string, resourceType: string): OnHeadersReceivedListen
   return { url, resourceType, responseHeaders: {} } as unknown as OnHeadersReceivedListenerDetails
 }
 
-describe('extensionSandboxCsp (UPSTREAM.md patch 40)', () => {
+describe('extensionSandboxCsp', () => {
   it('appends the default sandbox CSP for a declared sandbox.pages document', async () => {
     getExtension.mockReturnValue({ manifest: { sandbox: { pages: ['sandbox.html'] } } })
     const handler = extensionSandboxCsp()

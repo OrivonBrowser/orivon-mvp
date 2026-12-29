@@ -1,0 +1,44 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NOTES_0_1@notes.eth",
+  "kind": "network-node",
+  "title": "Notes",
+  "waitWords": "Reading your notes",
+  "description": "Lists the notes it keeps and adds one to them, in two groups, so a person can allow an integration to read notes and not to add to them. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "read": {
+      "words": "Read your notes",
+      "risk": 2,
+      "section": "read",
+      "learns": "how many notes there are",
+      "privacy": "nothing leaves this computer"
+    },
+    "write": {
+      "words": "Add to your notes",
+      "risk": 5,
+      "section": "write",
+      "learns": "the text it adds",
+      "privacy": "the text is kept by the integration that answers"
+    }
+  },
+  "functions": {
+    "list": {
+      "group": "read",
+      "args": [],
+      "result": { "kind": "integer", "min": 0, "max": 1000 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "add": {
+      "group": "write",
+      "args": [{ "name": "text", "type": { "kind": "string", "maxLength": 100 } }],
+      "result": { "kind": "integer", "min": 0, "max": 1000 },
+      "deadlineMs": 5000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "list answers how many notes there are; add keeps the text it is given as one more note and answers how many there are then.",
+    "vectors": []
+  }
+}

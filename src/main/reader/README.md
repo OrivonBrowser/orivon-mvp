@@ -13,11 +13,11 @@
 | `reader-runner.ts` | The toggle: open the reader tab beside the article's, or close it and go back. One reader tab per window |
 | `reader-command.ts` | The `page.reader` command with its Electron dependencies |
 | `reader-domain.ts` | What the reader page may ask of main: the article, four reading settings, back, print, and a link by its index |
-| `reader-images.ts` | Copies an article's pictures in the source tab's session, with caps, as `data:` URLs |
+| `reader-images.ts` | Copies an article's pictures in the source tab's session, with no cookie, under caps, as `data:` URLs |
 | `reader-store.ts` | The article each window's reader tab shows, in memory only |
 | `install-reader.ts` | Publishes reading-setting changes to open reader pages and drops an article when its tab closes |
 
-**What it depends on.** `electron`, [`../shell/`](../shell/) (tab types, signals, the installer type),
+**What it depends on.** `electron`, [`../shell/`](../shell/) (tab types, signals, the installer type, opening a link from the article's tab),
 [`../pages/`](../pages/) (the internal-page channel) and `@mozilla/readability`, whose two files are imported
 as text (`?raw`) and sent to a page, never bundled into one of Orivon's own pages.
 

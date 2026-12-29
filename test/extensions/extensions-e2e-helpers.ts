@@ -3,9 +3,38 @@
 // and call a function in its service worker over chrome.runtime. Extension
 // e2e launch with `sandbox: true` (extension-sw-preload-recovery.ts's own doc
 // says why).
-import type { ElectronApplication } from 'playwright'
+import { expect } from 'vitest'
+import type { ElectronApplication, Page } from 'playwright'
 import { mainOutput } from '../support/launch-electron.mjs'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+
+/** The address of the Extensions type of Integrations in Settings, which every place below it starts with. */
+export const EXTENSIONS_PAGE_URL = 'orivon://settings/integrations/type/extension'
+
+/** The window that shows the Extensions type of Integrations, if one is open. */
+export function findExtensionsPage (app: ElectronApplication): Page | undefined {
+  return app.windows().find((window) => window.url().startsWith(EXTENSIONS_PAGE_URL))
+}
+
+/** Opens the Extensions type of Integrations, or the place below it that `rest` names (`/details?id=<id>`,
+ * `/shortcuts`), the way the shell's own links do, and returns the page once its extensions are drawn. */
+export async function openExtensionsPage (app: ElectronApplication, rest = '/', chrome: Page = findChrome(app)): Promise<Page> {
+  await chrome.evaluate((path) => {
+    (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', path)
+  }, `/integrations/type/extension${rest === '/' ? '' : rest}`)
+  return await waitForExtensionsPage(app)
+}
+
+/** Waits for the Extensions type of Integrations to be open and to have drawn what it lists. */
+export async function waitForExtensionsPage (app: ElectronApplication): Promise<Page> {
+  expect(await waitFor(() => findExtensionsPage(app) !== undefined)).toBe(true)
+  const page = findExtensionsPage(app) as Page
+  await page.waitForFunction(() => {
+    const view = document.querySelector('.ext-view')
+    return view !== null && view.childElementCount > 0 && view.querySelector('[aria-busy="true"]') === null
+  })
+  return page
+}
 
 const RECOVERY_LINE = 'reloaded it once to recover'
 

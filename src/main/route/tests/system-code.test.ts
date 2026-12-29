@@ -1,10 +1,10 @@
 // Whether a name put to a session would reach code the system supplied, per what the mirror found and what the session is set to.
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { trackProxySet } from '../proxy-answers.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
-import { askHolderOfCopy, settingsMayRunCode, wouldRunSystemCode } from '../system-code.js'
+import { settingsMayRunCode, wouldRunSystemCode } from '../system-code.js'
 
 afterEach(() => { setMirrorStatusSource(undefined) })
 
@@ -50,6 +50,19 @@ describe('whether the system\'s settings may run code on a name', () => {
       expect(settingsMayRunCode(status({ source, mode: 'detect', reason: 'detect' }), {}), `${source} detection, no probe`).toBe(true)
     }
     expect(settingsMayRunCode(status({ source: 'environment', mode: 'unknown', reason: 'no-reader' }), {}), 'no auto_proxy, so no reader').toBe(false)
+  })
+
+  it('does not for the environment\'s manual variables, which run no code and which no_proxy keeps the names out of, but does for settings a desktop could not give', () => {
+    expect(settingsMayRunCode(status({ source: 'environment', mode: 'unsupported', reason: 'unsupported' }), { http_proxy: 'http://proxy.test:3128' })).toBe(false)
+    for (const source of ['gnome', 'kde', 'windows', 'macos'] as const) expect(settingsMayRunCode(status({ source, mode: 'unsupported', reason: 'unsupported' }), {}), source).toBe(true)
+  })
+
+  it('reads the proxy the start names as the mirror reads a computer\'s: none runs nothing, a script and a search for one run code', () => {
+    const start = (facts: Partial<MirrorStatus>): MirrorStatus => status({ source: 'start', ...facts })
+    expect(settingsMayRunCode(start({}), { auto_proxy: 'http://wpad/x.pac' }), 'no proxy: the environment is not read at all').toBe(false)
+    expect(settingsMayRunCode(start({ mode: 'script', reason: 'unfetched' }), {})).toBe(true)
+    expect(settingsMayRunCode(start({ mode: 'detect', reason: 'detect', probe: 'direct' }), {})).toBe(false)
+    expect(settingsMayRunCode(start({ mode: 'detect', reason: 'detect', probe: 'not-direct' }), {})).toBe(true)
   })
 
   it('does when the mirror could not tell: settings it cannot carry or read, and a first read not made yet', () => {
@@ -150,55 +163,6 @@ describe('whether a name put to a session would reach code of the system\'s', ()
     } finally {
       if (before === undefined) delete process.env['auto_proxy']
       else process.env['auto_proxy'] = before
-    }
-  })
-})
-
-describe('Orivon\'s own question about a name the verifier serves', () => {
-  const NAME = 'https://fixture.eth/'
-  const COPY = { mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128' }
-  const recording = (): { holder: { resolveProxy: (url: string) => Promise<string> }, asked: string[] } => {
-    const asked: string[] = []
-    return { holder: { resolveProxy: async (url) => { asked.push(url); return 'DIRECT' } }, asked }
-  }
-
-  it('is put to the holder of the copy, which has taken it, behind a script', async () => {
-    setMirrorStatusSource(() => status({ mode: 'script', state: 'mirrored', reason: 'copied' }))
-    const { holder, asked } = recording()
-    await trackProxySet(holder, async () => {}, 1_000, COPY)
-    expect(await askHolderOfCopy(holder, NAME)).toBe('DIRECT')
-    expect(asked).toEqual([NAME])
-  })
-
-  it('is put to the holder where the system runs no code of its own', async () => {
-    setMirrorStatusSource(() => status({}))
-    const { holder, asked } = recording()
-    expect(await askHolderOfCopy(holder, NAME)).toBe('DIRECT')
-    expect(asked).toEqual([NAME])
-  })
-
-  it('is counted as a question under way on the holder, which a change to the system\'s config waits for', async () => {
-    setMirrorStatusSource(() => status({}))
-    let answer: () => void = () => {}
-    const holder = { resolveProxy: async () => await new Promise<string>((done) => { answer = () => { done('DIRECT') } }) }
-    await trackProxySet(holder, async () => {}, 1_000, COPY)
-    const asked = askHolderOfCopy(holder, NAME)
-    const work = vi.fn(async () => {})
-    const change = trackProxySet(holder, work, 1_000, { mode: 'system' })
-    await new Promise<void>((done) => { setTimeout(done, 20) })
-    expect(work).not.toHaveBeenCalled()
-    answer()
-    await asked
-    await change
-    expect(work).toHaveBeenCalledTimes(1)
-  })
-
-  it('fails without being put to the holder when it holds no copy of a script, of detection, or of settings not read yet', async () => {
-    for (const facts of [{ mode: 'script' }, { mode: 'detect' }, { mode: 'unknown', reason: 'starting' }] as const) {
-      setMirrorStatusSource(() => status(facts))
-      const { holder, asked } = recording()
-      await expect(askHolderOfCopy(holder, NAME), facts.mode).rejects.toThrow(/may run a script/)
-      expect(asked, facts.mode).toEqual([])
     }
   })
 })

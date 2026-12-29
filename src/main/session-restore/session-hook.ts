@@ -19,6 +19,11 @@ function recorderFor (services: ShellServices): SessionRecorder {
   return recorder
 }
 
+/** See `SessionRecorder.unfilled`. */
+export function releaseWhenAnotherWindow (services: ShellServices, release: () => void): void {
+  recorderFor(services).unfilled(release)
+}
+
 export const sessionRecorder: WindowHook = {
   name: 'session-recorder',
   opened: ({ window, services }) => { recorderFor(services).opened(window) },

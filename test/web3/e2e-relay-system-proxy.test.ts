@@ -5,7 +5,7 @@
 // a run, names come back to it. The proxy is a forward proxy on loopback that logs every `CONNECT` with its headers. A name the
 // DNS server does not know, one it cannot answer, one whose DNS host the proxy refuses and a proxy that asks for a sign-in each
 // show the sheet that names why. A .eth name opens with the proxy seeing nothing, a host the system's exceptions list goes
-// direct, and Chromium's net log, over every visit with the setting on (the refusals, an embedded page and a site that offers an
+// direct, a .eth name they list stays with the relay in every spelling, and Chromium's net log, over every visit with the setting on (the refusals, an embedded page and a site that offers an
 // app included), shows no DNS transaction for a relayed name and no connection that leaves loopback. A page open when the setting
 // is turned on is loaded again, and a peer connection in a relayed page gathers no host or server-reflexive candidate. The report
 // carries the state, the provider and the counts, and no address. The Linux case reads GNOME's settings; Windows' are written as
@@ -18,13 +18,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { appManifest, grantApp, startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { gnomeProxy, launchShellOn, macosProxy, report, resolved, startLoggingProxy, verifierNames, visitReporting, waitForAnswer, windowsManualProxy } from './system-proxy-support.js'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
+import { gnomeProxy, launchShellOn, macosProxy, readsContent, report, resolved, startLoggingProxy, verifierNames, visitReporting, waitForAnswer, windowsManualProxy } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 import { readConnectedAddresses, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -56,21 +57,23 @@ const EMBED_HOST = 'embed.relay.test'
 const APP_HOST = 'app.relay.test'
 /** A host the system's exceptions list, which the resolver rule maps to this computer so a direct connection has somewhere to go. */
 const EXCEPTED = 'printer.lan.test'
-const EXCEPTIONS = ['localhost', '127.0.0.0/8', '::1', '*.lan.test']
-const WINDOWS_EXCEPTIONS = '<local>;*.lan.test'
-const MACOS_EXCEPTIONS = ['*.local', '169.254/16', '*.lan.test']
+/** Exceptions that could match a name on the integration path: the relay's setting must not keep them, or Chromium answers `DIRECT` for the name and it is refused instead of opened. */
+const ETH_EXCEPTIONS = ['named.eth', '*.eth.']
+const EXCEPTIONS = ['localhost', '127.0.0.0/8', '::1', '*.lan.test', ...ETH_EXCEPTIONS]
+const WINDOWS_EXCEPTIONS = `<local>;*.lan.test;${ETH_EXCEPTIONS.join(';')}`
+const MACOS_EXCEPTIONS = ['*.local', '169.254/16', '*.lan.test', ...ETH_EXCEPTIONS]
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let rig: Rig
 const tls = relayCertificate()
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-name-relay-'))
-  gateway = await startFixtureGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -172,6 +175,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
       plainHosts: string[]
       directHosts: string[]
       ethSessions: Record<string, string>
+      /** What the default session answers for a name each of `ETH_EXCEPTIONS` lists, and for a name under the root dot. */
+      ethListed: { named: string | undefined, rootDot: string | undefined }
       rtc: string[]
       dohAsked: string[]
       addresses: string[]
@@ -183,7 +188,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
   }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     doh = await startFakeDoh(tls)
     tlsSite = await startFakeSite('relayed site', tls, ICON_HOST, APP_HOST)
     plainSite = await startFakeSite('plain relayed site')
@@ -204,7 +209,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     doh.answer('missing.relay.test', { rcode: NXDOMAIN })
     doh.answer('broken.relay.test', { rcode: SERVFAIL })
     settings = await computer.set(proxy.port)
-    running = await launchShellOn(gateway, { ...settings.env, ORIVON_TEST_NAME_RELAY_DOH_URL: `https://${DOH_HOST}/dns-query` }, undefined, RESOLVER)
+    running = await launchShellOn(rig.gateway, { ...settings.env, ORIVON_TEST_NAME_RELAY_DOH_URL: `https://${DOH_HOST}/dns-query` }, undefined, RESOLVER)
     const { app, chrome } = running
     // The system's proxy is copied into the sessions before anything is asked of it.
     await waitForAnswer(app, `https://${NAME}/`, new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(proxy.port)}$`), 60_000)
@@ -285,6 +290,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
       plainHosts: [...plainSite.hosts],
       directHosts: [...directSite.hosts],
       ethSessions: await resolved(app, 'https://fixture.eth/'),
+      ethListed: { named: (await resolved(app, 'https://named.eth/'))['default'], rootDot: (await resolved(app, 'https://other.eth./'))['default'] },
       rtc,
       dohAsked: [...doh.asked],
       addresses: [] as string[],
@@ -392,14 +398,18 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(facts.on.tlsHosts).toContain(APP_HOST)
   })
 
-  it('opens a .eth name with the proxy seeing nothing, and sends a host the system\'s exceptions list direct', () => {
+  it('opens a .eth name through the relay with the proxy seeing nothing of the name, and sends a host the system\'s exceptions list direct', () => {
     expect(facts.on.eth.result, JSON.stringify(facts.on.eth)).toBe('page')
     expect(verifierNames(facts.on.seen)).toEqual([])
-    expect(facts.on.ethSeen, 'what the proxy was asked while the name opened').toEqual([])
-    for (const kind of Object.keys(facts.on.ethSessions)) expect(facts.on.ethSessions[kind], `${kind} session, .eth`).toBe('DIRECT')
+    expect(facts.on.ethSeen.filter((line) => !readsContent(line)), 'what the proxy was asked while the name opened, but for the servers its files are read from').toEqual([])
+    for (const kind of Object.keys(facts.on.ethSessions)) expect(facts.on.ethSessions[kind], `${kind} session, .eth: the relay's listener, never DIRECT and never the computer's proxy`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
     expect(facts.on.excepted.result, JSON.stringify(facts.on.excepted)).toBe('page')
     expect(facts.on.directHosts.length).toBeGreaterThan(0)
     expect(facts.on.seen.filter((line) => line.includes(EXCEPTED))).toEqual([])
+  })
+
+  it('keeps a .eth name the system\'s exceptions list with the relay, as a name and under the root dot, since a host sent direct is refused', () => {
+    expect(facts.on.ethListed).toEqual({ named: facts.on.relayAnswer, rootDot: facts.on.relayAnswer })
   })
 
   it('confines WebRTC in a relayed page, and only while the relay is on', () => {

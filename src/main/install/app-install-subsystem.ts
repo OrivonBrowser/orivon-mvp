@@ -20,17 +20,21 @@ import { join } from 'node:path'
 import { DeclinedApps, installDeclinedApps } from './declined-apps.js'
 import { createFirstVisit } from './first-visit.js'
 import { installFromHint } from './app-install.js'
+import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
+import type { FactsOf } from '../consent/code-grant-words.js'
 import { createInstallConsentPrompt } from '../consent/install-consent-prompt.js'
-import { FirstPromptNote, installFirstPromptNote } from '../consent/first-prompt-note.js'
+import { FirstPromptNote, installFirstPromptNote, takeFirstPromptNote } from '../consent/first-prompt-note.js'
 import { createCapabilityPrompt, createReconsentPrompt, createRollbackChoicePrompt } from '../consent/update-outcomes-prompt.js'
 import { createUpdatePrompts } from '../consent/update-offer-prompts.js'
 import type { UpdateOutcomeDeps } from '../consent/update-outcomes.js'
 import { createAppUpdates } from './app-updates.js'
 import { createUpdateCover } from './update-cover.js'
 import { dialogCallerFor } from './dialog-caller.js'
+import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { backgroundPinDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { grantableWithoutInstall, grantWithoutInstall, LocalAnswers } from './grant-without-install.js'
+import { noteLocalManifestRefusal } from './local-manifest-note.js'
 import { grantLocalFile } from './local-file-grant.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { createLocalFileConsentPrompt } from '../consent/local-file-consent.js'
@@ -39,17 +43,21 @@ import { localPartitionFor } from '../local-files/partition.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { isLocalFileKey } from '../../broker/policy/origin.js'
 import { servedKnownToHostWithin } from '../verifier/shell-serves.js'
+import { recordedResolverName } from '../verifier/name-evidence.js'
+import { heldResolverRowOf, provingNodeRowOf } from '../verifier/verifier-subsystem.js'
 import { defaultSessionGrantedOriginCsp, GRANTED_ORIGIN_CSP_FILTER } from './granted-origin-csp.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { softeningLookupFromContext } from '../consent/score-softening.js'
 import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { hasOwnPartition } from '../shell/app-session.js'
 import { wayOfReadsIn } from '../sessions/page-way.js'
+import { hasOwnPartition } from '../shell/app-session.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
-import { ownFetch } from '../route/own-requests.js'
+import { fetchSigningInToNames, ownFetch } from '../route/own-requests.js'
+import { decideBeforeOwnFetch } from '../route/own-read-decision.js'
 import { blockOpenTabs } from '../app-setup/block-tabs.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import { enteringTab } from '../app-setup/entering-tab.js'
@@ -98,12 +106,17 @@ export async function readCapped (response: Response, capBytes: number): Promise
 }
 
 export async function fetchGrantManifest (url: string): Promise<{ ok: boolean, status: number, text: string }> {
+  // A name nobody has decided is decided by its front, in the session the read leaves in, before the mark is given.
+  await decideBeforeOwnFetch(new URL(url).origin, url)
   // Through the tunnel while the whole browser is on it, unless the app's origin is set to off (`ownFetch`). The mark rides in the
   // request itself, so it reaches the host whichever way the request leaves; a manifest read of a served name is the shell's own.
   // Never from the HTTP cache: a plain file server names no lifetime, and Chromium then keeps an old file's answer for days.
-  const response = await ownFetch(async (target, init) => await net.fetch(target, init), new URL(url).origin)(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
+  const response = await ownFetch(fetchSigningInToNames(async (target, init) => await net.fetch(target, init)), new URL(url).origin)(url, { redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
   return { ok: response.ok, status: response.status, text: await readCapped(response, MAX_MANIFEST_BYTES) }
 }
+
+/** What `afterReady` leaves for `afterWindow`: serving again every app that was allowed and whose pin never landed, and how many were. Undefined where `afterReady` did not get this far. */
+let resumeAllowed: (() => Promise<number>) | undefined
 
 export const appInstallSubsystem: Subsystem = {
   name: 'app-install',
@@ -123,11 +136,11 @@ export const appInstallSubsystem: Subsystem = {
     // applied after anything else on this session).
     const grantedOriginCsp = defaultSessionGrantedOriginCsp(broker)
     forEachWebsiteSession((target) => { webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, GRANTED_ORIGIN_CSP_FILTER, () => true, grantedOriginCsp) })
-    // ADR-0037: an L4 site's grants read without warnings on every one of
-    // these -- the developer-only override is the only source of L4 today
-    // (../dev/score-levels.ts), always named as an override, never as
-    // observed. reconsentPrompt/rollbackChoicePrompt take no level at all:
-    // neither is about a grant's breadth.
+    // A site whose high-risk rows are shown softened reads so on every one of these
+    // (../consent/score-softening.ts): a developer override, or what its Web3 Score allows.
+    // reconsentPrompt/rollbackChoicePrompt take no level at all: neither is about a grant's breadth. capabilityPrompt reads
+    // the shield for a provider's warning only: the files it asks about have not been judged, so a Level 4 earned by the
+    // files pinned now softens nothing there (../consent/update-outcomes-prompt.ts).
     // The extensions disclosure (docs/planning/extensions-exploration.md), the same
     // shape ../consent/request-grant-subsystem.ts wires in.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
@@ -135,18 +148,26 @@ export const appInstallSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, hasOwnPartition)
     }
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
-    const consent = createInstallConsentPrompt(scoreLevelOverrideFor, extensionsOnSite)
+    // What the question says of each code a manifest declares, read from the standards at every ask (`../consent/code-grant-facts.ts`); a browser that holds none names none.
+    const codeFacts: FactsOf = (code) => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards, (integration) => broker.use.budgets.holdings(integration))(code)
+    const rateConnections = async (codes: readonly string[]): Promise<void> => { if (ctx.standards !== undefined) await connectionsRefresherOf(ctx.standards)(codes) }
+    const consent = createInstallConsentPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, takeFirstPromptNote, (origin) => !grantableWithoutInstall(origin, devModeEnabled()), codeFacts, rateConnections)
     const reconsentPrompt = createReconsentPrompt()
-    const capabilityPrompt = createCapabilityPrompt(scoreLevelOverrideFor)
+    const capabilityPrompt = createCapabilityPrompt(softeningLookupFromContext(ctx, scoreLevelOverrideFor), scoreLevelOverrideFor)
     const rollbackChoicePrompt = createRollbackChoicePrompt()
     const outcomeDeps: UpdateOutcomeDeps = { broker, loader, consent, reconsentPrompt, capabilityPrompt, rollbackChoicePrompt }
     // An installed app whose name moved is offered, never installed unasked (ADR-0056).
     const updates = createAppUpdates({
       outcome: outcomeDeps,
-      verdictFor: async (id, origin) => (await ctx.scoreVerdictFor?.(id, undefined, origin)) ?? { status: 'off' },
+      // An update is verified by the provider first in the person's order alone: a later provider's word does not stand for it. Any provider's warning counts against it.
+      verdictFor: async (id, origin) => {
+        const mixed = await ctx.scoreVerdictFor?.(id, undefined, origin)
+        return mixed === undefined ? { status: 'off' } : { ...mixed.first, warnings: mixed.mix.warnings }
+      },
       prompts: createUpdatePrompts(),
       coverTabs: createUpdateCover({ tabsOn: (origin) => ctx.openTabs?.on(origin) ?? [], screensFor: (contents, address) => tabSetupNow()?.(contents, address) }),
-      persistQuiet: !ctx.privateSession
+      persistQuiet: !ctx.privateSession,
+      resolverWordsOf: (resolver) => recordedResolverName(resolver, heldResolverRowOf, provingNodeRowOf)
     })
     publishAppUpdates(ctx, updates)
     const installDeps: UpdateOutcomeDeps = {
@@ -158,6 +179,7 @@ export const appInstallSubsystem: Subsystem = {
       withdrawUpdate: updates.withdraw
     }
     // A name can move while a page stays open and no visit raises a hint for it: look again at every origin with an app tab open.
+    const sinks = onTheFlySinks(ctx.privateSession)
     startUpdateWatch({
       openOrigins: () => (ctx.openTabs?.origins() ?? []).filter((origin) => broker.app.isRegisteredSync(origin)),
       check: async (origin) => {
@@ -166,9 +188,10 @@ export const appInstallSubsystem: Subsystem = {
         // The tab the person sees, so the question can be answered where it appears.
         const tab = ctx.openTabs?.on(origin)[0]
         const checked = await installFromHint(installDeps, origin, origin, tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)), true)
-        if (checked.outcome === 'rejected') console.warn(`[app-updates] the check of the open app ${origin} failed: ${checked.reason}`)
+        if (checked.outcome === 'rejected') sinks.warn(`[app-updates] the check of the open app ${origin} failed: ${checked.reason}`)
       },
-      intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS
+      intervalMs: updateWatchMs() ?? OPEN_TAB_CHECK_MS,
+      failed: sinks.failed
     })
     // A page's first visit (ADR-0075): asks, lets the tab into the app at once with every file checked as it is served, and pins the app in the background. It
     // leaves alone the origins that never install: a local file, loopback and developer origins, anything not https.
@@ -220,6 +243,7 @@ export const appInstallSubsystem: Subsystem = {
         ))
         if (outcome.outcome === 'rejected') {
           console.warn(`[app-install] grant without installing refused for ${hintingOrigin}: ${outcome.reason}`)
+          noteLocalManifestRefusal(hintingOrigin, outcome)
         }
         return outcome
       }
@@ -229,7 +253,16 @@ export const appInstallSubsystem: Subsystem = {
       }
       return result
     })
-    // An app allowed and not yet pinned is served again, checked, before any tab can ask for it (a restored tab included).
-    return firstVisit.resume().catch((error: unknown) => { console.error('[app-install] apps allowed before a restart could not be served again', error) })
+    // An app allowed and not yet pinned is served again in the start's tail, once the loader has restored the pinned apps and the route has settled
+    // the sessions: the window needs none of it, and the gate on web pages opens only when it has ended.
+    resumeAllowed = async () => await firstVisit.resume()
+  },
+  afterWindow: async () => {
+    const started = performance.now()
+    const resumed = await resumeAllowed?.().catch((error: unknown) => {
+      console.error('[app-install] apps allowed before a restart could not be served again', error)
+      return 0
+    })
+    if (resumed !== undefined && resumed > 0) console.log(`[app-install] ${resumed} allowed apps resumed in ${Math.round(performance.now() - started)} ms`)
   }
 }

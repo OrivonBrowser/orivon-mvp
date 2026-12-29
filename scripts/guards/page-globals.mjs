@@ -32,7 +32,7 @@ export const SCANNED_DIRECTORIES = ['src/preload/', 'src/loader/']
  * sets no contract for its shape, and locking it costs an app nothing --
  * surface/main-world-socket.ts states that reason at the install itself.
  */
-export const ORIVON_OWN_GLOBALS = new Set(['orivon', 'orivonShell', 'orivonNewTab', 'orivonNetworks', 'orivonSiteInfo', 'orivonOverlay', 'orivonSplit', 'orivonInternal'])
+export const ORIVON_OWN_GLOBALS = new Set(['orivon', 'orivonShell', 'orivonNewTab', 'orivonNetworks', 'orivonWallet', 'orivonSiteInfo', 'orivonOverlay', 'orivonSplit', 'orivonInternal', 'orivonIntegration', 'orivonPanel'])
 
 /**
  * Identifiers that name a page's global object at an install site. A

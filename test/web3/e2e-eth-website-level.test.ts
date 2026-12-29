@@ -1,19 +1,19 @@
 // The Website level and Delivery level on the Web3 Score page, and the
 // toolbar shield, all read from the real popover: a `.eth` name whose
-// content is IPFS is Website Level 2 and names its CID; one reached through
-// a DNSLink is Website Level 2 as well, since IPFS content meets DDOC by
+// content is content-addressed is Website Level 2 and names its CID; one reached through
+// a DNSLink is Website Level 2 as well, since content-addressed content meets DDOC by
 // design, but the DNS hop is forgeable, so it stays Delivery Level 1, not 2;
 // an ordinary page is Website Level 1. None of them claims Website Level 3
-// or above, or Delivery Level 3. Driven through the test seam, so no light
-// client and no mainnet.
+// or above, or Delivery Level 3. Both names are published in the web3 update rig and
+// resolved through the test seam, so no light client and no mainnet.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, readShield, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, startRig } from './app-update-support.js'
 
 const SITES = {
   level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' },
@@ -75,31 +75,22 @@ async function readWeb3Page (app: ElectronApplication): Promise<Web3Page> {
 
 it('shows Website Level 2 for a .eth name, through a DNSLink too, Level 1 for an ordinary page, and never Level 3 or above; Delivery Level 2 only for the proven name, and the shield paints each', async () => {
   await runPhase('eth-website-level', async (check) => {
-    const gateway = await startFixtureGateway(SITES, { dnslinks: { 'app.example': 'linked' } })
+    const rig = await startRig(SITES, {})
+    rig.dnslinks['app.example'] = 'linked'
+    const store = rig.gateway
     const ordinary = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary page</title><body>ordinary</body>') })
     await new Promise<void>((resolve) => { ordinary.listen(0, '127.0.0.1', resolve) })
     const ordinaryUrl = `http://127.0.0.1:${String((ordinary.address() as AddressInfo).port)}/`
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: {
-          ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'level.eth': `ipfs://${gateway.roots['level']!}`, 'linked.eth': 'dnslink://app.example' }),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
-          ORIVON_TEST_DOH: `${gateway.url}/dns-query`
-        }
-      })
-      const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
+      app = await launchPhase(rig, { names: { 'level.eth': 'level', 'linked.eth': 'dnslink://app.example' } })
 
       await navigateToFixture(app, 'https://level.eth/', 'level fixture')
       const level = await readWeb3Page(app)
       check(`level.eth is Website level 2 (${level.heading}; met ${level.met.join(',')})`, level.heading === 'Website level 2' && level.met.join(',') === 'L1,L2')
-      check('it names its CID as what a provider would assess', level.text.includes(`CID ${gateway.roots['level']!}`))
+      check('it names its CID as what a provider would assess', level.text.includes(`CID ${store.roots['level']!}`))
       check('its name rows say how the name was reached', level.text.includes('A test fixture, not proven'))
-      // A directly-named ipfs:// pointer's one contenthash hop verifies --
+      // A name that points straight at content: its one contenthash hop verifies --
       // Delivery Level 2 (a proven name, content checked against its CID).
       check(`level.eth is Delivery level 2 (${level.deliveryHeading}; met ${level.deliveryMet.join(',')})`, level.deliveryHeading === 'Delivery level D2' && level.deliveryMet.join(',') === 'D1,D2')
       check(`the shield paints level 2, marked "Web?" because no provider scored it (shield=${String(level.shieldLevel)}/${level.shieldMark})`, level.shieldLevel === '2' && level.shieldMark === 'Web?')
@@ -108,9 +99,9 @@ it('shows Website Level 2 for a .eth name, through a DNSLink too, Level 1 for an
       const linked = await readWeb3Page(app)
       check(`linked.eth, reached through a DNSLink, is Website level 2 (${linked.heading})`, linked.heading === 'Website level 2' && linked.met.join(',') === 'L1,L2')
       check('it names the DNSLink domain', linked.text.includes('Via DNS: app.example'))
-      check('it still names the CID its files were checked against', linked.text.includes(`CID ${gateway.roots['linked']!}`))
+      check('it still names the CID its files were checked against', linked.text.includes(`CID ${store.roots['linked']!}`))
       // The DNS hop anyone on the path could forge, so the name itself is
-      // NOT proven -- Delivery stays Level 1, unlike the direct ipfs:// case.
+      // NOT proven -- Delivery stays Level 1, unlike the name that points straight at content.
       check(`linked.eth is Delivery level 1, not 2 (${linked.deliveryHeading}; met ${linked.deliveryMet.join(',')})`, linked.deliveryHeading === 'Delivery level D1' && linked.deliveryMet.join(',') === 'D1')
       check(`the shield paints level 2 for linked.eth too (Website, not Delivery) -- shield=${String(linked.shieldLevel)}`, linked.shieldLevel === '2')
 
@@ -130,7 +121,7 @@ it('shows Website Level 2 for a .eth name, through a DNSLink too, Level 1 for an
       expect([level.deliveryHeading, linked.deliveryHeading, plain.deliveryHeading]).toEqual(['Delivery level D2', 'Delivery level D1', 'Delivery level D1'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
       ordinary.close()
     }
   })

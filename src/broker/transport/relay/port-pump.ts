@@ -20,6 +20,11 @@ export interface PortPumpOptions {
   /** Maps a raw read-stream error to a closed-enum code. Defaults to 'internal' -- a caller with real errno detail (../ipc.ts) supplies a sharper one. */
   readonly mapError?: (error: unknown) => OrivonErrorCode
   /**
+   * The `platformCode` an abnormal end carries, from the raw read error; defaults to the error's own errno. A caller whose errors
+   * are not errnos supplies its own, so a code that is not a network's is never sent as one.
+   */
+  readonly platformCodeOf?: (error: unknown) => string | undefined
+  /**
    * Called once if the stream ends ABNORMALLY -- a peer reset, not a clean
    * EOF and not stop(). The socket died underneath us, and nothing else in
    * the pipeline notices: handle-contracts.md's own words are that without an
@@ -62,10 +67,12 @@ export interface PortPump {
    * that, for a caller whose own teardown of the socket follows in the same turn and is a reset.
    */
   readonly stop: (code?: OrivonErrorCode, leaveReader?: boolean) => void
+  /** Releases the reader a `stop` left alone, once the teardown it was left for is done. */
+  readonly cancelReader: () => void
 }
 
 export function createPortPump (options: PortPumpOptions): PortPump {
-  const { handleId, readable, send, initialCredit, mapError = () => 'internal', onStreamFailed, onStreamEnded } = options
+  const { handleId, readable, send, initialCredit, mapError = () => 'internal', platformCodeOf = errnoOf, onStreamFailed, onStreamEnded } = options
   const reader = readable.getReader()
   let credit = initialCredit
   let running = false
@@ -77,7 +84,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
     if (endSent) return
     endSent = true
     if (code === undefined) { send({ kind: 'end', handleId }); return }
-    const platformCode = code === 'denied' ? undefined : errnoOf(cause)
+    const platformCode = code === 'denied' ? undefined : platformCodeOf(cause)
     send(platformCode === undefined ? { kind: 'end', handleId, code } : { kind: 'end', handleId, code, platformCode })
   }
 
@@ -126,7 +133,14 @@ export function createPortPump (options: PortPumpOptions): PortPump {
 
   void pumpLoop().catch((error: unknown) => { console.error('[broker] a socket read pump failed:', error) })
 
+  // Fire-and-forget, matching HandleTable.revoke()'s own "does not wait for teardown" rule: the page was already told
+  // the pump ended, and a rejected cancel() has nothing left to report to.
+  function cancelReader (): void {
+    reader.cancel().catch(() => {})
+  }
+
   return {
+    cancelReader,
     handleCredit (message) {
       if (stopped || message.handleId !== handleId) return
       const { bytesConsumed } = message
@@ -143,11 +157,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
       if (stopped) return
       stopped = true
       sendEnd(code)
-      // Fire-and-forget, matching HandleTable.revoke()'s own "does not wait
-      // for teardown" rule -- the caller is told the pump has ended (via the
-      // end message above) before this settles, and a rejected cancel() here
-      // has nothing left to report to.
-      if (!leaveReader) reader.cancel().catch(() => {})
+      if (!leaveReader) cancelReader()
     }
   }
 }

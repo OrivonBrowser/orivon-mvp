@@ -56,10 +56,22 @@ describe('the question handler', () => {
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([])
     expect(r.close).not.toHaveBeenCalled()
-    r.clock.now += 1
+    r.clock.now += GUARD_MS
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([{ clicked: true, response: 0, checkboxChecked: false }])
     expect(r.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts the guard over on a press inside it, so a run of clicks never answers', () => {
+    const r = rig()
+    r.handler.show?.({ id: r.id })
+    draw(r)
+    for (let i = 0; i < 6; i++) {
+      r.clock.now += GUARD_MS - 100
+      r.handler.request({ id: r.id, button: 0 })
+    }
+    expect(r.results).toEqual([])
+    expect(r.send).toHaveBeenCalledWith({ type: 'arm' })
   })
 
   describe('telling the holder the panel is up', () => {
@@ -103,6 +115,71 @@ describe('the question handler', () => {
     })
   })
 
+  describe('a question with a link', () => {
+    const LINKED = normaliseSpec({ kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1, guarded: [0], link: 'Open a preview' })
+    const linkRig = () => {
+      const linked = vi.fn()
+      const clock = { now: 1000 }
+      const window = {} as unknown as ShellWindow
+      const close = vi.fn()
+      const handler = createQuestionPanel(QUESTION_OVERLAY, () => clock.now)({ window, close, send: vi.fn() } as unknown as OverlayWindow)
+      const results: QuestionResult[] = []
+      const id = holdQuestion(window, LINKED, (result) => { results.push(result) }, undefined, linked)
+      return { clock, handler, results, id, linked, close }
+    }
+
+    it('does what the asker said when the link is pressed, and leaves the question open', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.handler.request({ type: 'drawn', id: r.id })
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBe(true)
+      expect(r.linked).toHaveBeenCalledTimes(1)
+      expect(r.results).toEqual([])
+      expect(r.close).not.toHaveBeenCalled()
+    })
+
+    it('ignores a press inside the guard, before the page drew, within the guard of a key, for another question, or with anything else in the report', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.clock.now += GUARD_MS * 10
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.handler.request({ type: 'drawn', id: r.id })
+      r.clock.now += GUARD_MS - 1
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.clock.now += 1
+      r.handler.key?.({ key: 'Tab', isAutoRepeat: false })
+      r.handler.key?.({ key: 'Tab', isAutoRepeat: false })
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: 'another' })).toBeUndefined()
+      expect(r.handler.request({ type: 'link', id: r.id, extra: true })).toBeUndefined()
+      expect(r.linked).not.toHaveBeenCalled()
+    })
+
+    it('starts the guard over on a press inside it, so a run of clicks never presses the link', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.handler.request({ type: 'drawn', id: r.id })
+      for (let i = 0; i < 6; i++) {
+        r.clock.now += GUARD_MS - 100
+        r.handler.request({ type: 'link', id: r.id })
+      }
+      expect(r.linked).not.toHaveBeenCalled()
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBe(true)
+    })
+
+    it('has no link to press on a question that carries none', () => {
+      const r = rig()
+      r.handler.show?.({ id: r.id })
+      draw(r)
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBeUndefined()
+      expect(r.results).toEqual([])
+    })
+  })
+
   it('ignores a guarded button until the page has drawn, however long since the show', () => {
     const r = rig()
     r.handler.show?.({ id: r.id })
@@ -113,7 +190,7 @@ describe('the question handler', () => {
     r.clock.now += GUARD_MS - 1
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([])
-    r.clock.now += 1
+    r.clock.now += GUARD_MS
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([{ clicked: true, response: 0, checkboxChecked: false }])
   })
@@ -286,6 +363,42 @@ describe('the question handler', () => {
     draw(r)
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([])
+  })
+
+  describe('the room the window leaves the card', () => {
+    /** A handler whose window says how tall its view can be now. */
+    function roomRig (room: { height: number }): ReturnType<typeof rig> {
+      const r = rig()
+      const window = r.window
+      const send = r.send
+      const handler = createQuestionPanel(QUESTION_OVERLAY, () => r.clock.now)({ window, close: r.close, send, room: () => room.height } as unknown as OverlayWindow)
+      return { ...r, handler }
+    }
+
+    it('is in what the page is shown, so the card is bounded from its first drawing', () => {
+      const r = roomRig({ height: 665 })
+      expect(r.handler.show?.({ id: r.id })).toMatchObject({ id: r.id, room: 665 })
+    })
+
+    it('is left out when the window cannot say, and the page keeps the panel\'s largest height', () => {
+      const r = rig()
+      expect(r.handler.show?.({ id: r.id })).not.toHaveProperty('room')
+    })
+
+    it('is sent again to the page when the window moves it, whether or not the question has been drawn yet', () => {
+      const room = { height: 665 }
+      const r = roomRig(room)
+      r.handler.show?.({ id: r.id })
+      room.height = 480
+      r.handler.moved?.()
+      expect(r.send).toHaveBeenCalledWith({ type: 'room', room: 480 })
+    })
+
+    it('is told to no page while nothing is shown', () => {
+      const r = roomRig({ height: 665 })
+      r.handler.moved?.()
+      expect(r.send).not.toHaveBeenCalled()
+    })
   })
 
   it('starts the guard over when moved, and tells the page', () => {

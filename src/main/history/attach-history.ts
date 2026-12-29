@@ -2,25 +2,24 @@
 // committed, of a page a person could go back to: not the new-tab page, not one
 // of the shell's own, not an error page, not something that is only a download.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { sanitizeLocalFileUrl } from '../browsing/local-file-input.js'
+import { isRecordedScheme } from './favicon-host.js'
 import type { HistoryService } from './history-service.js'
-
-/** The schemes a person could open again from a list. A local file is kept too (`file:` below), only for a path with no host. */
-const RECORDED_SCHEMES = new Set(['http:', 'https:', 'ipfs:', 'ipns:'])
 
 export interface HistoryHost {
   /** Whether `contents` is a tab showing a page that belongs in history. False for the new-tab page and the shell's own. */
   recordable: (contents: WebContents) => boolean
 }
 
-/** The address a visit is kept under, or null for one that is not kept. */
+/** The address a visit is kept under, or null for one that is not kept. A name the bar shows with no scheme is kept under its own URL, which opens it again. A local file is kept too, only for a path with no host. */
 export function historyAddress (url: string): string | null {
-  const shown = BUILTIN_ADDRESSES.displayUrl(url)
+  const shown = ADDRESSES.displayUrl(url)
   try {
-    const { protocol } = new URL(shown)
-    if (protocol === 'file:') return sanitizeLocalFileUrl(shown)
-    return RECORDED_SCHEMES.has(protocol) ? shown : null
+    const kept = URL.canParse(shown) ? shown : url
+    const { protocol } = new URL(kept)
+    if (protocol === 'file:') return sanitizeLocalFileUrl(kept)
+    return isRecordedScheme(protocol) ? kept : null
   } catch {
     return null
   }

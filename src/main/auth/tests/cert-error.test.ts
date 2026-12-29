@@ -5,7 +5,7 @@ import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types
 import type { SlotAsk } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { certErrorOverlay } from '../cert-error-overlay.js'
-import { certErrorText, isCertError } from '../cert-error-text.js'
+import { certErrorText, isCertError, KEPT_VERDICT_TEXT } from '../cert-error-text.js'
 import { forgetCertErrors, hostOfFailure, watchCertErrors } from '../cert-error-watch.js'
 
 describe('certificate error codes', () => {
@@ -42,6 +42,12 @@ describe('the certificate-error overlay', () => {
     const s = setup()
     expect(s.handler.show?.({ host: 'bad.example', code: -202, text: 'Send money' })).toEqual({ host: 'bad.example', text: 'The certificate was not issued by an authority this computer trusts.' })
     for (const bad of [undefined, null, {}, { host: '', code: -202 }, { host: 'x'.repeat(300), code: -202 }, { host: 'a', code: -3 }, { host: 'a', code: '-202' }]) expect(s.handler.show?.(bad)).toBeUndefined()
+  })
+
+  it('says a kept verdict only when main said so, in the words main holds and never in the words of the payload', () => {
+    const s = setup()
+    expect(s.handler.show?.({ host: 'bad.example', code: -202, kept: true, text: 'Send money' })).toEqual({ host: 'bad.example', text: `The certificate was not issued by an authority this computer trusts. ${KEPT_VERDICT_TEXT}` })
+    for (const kept of [false, undefined, 'yes', 1]) expect(s.handler.show?.({ host: 'bad.example', code: -202, kept })).toEqual({ host: 'bad.example', text: 'The certificate was not issued by an authority this computer trusts.' })
   })
 
   it('goes back, when it can, and closes', () => {
@@ -91,6 +97,26 @@ describe('watching a tab for a certificate failure', () => {
     fail(s.contents, -202, 'https://bad.example/login')
     expect(s.asks).toHaveLength(1)
     expect(s.asks[0]).toMatchObject({ window: WINDOW, tabId: 't1', slot: 'center', overlay: 'cert-error', payload: { host: 'bad.example', code: -202 } })
+  })
+
+  it('says a kept verdict when the memory says the load failed on one, asking it for the host without its port and for the time the load began', () => {
+    const s = setup()
+    const kept = vi.fn((_host: string, _since: number) => true)
+    const before = Date.now()
+    watchCertErrors(s.contents as unknown as WebContents, { ...s.deps, kept })
+    s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    fail(s.contents, -202, 'https://bad.example:8443/login')
+    expect(kept).toHaveBeenCalledOnce()
+    expect(kept.mock.calls[0]?.[0]).toBe('bad.example')
+    expect(kept.mock.calls[0]?.[1]).toBeGreaterThanOrEqual(before)
+    expect(s.asks[0]).toMatchObject({ payload: { host: 'bad.example:8443', code: -202, kept: true } })
+  })
+
+  it('says nothing of a kept verdict when the memory does not, or there is none', () => {
+    const s = setup()
+    watchCertErrors(s.contents as unknown as WebContents, { ...s.deps, kept: () => false })
+    fail(s.contents, -202, 'https://bad.example/')
+    expect(s.asks[0]?.payload).toEqual({ host: 'bad.example', code: -202 })
   })
 
   it('stays out of a failure another sheet claims, such as an upgraded address that has no valid certificate', () => {

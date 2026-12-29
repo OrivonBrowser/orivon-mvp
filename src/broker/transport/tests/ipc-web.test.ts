@@ -16,10 +16,10 @@ import { APP, envelope, frameFor, stubBroker } from './ipc.test-helpers.js'
 
 describe('a web context and the page that opened it', () => {
   /** The page a call comes from, whose events the test fires. */
-  const page = () => {
+  const page = (getURL: () => string = () => `${APP}/`) => {
     const events = new EventEmitter()
     const { senderFrame, sender } = frameFor(APP)
-    return { events, event: { senderFrame, sender: { ...sender, on: events.on.bind(events) } } as ControlEvent }
+    return { events, event: { senderFrame, sender: { ...sender, on: events.on.bind(events), getURL } } as ControlEvent }
   }
   const contexts = (open: () => Promise<{ id: string, origin: string }>, awaitClose: () => Promise<void> = async () => { await new Promise(() => {}) }) => {
     const closed: string[] = []
@@ -39,6 +39,20 @@ describe('a web context and the page that opened it', () => {
     expect(closed).toEqual(mine)
   })
 
+  it('ends with it when a load that fails puts an error page in its place, and not when the load leaves it where it was', async () => {
+    const { broker, closed } = contexts(next)
+    let url = `${APP}/`
+    const asking = page(() => url)
+    const mine = await open(broker, asking.event)
+    asking.events.emit('did-fail-provisional-load', {}, -3, '', 'https://gone.example/', true)
+    asking.events.emit('did-fail-provisional-load', {}, -105, '', 'https://gone.example/', true)
+    asking.events.emit('did-fail-provisional-load', {}, -105, '', url, false)
+    expect(closed).toEqual([])
+    url = 'https://gone.example/'
+    asking.events.emit('did-fail-provisional-load', {}, -105, '', url, true)
+    expect(closed).toEqual([mine])
+  })
+
   it('is closed when the page went while it was being opened', async () => {
     let opened = (_context: { id: string, origin: string }): void => {}
     const { broker, closed } = contexts(async () => await new Promise((resolve) => { opened = resolve }))
@@ -51,11 +65,10 @@ describe('a web context and the page that opened it', () => {
     expect(closed).toEqual(['late'])
   })
 
-  it('is forgotten once it closed by itself, and a page that opens many is listened to once', async () => {
+  it('is forgotten once it closed by itself', async () => {
     const { broker, closed } = contexts(next, async () => {})
     const asking = page()
     for (let count = 0; count < 20; count += 1) await open(broker, asking.event)
-    expect(asking.events.listenerCount('did-navigate')).toBe(1)
     asking.events.emit('did-navigate')
     expect(closed).toEqual([])
   })

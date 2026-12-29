@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import pngjs from 'pngjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyAllowlist, baselineDir, compareBaseline, diffPngs, distinctColours } from '../support/qa-visual'
+import { applyAllowlist, auditOptionsFor, baselineDir, compareBaseline, describeDiff, diffPngs, distinctColours, scrollbarGutter } from '../support/qa-visual'
 
 const { PNG } = pngjs
 
@@ -53,6 +53,24 @@ describe('applyAllowlist', () => {
   })
 })
 
+describe('auditOptionsFor', () => {
+  it('forbids a scrolling document on every Settings page, over what a spec asked for', () => {
+    expect(auditOptionsFor('orivon://settings/integrations/entry/x', undefined).verticalScroll).toBe('forbid')
+    expect(auditOptionsFor('orivon://settings', { verticalScroll: 'allow' }).verticalScroll).toBe('forbid')
+  })
+
+  it('leaves the options of any other page as they were', () => {
+    const allow = [{ rule: 'clipped-text', reason: 'cut on purpose' }]
+    expect(auditOptionsFor('orivon://wallet/', undefined)).toEqual({})
+    expect(auditOptionsFor('orivon://wallet/', { verticalScroll: 'allow', allow })).toEqual({ verticalScroll: 'allow', allow })
+  })
+
+  it('keeps the other options of a Settings page', () => {
+    const allow = [{ rule: 'clipped-text', reason: 'cut on purpose' }]
+    expect(auditOptionsFor('orivon://settings/', { allow })).toEqual({ verticalScroll: 'forbid', allow })
+  })
+})
+
 describe('diffPngs', () => {
   it('reports zero difference for identical images', () => {
     const d = diffPngs(withSquare(5, 5, 10), withSquare(5, 5, 10))
@@ -81,6 +99,46 @@ describe('diffPngs', () => {
   it('refuses to compare images of different sizes instead of resizing one', () => {
     const d = diffPngs(flat(40, 40), flat(40, 41))
     expect(d).toEqual({ sizeMismatch: true, expected: '40x40', actual: '40x41' })
+  })
+
+  it('names the box that holds every differing pixel, and none for identical images', () => {
+    const moved = diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10))
+    expect(moved.sizeMismatch === false && moved.box).toEqual({ x: 5, y: 5, width: 25, height: 25 })
+    const same = diffPngs(withSquare(5, 5, 10), withSquare(5, 5, 10))
+    expect(same.sizeMismatch === false && same.box).toBeNull()
+  })
+
+  it('leaves the ignored rectangle out of the box', () => {
+    const d = diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10), { ignore: [{ x: 0, y: 0, width: 16, height: 16 }] })
+    expect(d.sizeMismatch === false && d.box).toEqual({ x: 20, y: 20, width: 10, height: 10 })
+  })
+})
+
+describe('scrollbarGutter', () => {
+  const differing = (d: ReturnType<typeof diffPngs>): number => (d.sizeMismatch ? -1 : d.diffPixels)
+
+  it('is the last 10 px of the scrolling column, in window coordinates', () => {
+    expect(scrollbarGutter({ x: 0, y: 76, width: 1280, height: 724 }, { x: 272, y: 0, width: 1000, height: 724 })).toEqual({ x: 1262, y: 76, width: 10, height: 724 })
+  })
+
+  it('leaves a thumb of any length out of a comparison but not a difference in view', () => {
+    const gutter = scrollbarGutter({ x: 0, y: 76, width: 1280, height: 724 }, { x: 272, y: 0, width: 1000, height: 724 })
+    const thumb = (length: number): Buffer => image(1280, 800, (x, y) => (x >= 1266 && x < 1270 && y >= 100 && y < 100 + length ? OPAQUE_BLACK : OPAQUE_WHITE))
+    expect(differing(diffPngs(thumb(300), thumb(260)))).toBe(160)
+    expect(differing(diffPngs(thumb(300), thumb(260), { ignore: [gutter] }))).toBe(0)
+    const inView = image(1280, 800, (x, y) => (x >= 600 && x < 604 && y >= 300 && y < 320 ? OPAQUE_BLACK : OPAQUE_WHITE))
+    expect(differing(diffPngs(flat(1280, 800), inView, { ignore: [gutter] }))).toBe(80)
+  })
+})
+
+describe('describeDiff', () => {
+  it('says how many pixels differ and where', () => {
+    expect(describeDiff(diffPngs(withSquare(5, 5, 10), withSquare(20, 20, 10)))).toBe('200 pixels differ, inside the box x 5-29, y 5-29 (25x25)')
+  })
+
+  it('says so when nothing differs, and when the sizes do', () => {
+    expect(describeDiff(diffPngs(flat(), flat()))).toBe('no pixel differs')
+    expect(describeDiff(diffPngs(flat(40, 40), flat(40, 41)))).toBe('the pictures differ in size: 40x40 before, 40x41 after')
   })
 })
 

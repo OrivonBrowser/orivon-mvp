@@ -1,4 +1,4 @@
-// Usage statistics as the page knows them: whether they are on, the exact text of the two reports that
+// Usage statistics as the page knows them: whether they are on, the exact text of the three reports that
 // would be sent, what has been, and the actions the person can take. The page shows main's words and
 // payloads as they are: nothing here decides or rounds anything. `sent` grows in the background as the
 // telemetry runner actually sends; `handle` reloads on `usage.changed` rather than polling for that.
@@ -16,7 +16,8 @@ export interface UsageStatus {
   readonly installId?: string | null
   readonly usage?: unknown
   readonly sites?: unknown
-  readonly sent?: ReadonlyArray<{ readonly payload: unknown, readonly sentAtMs: number }>
+  readonly packages?: unknown
+  readonly sent?: ReadonlyArray<{ readonly payload: unknown, readonly sentAtMs: number, readonly times?: number }>
 }
 
 export type EraseOutcome = 'working' | 'done' | 'failed' | 'nothing'

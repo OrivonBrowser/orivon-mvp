@@ -19,6 +19,8 @@ const NOTICE_MS = 4_000
 export class TasksState {
   tasks: readonly Task[] = []
   totals: Totals = { memoryKb: 0, cpu: null }
+  /** What the memory figure is on this system, in main's words; empty before the first reading. */
+  memoryNote = ''
   loaded = false
   failed = false
   sort: SortState = DEFAULT_SORT
@@ -74,10 +76,11 @@ export class TasksState {
     if (this.inFlight) return
     this.inFlight = true
     try {
-      const reply = await this.bridge.request('tasks', { type: 'list' }) as { rows?: readonly Task[], totals?: Totals } | undefined
+      const reply = await this.bridge.request('tasks', { type: 'list' }) as { rows?: readonly Task[], totals?: Totals, memoryNote?: string } | undefined
       if (reply?.rows === undefined || reply.totals === undefined) throw new Error('no list')
       this.tasks = reply.rows
       this.totals = reply.totals
+      this.memoryNote = reply.memoryNote ?? ''
       this.failed = false
       if (this.selectedKey !== null && this.selected() === undefined) this.selectedKey = null
     } catch {

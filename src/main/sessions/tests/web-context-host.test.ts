@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Session } from 'electron'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import { webRequestOwnerFor } from '../web-request-owner.js'
 
 // web-context-host.ts imports `session`/`WebContentsView` from 'electron' at
 // module scope, so even a pure-logic test cannot import it without mocking
@@ -452,6 +454,18 @@ describe('createWebContextHost -- open', () => {
     const httpsCallback = vi.fn()
     listener({ url: 'https://example.com/x', resourceType: 'xhr' }, httpsCallback)
     expect(httpsCallback).toHaveBeenCalledWith({})
+  })
+
+  it('keeps the session\'s own listener when the web-request owner is given a handler, or loses one, later', async () => {
+    setNextWebContents(ORIGIN)
+    const host = createWebContextHost(stubBroker)
+    await host.open(OPENER, ORIGIN, { width: 100, height: 100 })
+
+    const contextSession = sessionsByPartition.get(fromPartitionCalls[0] as string) as FakeSession
+    expect(contextSession.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+    const guard = webRequestOwnerFor(contextSession as unknown as Session).onBeforeRequest(0, { urls: ['https://*/*'] }, () => true, (_details, current) => current)
+    guard.remove()
+    expect(contextSession.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
   })
 
   it('registers https (CORS-wrapped, reach-only) and http (a flat refusal) on the context session', async () => {

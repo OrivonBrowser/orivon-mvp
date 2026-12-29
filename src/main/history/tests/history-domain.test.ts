@@ -16,6 +16,16 @@ describe('the history domain', () => {
     expect(historyDomain({} as HistoryService).pages).toEqual(['history'])
   })
 
+  it('tells the page which schemes and domains wear a badge at every list, in either order, and none when it is given none', () => {
+    const service = { list: vi.fn(() => []), listOrdered: vi.fn(() => []), status: vi.fn(() => ({ remembering: true, problem: null, count: 0 })) }
+    const badges = vi.fn(() => ({ schemes: ['mynet'], domains: ['.sol'] }))
+    const domain = historyDomain(service as unknown as HistoryService, undefined, badges)
+    expect(domain.handle({ type: 'list' }, CALLER)).toMatchObject({ badges: { schemes: ['mynet'], domains: ['.sol'] } })
+    expect(domain.handle({ type: 'list', order: 'title' }, CALLER)).toMatchObject({ badges: { schemes: ['mynet'], domains: ['.sol'] } })
+    expect(badges).toHaveBeenCalledTimes(2)
+    expect(historyDomain(service as unknown as HistoryService).handle({ type: 'list' }, CALLER)).toMatchObject({ badges: { schemes: [], domains: [] } })
+  })
+
   it('lists with a search and a cursor, each checked', () => {
     const { call, service } = setup()
     call({ type: 'list', search: 'guide', after: { lastVisit: 10, id: 3 } })

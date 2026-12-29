@@ -1,0 +1,95 @@
+// A read an integration makes inside the call of a site or an app follows the route of the party the chain serves, never the route of the
+// integration that made it: the host is told the root caller's origin, and a root that is a routed app is not answered.
+
+import { describe, expect, it, vi } from 'vitest'
+import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
+import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
+import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
+
+const SHOP = 'https://shop.example'
+const RESOLVER = 'integration:https://resolver.example#res'
+const APP = 'https://app.example'
+const NOW = 1_000_000
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const TXID = 'A'.repeat(43)
+const ctx: ProviderContext = { depth: 2, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
+
+const envFor = (parties: ServedParties, routed: (origin: string) => boolean = () => false): BuiltinEnvironment => ({ now: () => NOW, partiesOf: (context) => context === ctx ? parties : undefined, routedApp: routed })
+
+function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn> & BuiltinVerifier[K] } {
+  return {
+    verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
+    verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
+  } as never
+}
+
+async function failure (promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise
+    return 'resolved'
+  } catch (error) {
+    return (error as { code?: string }).code ?? String(error)
+  }
+}
+
+/** Every call a built-in provider answers through the host, with the argument where the host is told which origin's route to follow. */
+function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment): Array<{ name: string, run: () => Promise<unknown>, host: ReturnType<typeof vi.fn>, origin: (call: unknown[]) => unknown }> {
+  const at = (index: number) => (call: unknown[]): unknown => call[index]
+  return [
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) }
+  ]
+}
+
+describe('a read an integration makes inside a call', () => {
+  it('follows the route of the site the chain serves, not the integration\'s own', async () => {
+    const verifier = verifierOf()
+    for (const call of calls(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP }))) {
+      await call.run()
+      expect(call.origin(call.host.mock.calls.at(-1) as unknown[]), call.name).toBe(SHOP)
+    }
+  })
+
+  it('keeps the integration as the principal whose space the work happens in', async () => {
+    const verifier = verifierOf()
+    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    expect(verifier.verifierRecordFetch.mock.calls[0]?.[0]).toBe(RESOLVER)
+  })
+
+  it('follows the integration\'s own origin when the chain serves no one else, and the browser\'s own caller has none', async () => {
+    const verifier = verifierOf()
+    for (const call of calls(verifier, envFor({ caller: RESOLVER }))) {
+      await call.run()
+      expect(call.origin(call.host.mock.calls.at(-1) as unknown[]), call.name).toBe('https://resolver.example')
+    }
+    const internal = verifierOf()
+    for (const call of calls(internal, envFor({ caller: 'internal:verifier', onBehalfOf: SHOP }))) {
+      await call.run()
+      expect(call.origin(call.host.mock.calls.at(-1) as unknown[]), call.name).toBe(SHOP)
+    }
+  })
+
+  it('is answered unavailable, and the host never asked, when the chain serves an app the person routed', async () => {
+    const verifier = verifierOf()
+    for (const call of calls(verifier, envFor({ caller: RESOLVER, onBehalfOf: APP }, (origin) => origin === APP))) {
+      expect(await failure(call.run()), call.name).toBe('unavailable')
+    }
+    for (const request of Object.values(verifier)) expect(request).not.toHaveBeenCalled()
+  })
+
+  it('asks whether each party of the chain is a routed app, the integration and the site it serves', async () => {
+    const verifier = verifierOf()
+    const asked: string[] = []
+    const env = envFor({ caller: RESOLVER, onBehalfOf: SHOP }, (origin) => { asked.push(origin); return false })
+    await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    expect(asked).toEqual(['https://resolver.example', SHOP])
+  })
+
+  it('looks a score up on the route of the site the chain serves, and of the integration only when it serves no one else', async () => {
+    const websiteScore = vi.fn(async () => ({ provider: null, level: 'unknown' }))
+    const lookup = { websiteScore } as never
+    await createWeb3ScoreProvider(lookup, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('WEB3_SCORE_0_1', 'websiteScore', ['bisq.eth'], ctx)
+    await createWeb3ScoreProvider(lookup, envFor({ caller: RESOLVER })).call('WEB3_SCORE_0_1', 'websiteScore', ['bisq.eth'], ctx)
+    expect(websiteScore.mock.calls.map((call) => (call as unknown[])[0])).toEqual([SHOP, 'https://resolver.example'])
+  })
+})

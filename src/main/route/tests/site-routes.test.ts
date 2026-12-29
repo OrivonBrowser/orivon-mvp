@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { allowedTabChoice, ensureSiteSession, mustLeaveSession, keepSiteApart, sessionRoutesLike, setSiteRoutes, setSiteSessionEnsurer, siteProfileOf, sitePartitionForOrigin, sitePartitionForTab } from '../site-routes.js'
+import { allowedTabChoice, ensureSiteSession, mainFrameGuardAnswer, mustLeaveSession, keepSiteApart, sessionRoutesLike, setSiteRoutes, setSiteSessionEnsurer, siteProfileOf, sitePartitionForOrigin, sitePartitionForTab } from '../site-routes.js'
 import type { Profile } from '../site-partition.js'
 
 const SITE = 'https://news.example'
@@ -67,6 +67,17 @@ describe('the session a website must run in, in a tab with a tunnel choice', () 
     expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:direct-profile')
     setSiteRoutes({ profileFor: () => 'nym' })
     expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:tunnel-profile')
+    setSiteRoutes({ profileFor: () => 'socks5' })
+    expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:proxy-profile')
+    setSiteRoutes({ profileFor: () => 'integration' })
+    expect(sitePartitionForTab(SITE, 'direct')).toBe('persist:third-party-tunnel-profile')
+  })
+
+  it('is the installed tunnel\'s profile for a choice of it, whatever the website\'s own entry says', () => {
+    for (const own of [undefined, 'direct', 'nym', 'socks5'] as const) {
+      setSiteRoutes({ profileFor: () => own })
+      expect(sitePartitionForTab(SITE, 'integration'), String(own)).toBe('persist:third-party-tunnel-profile')
+    }
   })
 
   it('is the shared session for this computer whatever the choice, and until routes are running', () => {
@@ -98,6 +109,11 @@ describe('the session a tab with a choice gets in a window held to Nym', () => {
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: undefined, temporary: false }, () => false, nym, 'direct')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'socks5', temporary: false }, () => false, nym, 'socks5')).toBe(true)
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, nym, 'direct')).toBe(false)
+  })
+
+  it('lets a website whose own pick is the installed tunnel load in a direct tab while the built-in tunnel carries it', () => {
+    setSiteRoutes({ profileFor: () => 'integration' })
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, () => false, () => 'nym', 'direct')).toBe(false)
   })
 })
 
@@ -199,6 +215,21 @@ describe('a load of a tab with a tunnel choice the shell\'s own move missed', ()
     expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, (origin) => origin === SITE ? 'nym' : undefined, 'direct')).toBe(false)
   })
 
+  it('keeps the installed tunnel a website was sent through in a direct tab, as it keeps the others: its session must go through it', () => {
+    setSiteRoutes({ profileFor: () => 'integration' })
+    const installed = (origin: string): 'integration' | undefined => origin === SITE ? 'integration' : undefined
+    expect(mustLeaveSession(`${SITE}/`, shared, cached, installed, 'direct')).toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, direct, cached, installed, 'direct')).toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, installed, 'direct')).toBe(false)
+  })
+
+  it('judges a tab that chose the installed tunnel by that tunnel alone, whether or not it can be used', () => {
+    setSiteRoutes({ profileFor: () => undefined })
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'integration', temporary: false }, cached, none, 'integration')).toBe(false)
+    expect(mustLeaveSession(`${SITE}/`, { shared: false, via: 'nym', temporary: false }, cached, none, 'integration'), 'a session on the built-in tunnel is not the installed one').toBe(true)
+    expect(mustLeaveSession(`${SITE}/`, direct, cached, none, 'integration'), 'and a session pointed at no tunnel never carries it').toBe(true)
+  })
+
   it('never judges this computer, an app served from the cache or a temporary session by the choice', () => {
     setSiteRoutes({ profileFor: () => undefined })
     expect(mustLeaveSession('http://127.0.0.1:8080/', direct, cached, none, 'nym')).toBe(false)
@@ -226,5 +257,20 @@ describe('whether a session sends a page as its own would', () => {
     setSiteRoutes({ profileFor: () => undefined, sentLikeItsOwn: like })
     expect(sessionRoutesLike('persist:direct-profile', `${SITE}/page`)).toBe(false)
     expect(like).toHaveBeenCalledWith('persist:direct-profile', SITE)
+  })
+})
+
+describe('the answer of a session\'s main-frame guard', () => {
+  it('passes what belongs in the session and cancels what must leave it', () => {
+    const current = { redirectURL: undefined }
+    expect(mainFrameGuardAnswer(() => false, current)).toBe(current)
+    expect(mainFrameGuardAnswer(() => true, current)).toEqual({ cancel: true })
+  })
+
+  it('cancels, and says so, a load it cannot judge', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(mainFrameGuardAnswer(() => { throw new Error('the tunnel is unread') }, {})).toEqual({ cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
   })
 })

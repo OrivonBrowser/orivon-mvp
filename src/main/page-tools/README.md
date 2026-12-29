@@ -15,7 +15,7 @@ that do type the contents they take as a small interface, so every tool is teste
 
 **What it depends on.** `../overlays/` (types), `../shell/` (`file-dialogs.ts`, the window and tab
 types, and `tab-partition.ts`: the session a source tab opens in when the tab in front has a tunnel choice), `../local-files/local-file-apps.ts` (`isRecordedLocalPath`, so a saved page is never named after a recorded file), `../shortcuts/commands.ts` (the id a toast link runs), `../browsing/omnibox.ts` (the address
-gate for `view-source:`).
+gate for `view-source:`), `../diagnostics/problem-hook.ts` (noting a failure a toast shows, and where a report about it opens).
 
 **What it must never import.** `../shell/tabs.ts` for its class (only its type), a renderer, or
 anything that lets a page name a path: a file path comes from the save dialog and from nowhere else.
@@ -47,12 +47,14 @@ frame of wait is the compositor's.
 
 **The save dialog never starts at a recorded local file.** `savePage` offers the default name through `uniquePath` with `reservedPath` (a local file the person let use Orivon permissions), so "Save" cannot overwrite one by accepting what is offered.
 
+**A name typed without an extension is given one after the dialog has closed**, so the dialog never asked about replacing what that name lands on: a file already there is kept, and the new one is numbered beside it (`pathToWrite`).
+
 **A file the tab shows is downloaded, not re-saved.** A page of another type (an image, a PDF, plain
 text) saved as HTML would be a wrapper around nothing, so `save-page.ts` downloads the address through
 the tab's session into the chosen path. It listens for that one download, recognised by the address
 it was asked for in the item's chain (a download the page starts itself is left alone), and sets its
 path synchronously, which a download needs: an item given a path later never completes. One that
-makes no progress for a minute is cancelled.
+makes no progress for a minute is cancelled, unless the person paused it.
 
 **What is read from a page is read in an isolated world.** The content type (Save Page As) and
 the selection (the find bar) come from `executeJavaScriptInIsolatedWorld`, where a page that
@@ -66,16 +68,25 @@ The address gate is the address bar's own (`sanitizeDirectUrl`), and the tab ope
 
 **Picture in picture asks every frame to put a video back first.** A video already out in an embedded
 frame must not be joined by a second one from the main frame, so the exit script runs across all
-frames before the enter script runs in any. Both run with a user gesture, and both are constant
-strings.
+frames before the enter script runs in any. A gesture counts for a whole frame, and most frames are
+embeds the person never touched, so a frame is first asked without one whether it has a video, and
+only that frame's enter script is run with it. All the scripts are constant strings.
 
 **The PDF viewer needs no setting.** A served PDF renders in an ordinary tab through Chromium's own
 viewer; nothing here enables it, and there is no switch that makes a PDF download instead.
 
-**A toast's link is the one thing a page of an overlay can trigger, and main chooses what it runs.** `showToast`
-records the command of the toast it showed, and the overlay's request runs that command only, never one the page
-names. A toast with a link stays eight seconds and pauses while the pointer is on it; a saving toast stays until the
-save ends.
+**A toast's link is the one thing a page of an overlay can trigger, and main chooses what it runs.** The toast overlay
+records the code of the toast it showed, and the page's request runs that code's command, shows the file main named or
+opens the report about the note main made, never one the page names. A toast with a link stays eight seconds and pauses
+while the pointer is on it; a saving toast stays until the save ends.
+
+**A failure of Orivon's own is noted when its toast is shown, and its Report link opens the form about it.** The
+failure codes in `toast.ts`'s table (`pdfFailed`, `saveFailed`, `printFailed`, `copyFailed`, `shotFailed`,
+`linkCopyFailed`, `localFilesUnsafe`) are noted in area `page-tools`, with the toast's words and its code, by `showFailure`
+(and by `showToast`, so a caller cannot show one unnoted); what the tool caught goes beside it as the detail, which
+reaches the log only. The note's id travels in main's payload to the overlay, which opens `orivon://report` at
+`/problem/<id>`, or at the plain form when diagnostics gave no note. What the page's nature or the person's own
+program decides (`cannotSave`, `noSource`, `notReadable`, `mailFailed`, `formNotSent`) is not noted and has no link: nothing in Orivon went wrong.
 
 **A save that sets its own path must not be undone by a session-wide download handler.** Save page as on a tab that
 shows a file sets the item's path from a one-shot `will-download` listener. A handler that answers every download

@@ -18,7 +18,8 @@ gave its node no address: no `.eth` page's files arrived.
 1. **The verifier host and the local node's host trust Node's list plus the system store's roots**, set as that process's
    default. A page's granted cross-origin fetch, made in main with Node, trusts the same. No certificate check is turned off.
 2. **Main's own default is unchanged**, so an app's sockets (`orivon.net`) trust what they did: Node's list, or the `ca` the
-   app gives.
+   app gives. The connections main itself makes to DNS-over-HTTPS servers and to an integration's declared server trust the
+   system's roots too, each for that connection alone.
 3. **A node with a list of its own is given the extra roots** in a file in its data directory, written at each start.
 4. **The store is read once a process, on a thread of its own**, and only the roots Node's list lacks are added.
 5. **When two servers are refused as signed by nobody trusted**, the light client, the checkpoint renewal and the report say

@@ -1,0 +1,3 @@
+# `record-signer/`
+
+A site of two integrations: the name resolver of `../fixturens-resolver/` (which answers for a namespace and declares the contracts a spec gives) and a link scheme whose page signs the change of a record of a name when a spec asks (`window.signRecord({ to, data })`, `files/signer.js`). The signer is not the resolver because an install refuses the signing group of `ETH_0_1` to a name resolver, which a tab loads the answers of: so the call it makes is that of a caller that does not answer for the contract. `site.mjs` builds the site with the use of `ETH_0_1` declared on the signer. Used by `test/integrations/e2e-name-call-other-records.test.ts`.

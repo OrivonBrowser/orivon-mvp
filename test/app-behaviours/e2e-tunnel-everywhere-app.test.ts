@@ -24,9 +24,10 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
 import type { Attempt } from './routed-network-entry.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const ORIGIN = 'https://tunnel-everywhere-app-e2e.orivon.test'
-const ROUTE_CHOICE = '.app-card:has-text("tunnel-everywhere-app") .app-route select'
+const ROUTE_CHOICE = 'li.w3s-site:has-text("tunnel-everywhere-app") .app-route select'
 const NAME = 'tcp.socks.test'
 
 interface Counting { readonly port: number, readonly connections: () => number, readonly close: () => Promise<void> }
@@ -123,6 +124,7 @@ async function openApps (): Promise<Page> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
   const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
+  await openWeb3site(settings, 'tunnel-everywhere-app')
   await settings.waitForSelector(ROUTE_CHOICE)
   return settings
 }
@@ -137,7 +139,7 @@ it('[app:tunnel-everywhere-app-follows-the-default] an app with no setting dials
   expect(decoy.connections()).toBe(0)
 
   const settings = await openApps()
-  expect(await settings.locator(ROUTE_CHOICE).inputValue(), 'its card shows the default tunnel, the proxy').toBe('socks5')
+  expect(await settings.locator(ROUTE_CHOICE).inputValue(), 'its row shows the default tunnel, the proxy').toBe('socks5')
   await shoot(app, chrome, settings, 'tunnel-everywhere-app-card')
   await settings.close()
 }, 3 * QA_TEST_TIMEOUT_MS)

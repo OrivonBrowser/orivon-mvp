@@ -3,13 +3,15 @@ import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types
 import { toastOverlayFor } from '../toast-overlay.js'
 
 const reveal = vi.fn()
+const NOTE = '0123456789abcdef'
 const toastOverlay = toastOverlayFor(reveal)
 
-function attached (): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, run: ReturnType<typeof vi.fn> } {
+function attached (kiosk = false): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, run: ReturnType<typeof vi.fn>, openInternal: ReturnType<typeof vi.fn> } {
   const close = vi.fn()
   const run = vi.fn()
-  const win = { window: { id: 'w' }, services: { commands: { run } }, send: vi.fn(), close } as unknown as OverlayWindow
-  return { handler: toastOverlay.attach(win), close, run }
+  const openInternal = vi.fn()
+  const win = { window: { id: 'w', tabs: { openInternal } }, services: { kiosk, commands: { run } }, send: vi.fn(), close } as unknown as OverlayWindow
+  return { handler: toastOverlay.attach(win), close, run, openInternal }
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -67,7 +69,7 @@ describe('the toast overlay', () => {
     handler.request({ type: 'run', id: 'app.quit' })
     expect(run).not.toHaveBeenCalled()
     handler.request({ type: 'action' })
-    expect(run).toHaveBeenCalledWith('page.pdf', { id: 'w' })
+    expect(run).toHaveBeenCalledWith('page.pdf', expect.objectContaining({ id: 'w' }))
     expect(close).toHaveBeenCalled()
   })
 
@@ -121,5 +123,52 @@ describe('the toast overlay', () => {
     vi.advanceTimersByTime(10_000)
     expect(run).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
+  })
+
+  it('carries no Report link in a kiosk, which opens no page of Orivon\'s own', () => {
+    const { handler, openInternal } = attached(true)
+    expect(handler.show?.({ code: 'pdfFailed', problemId: NOTE })).not.toHaveProperty('action')
+    handler.request({ type: 'action' })
+    expect(openInternal).not.toHaveBeenCalled()
+  })
+
+  it('offers a report on a failure of Orivon\'s own, and opens it at the note main made, never one the page names', () => {
+    const { handler, close, run, openInternal } = attached()
+    expect(handler.show?.({ code: 'pdfFailed', problemId: NOTE })).toMatchObject({ text: 'Could not save the PDF', action: 'Report' })
+    handler.request({ type: 'action', problemId: 'ffffffffffffffff', path: '/problem/ffffffffffffffff', page: 'settings' })
+    expect(openInternal).toHaveBeenCalledExactlyOnceWith('report', `/problem/${NOTE}`)
+    expect(close).toHaveBeenCalled()
+    expect(run).not.toHaveBeenCalled()
+    expect(reveal).not.toHaveBeenCalled()
+  })
+
+  it('opens the plain form when diagnostics made no note, and takes no id that is not a note\'s', () => {
+    const { handler, openInternal } = attached()
+    handler.show?.({ code: 'copyFailed' })
+    handler.request({ type: 'action' })
+    handler.show?.({ code: 'copyFailed', problemId: '../settings' })
+    handler.request({ type: 'action' })
+    expect(openInternal.mock.calls).toEqual([['report', '/'], ['report', '/']])
+  })
+
+  it('stays eight seconds with its report link, and gives none to a message that is not a failure of Orivon\'s', () => {
+    const { handler, close, openInternal } = attached()
+    handler.show?.({ code: 'shotFailed', problemId: NOTE })
+    vi.advanceTimersByTime(7999)
+    expect(close).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(close).toHaveBeenCalledTimes(1)
+
+    expect(handler.show?.({ code: 'mailFailed', problemId: NOTE })).not.toHaveProperty('action')
+    handler.request({ type: 'action' })
+    expect(openInternal).not.toHaveBeenCalled()
+  })
+
+  it('forgets the note once closed', () => {
+    const { handler, openInternal } = attached()
+    handler.show?.({ code: 'pdfFailed', problemId: NOTE })
+    handler.closed?.('request')
+    handler.request({ type: 'action' })
+    expect(openInternal).not.toHaveBeenCalled()
   })
 })

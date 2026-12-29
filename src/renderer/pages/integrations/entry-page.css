@@ -1,0 +1,114 @@
+/* An integration's own page: the link at the right of the line of the link back, the hero and the cards in two columns. Its palette and its condensed face are
+   shared/play-tokens.css's. The hero, the card, its heading, a tile and a code are the ones the Info page draws (play.css, `pwo-*`), so this sheet holds only
+   what the integration's page adds or changes. The rows of what an integration may do and uses are the popup's (../shared/grant-rows.css) and are not
+   restyled here: they stand in a well coloured as the popup is. */
+
+.integrations-body {
+  /* The line of the link back holds "All integrations of this kind" at its right end. */
+  .crumb:has(.pwe-kind) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; }
+  .crumb:has(.pwe-kind) .back-link { padding: 6px 12px 6px 8px; margin-left: -8px; border-radius: 8px; color: var(--pwo-acc); font-weight: 600; }
+  .crumb:has(.pwe-kind) .back-link:hover { background: var(--pwo-hover); text-decoration: none; }
+  .pwe-kind { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--pwo-line); border-radius: 8px; background: var(--pwo-panel); color: var(--pwo-text); font-size: 13.5px; font-weight: 500; text-decoration: none; }
+  .pwe-kind:hover { background: var(--pwo-hover); }
+  .pwe-kind .icon { width: 16px; height: 16px; flex: none; color: var(--pwo-acc); }
+
+  .pwe-page { container: pwe-entry / inline-size; min-width: 0; }
+  .pwe-page .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .pwe-page > .banner { margin: 0 0 18px; }
+
+  /* The hero: the Info page's, shorter, with the tile smaller and the title a little less large. */
+  .pwo-hero.pwe-hero { min-height: 250px; }
+  .pwe-hero .pwo-scrim { height: 85%; }
+  .pwe-hero .pwo-hcover { padding: 60px 28px 22px; }
+  .pwe-hero .pwo-htile { width: 92px; height: 92px; border-radius: 20px; }
+  .pwe-hero .pwo-htile .row-tile { width: 100%; height: 100%; border-radius: 0; }
+  .pwe-hero .pwo-htext { flex: 1 1 320px; }
+  .pwe-hero .entry-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; }
+  .pwe-hero .pwo-htitle { margin: 0; font-size: clamp(36px, 6vw, 56px); font-weight: 600; }
+  /* The mark stands on a plate of the page's own colour: it is drawn for the page's surface, and the hero is dark in both themes. */
+  .pwe-mark-plate { display: inline-flex; align-items: center; gap: 6px; padding: 3px; border-radius: 999px; background: var(--pwo-raised); }
+
+  /* The chips: where it comes from, its type and codes, the install verdict, the package. */
+  .pwe-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .entry-chips .pwe-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border: 1px solid rgba(255, 255, 255, 0.24); border-radius: 999px; background: rgba(6, 12, 20, 0.6); color: #e6eef7; font-size: 12.5px; font-weight: 400; text-decoration: none; }
+  .entry-chips .pwe-chip .icon { width: 14px; height: 14px; flex: none; }
+  .entry-chips .pwe-chip .origin-link { color: #f4f8fc; text-decoration: underline; }
+  .entry-chips a.pwe-chip:hover { border-color: #3ea6ff; background: rgba(62, 166, 255, 0.22); }
+
+  /* The cards: the wide column holds a grid of two when the page is wide, the narrow one stands beside it; a narrow page draws them one under another. */
+  .pwe-cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; }
+  .pwe-main { flex: 999 1 460px; min-width: 0; }
+  .pwe-side { flex: 1 1 300px; min-width: 0; max-width: 100%; }
+  .pwe-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+  @container pwe-entry (min-width: 1040px) {
+    .pwe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
+  }
+  #section-chosen, #section-budgets { grid-column: 1 / -1; }
+  .pwe-page .entry-section { min-width: 0; }
+  .pwe-page .entry-line { margin: 0 0 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .pwe-page .entry-line:last-child { margin-bottom: 0; }
+  #section-about .entry-line { max-width: 68ch; color: var(--pwo-dim); }
+
+  /* What it provides: a line for each kind of thing, a tile before it. */
+  .pwe-prov { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .pwe-prov > li { display: flex; align-items: center; gap: 12px; }
+  .pwe-prov .pwo-tg { width: 30px; height: 30px; }
+  .pwe-prov .pwo-tg .icon { width: 16px; height: 16px; }
+  .pwe-prov-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .pwe-prov .entry-values { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .pwe-prov .entry-line.verified { font-weight: 600; }
+
+  /* What it may do, what it uses and what is chosen for it: the popup's rows in a well coloured as the popup is. */
+  .pwe-well { padding: 12px; border-radius: 12px; background: var(--wpanel); color: var(--wink); font-size: 13px; line-height: 1.5; }
+  .pwe-well .uses-intro { margin: 0 0 10px; color: var(--wink-dim); font-size: 13px; }
+  .chosen-row .uses-warn, .chosen-row .provider-list { flex: 1 0 100%; margin: 0; }
+  .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
+
+  /* Health: how it is doing, then the switch that turns it off. */
+  .entry-health { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+  .entry-health .row-health { flex: 1 1 140px; align-items: center; color: var(--pwo-text); font-size: 14px; font-weight: 600; }
+  .entry-health .row-health > .dot { width: 10px; height: 10px; margin-top: 0; }
+  .entry-health .row-health > .dot.ok { box-shadow: 0 0 10px var(--wok); }
+  .entry-health .health-since { font-weight: 400; }
+  .entry-health > .switch { margin-left: auto; }
+  .entry-defaults { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  /* Used by: a chip for each site. */
+  .pwe-used { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pwe-used > li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; padding: 4px 12px; border: 1px solid var(--pwo-line); border-radius: 14px; background: var(--pwo-well); font-size: 13px; }
+  .pwe-used .icon { width: 14px; height: 14px; flex: none; color: var(--pwo-dim); }
+  .pwe-used .muted { color: var(--pwo-dim); font-size: 12px; }
+
+  /* Daily limits: the budgets in a list of their own. */
+  .entry-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .entry-list > li { display: grid; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--wborder); font-size: 14px; }
+  .entry-list > li:first-child { border-top: none; }
+  .entry-list p { margin: 0; }
+  .entry-list.budgets { gap: 0; }
+  .entry-list > .budget { display: flex; padding: 10px 14px; }
+
+  .private-switch { font-size: 14px; font-weight: 600; }
+
+  /* Links from other apps: one block for each scheme the integration serves, the words, the control and what it changes. */
+  .scheme-app-row { display: grid; gap: 6px; justify-items: start; padding: 4px 0; }
+  .scheme-app-row + .scheme-app-row { border-top: 1px solid var(--wborder); padding-top: 10px; }
+  .pwe-page .scheme-app-row .entry-line, .pwe-page .scheme-app-row .muted { margin: 0; }
+  .scheme-app-declined { color: var(--wdanger-text); }
+
+  /* Actions: a button across the card for each. */
+  .pwe-page .entry-actions { display: grid; gap: 10px; }
+  .pwe-page .entry-actions .entry-remove-warning { margin: 0; color: var(--pwo-dim); font-size: 13px; }
+  .pwe-page .entry-actions .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 16px; border: 1px solid var(--pwo-line); border-radius: 8px; background: transparent; color: var(--pwo-text); font-size: 13.5px; font-weight: 500; }
+  .pwe-page .entry-actions .btn:hover { border-color: var(--pwo-acc); background: var(--pwo-hover); }
+  .pwe-page .entry-actions .btn.danger { color: var(--wdanger-text); }
+  .pwe-page .entry-actions .btn.danger:hover { border-color: var(--wdanger); background: transparent; }
+  .pwe-page .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
+  .pwe-page .entry-actions .btn.danger.armed { border-color: var(--wdanger); background: var(--wdanger); color: #fff; }
+
+  @media (max-width: 640px) {
+    .pwe-hero .pwo-hcover { padding: 60px 16px 18px; }
+  }
+}
+
+/* A grant that is gone: what it reads now, and the way to give it back. */
+.grant-off { flex: none; display: flex; align-items: center; gap: 8px; }

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { beginSettling, forgetSettling, nextTick, resetSettlingForTests, retryDelayMs, settleAttempts, settledOrigin, settleServedOrigin, workerAnswersTrusted } from '../worker-settle.js'
+import { beginSettling, forgetSettling, isUnsettled, nextTick, resetSettlingForTests, retryDelayMs, settleAttempts, settledOrigin, settleServedOrigin, workerAnswersTrusted } from '../worker-settle.js'
 import type { SettleDeps } from '../worker-settle.js'
 
 // The order in which a served origin's workers become the app's: the host is told, the website's pages load again, the
 // workers and caches they could have written go, and only then does a worker-answered document count.
 
 const ORIGIN = 'https://kept.eth'
-interface FakePage { readonly name: string, shell?: boolean, entering?: boolean }
+interface FakePage { readonly name: string, shell?: boolean, entering?: boolean, /** The tick the page's document committed at (`nextTick`), when a test cares. */ readonly committedAt?: number }
 
 function harness (pages: readonly FakePage[], over: Partial<SettleDeps<FakePage>> = {}): { deps: SettleDeps<FakePage>, events: string[] } {
   const events: string[] = []
@@ -15,7 +15,9 @@ function harness (pages: readonly FakePage[], over: Partial<SettleDeps<FakePage>
     pagesOf: () => pages,
     isOwnDocument: (page) => page.shell === true,
     isEntering: (page) => page.entering === true,
+    committedAt: (page) => page.committedAt,
     reload: async (page) => { events.push(`reload:${page.name}`) },
+    renew: async (page) => { events.push(`renew:${page.name}`) },
     becameOwn: async (page) => { events.push(`own:${page.name}`) },
     clear: async () => { events.push('clear') },
     limits: { hostMs: 40, pageMs: 40, enteringMs: 40, clearMs: 40 },
@@ -40,6 +42,39 @@ describe('settling a served origin', () => {
     expect(events).toHaveLength(5)
     expect(workerAnswersTrusted(ORIGIN, committedBefore)).toBe(false)
     expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(true)
+  })
+
+  it('looks at the pages once more after every page has loaded again and before it clears, and stays unsettled when that look does not end', async () => {
+    beginSettling(ORIGIN)
+    const { deps, events } = harness([{ name: 'a' }, { name: 'b' }], { afterLoads: async (origin) => { events.push(`after-loads:${origin}`) } })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.slice(1, 3).sort()).toEqual(['reload:a', 'reload:b'])
+    expect(events.slice(3)).toEqual([`after-loads:${ORIGIN}`, 'clear'])
+    resetSettlingForTests()
+    beginSettling(ORIGIN)
+    const stuck = harness([{ name: 'a' }], { afterLoads: async () => await new Promise<void>(() => {}) })
+    expect(await settleServedOrigin(ORIGIN, stuck.deps)).toBe(false)
+    expect(stuck.events).not.toContain('clear')
+    expect(isUnsettled(ORIGIN)).toBe(true)
+  })
+
+  it('ends every page it is about to load in one call, before the first load starts, and never a page it leaves alone', async () => {
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'earlier', committedAt: 0 }, { name: 'website' }, { name: 'sent-in', entering: true }, { name: 'app', shell: true }], {
+      endPages: (pages) => { events.push(`end:${pages.map((page) => page.name).sort().join(',')}`) }
+    })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.slice(0, 2)).toEqual(['host-knows', 'end:earlier,sent-in,website'])
+    expect(events.filter((event) => event.startsWith('end:'))).toHaveLength(1)
+    expect(events.slice(2, 5).sort()).toEqual(['own:sent-in', 'reload:website', 'renew:earlier'])
+    expect(events.at(-1)).toBe('clear')
+  })
+
+  it('ends no page of an attempt that ran out waiting for the host, since it loaded none', async () => {
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'a', committedAt: 0 }], { hostKnows: async () => await new Promise<void>(() => {}), endPages: () => { events.push('end') } })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(false)
+    expect(events).not.toContain('end')
   })
 
   it('clears nothing, and trusts what committed while it ran, when no website page was open', async () => {
@@ -153,6 +188,120 @@ describe('settling a served origin', () => {
     const [first, second] = await Promise.all([settleServedOrigin(ORIGIN, deps), settleServedOrigin(ORIGIN, deps)])
     expect([first, second].filter(Boolean)).toHaveLength(1)
     expect(events.filter((event) => event === 'clear')).toHaveLength(1)
+  })
+})
+
+describe('settling an origin whose pin moved to another build', () => {
+  it('waits for every page that shows a document of the earlier build to show a new one before it removes anything, and loads none of them again itself', async () => {
+    const tab = nextTick()
+    const popup = nextTick()
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'tab', shell: true, committedAt: tab }, { name: 'popup', shell: true, committedAt: popup }])
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events[0]).toBe('host-knows')
+    expect(events.slice(1, 3).sort()).toEqual(['renew:popup', 'renew:tab'])
+    expect(events.at(-1)).toBe('clear')
+    expect(events).toHaveLength(4)
+    expect(events.some((event) => event.startsWith('reload:'))).toBe(false)
+  })
+
+  it('removes nothing while a page of the earlier build has not shown a new document, and stays unsettled when it never does', async () => {
+    const earlier = nextTick()
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'tab', shell: true, committedAt: earlier }], { renew: async () => await new Promise<void>(() => {}) })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(false)
+    expect(events).toEqual(['host-knows'])
+    expect(isUnsettled(ORIGIN)).toBe(true)
+    expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(false)
+  })
+
+  it('loads a page its worker answered, which the update\'s cover loads once, no second time', async () => {
+    const earlier = nextTick()
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'answered-by-worker', shell: false, committedAt: earlier }])
+    await settleServedOrigin(ORIGIN, deps)
+    expect(events).toEqual(['host-knows', 'renew:answered-by-worker', 'clear'])
+  })
+
+  it('does not wait for a page whose document committed after the pin moved, and still removes what the earlier pages could have written', async () => {
+    beginSettling(ORIGIN, true)
+    const later = nextTick()
+    const { deps, events } = harness([{ name: 'new', shell: true, committedAt: later }])
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events).toEqual(['host-knows', 'clear'])
+  })
+
+  it('removes even when no page of the origin is open, since one may have been open and written a moment ago', async () => {
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([])
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events).toEqual(['host-knows', 'clear'])
+  })
+
+  it('counts a worker\'s answer only from a document that committed after the removal, not one that committed after the pin moved', async () => {
+    beginSettling(ORIGIN, true)
+    const afterMove = nextTick()
+    const { deps } = harness([])
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(workerAnswersTrusted(ORIGIN, afterMove)).toBe(false)
+    expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(true)
+  })
+
+  it('takes a pin that moves while the origin is still unsettled as moved from then on', async () => {
+    beginSettling(ORIGIN)
+    const earlier = nextTick()
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'tab', shell: true, committedAt: earlier }])
+    await settleServedOrigin(ORIGIN, deps)
+    expect(events).toEqual(['host-knows', 'renew:tab', 'clear'])
+  })
+
+  it('does not settle on an attempt the pin moved under, which never waited for the pages of the earlier build: the next attempt waits for them, then removes', async () => {
+    beginSettling(ORIGIN)
+    const earlier = nextTick()
+    let release: () => void = () => {}
+    let reloads = 0
+    const { deps, events } = harness([{ name: 'website' }, { name: 'tab', shell: true, committedAt: earlier }], {
+      reload: async (page) => {
+        events.push(`reload:${page.name}`)
+        reloads += 1
+        if (reloads === 1) await new Promise<void>((resolve) => { release = resolve })
+      }
+    })
+    const first = settleServedOrigin(ORIGIN, deps)
+    await new Promise<void>((resolve) => setTimeout(resolve, 5))
+    expect(events).toEqual(['host-knows', 'reload:website'])
+    beginSettling(ORIGIN, true)
+    release()
+    expect(await first).toBe(false)
+    expect(events).not.toContain('renew:tab')
+    expect(isUnsettled(ORIGIN)).toBe(true)
+    expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(false)
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.indexOf('renew:tab')).toBeGreaterThan(-1)
+    expect(events.at(-1)).toBe('clear')
+    expect(events.lastIndexOf('clear')).toBeGreaterThan(events.indexOf('renew:tab'))
+  })
+
+  it('does not settle a serving a later one has taken over, so the later one is not trusted on the earlier one\'s removal', async () => {
+    beginSettling(ORIGIN, true)
+    let release: () => void = () => {}
+    const { deps } = harness([], { hostKnows: async () => await new Promise<void>((resolve) => { release = resolve }) })
+    const first = settleServedOrigin(ORIGIN, deps)
+    forgetSettling(ORIGIN)
+    beginSettling(ORIGIN, true)
+    release()
+    expect(await first).toBe(false)
+    expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(false)
+    expect(isUnsettled(ORIGIN)).toBe(true)
+  })
+
+  it('says an origin it is not settling, and one it has settled, is not unsettled', async () => {
+    expect(isUnsettled(ORIGIN)).toBe(false)
+    beginSettling(ORIGIN)
+    expect(isUnsettled(ORIGIN)).toBe(true)
+    await settleServedOrigin(ORIGIN, harness([]).deps)
+    expect(isUnsettled(ORIGIN)).toBe(false)
   })
 })
 

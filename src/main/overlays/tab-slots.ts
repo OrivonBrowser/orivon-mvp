@@ -26,6 +26,8 @@ export interface SlotAsk {
   readonly payload: unknown
   /** Read each time the ask is shown, so a prompt that waited opens under where the pill is now. */
   readonly anchor?: () => OverlayAnchor | undefined
+  /** A cover only: while it is the tab's cover, a newer cover ask for the tab (the loading screen, a first-visit screen) ends at once as `replaced` and is never shown. For the wash behind a confirmation, which nothing may take away. */
+  readonly holdsCover?: true
   /** Called exactly once: with why the ask ended, answered or not. */
   readonly closed: (reason: SlotCloseReason) => void
 }
@@ -157,6 +159,11 @@ export function createTabSlots (defer: (run: () => void) => void = queueMicrotas
       const tabs = tabsOf(ask.window)
       const tab = tabs.get(ask.tabId) ?? { center: [], address: [], shown: null, cover: null, coverShown: false }
       if (ask.slot === 'cover') {
+        const held = tab.cover
+        if (held !== null && !held.done && held.ask.holdsCover === true && ask.holdsCover !== true) {
+          finish(entry, 'replaced')
+          return { cancel: () => {} }
+        }
         tabs.set(ask.tabId, tab)
         const older = tab.cover
         tab.cover = entry

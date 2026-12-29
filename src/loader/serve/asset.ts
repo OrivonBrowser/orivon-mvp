@@ -9,6 +9,7 @@ import { leafOf } from '../leaf-hash.js'
 import { contentTypeFor } from './content-type.js'
 import { cspHeaderValue, ISOLATION_HEADERS } from './csp.js'
 import type { CspOptions } from './csp.js'
+import type { ResolvedRedirect } from './path.js'
 import { parseRange } from './range.js'
 import type { LoaderStorage, OpenedAsset } from '../cache/storage.js'
 
@@ -17,8 +18,8 @@ export type RetainedVerdicts = Map<string, { readonly key: string, readonly inta
 
 /**
  * A file checked and ready to serve. No handle is held: the body reopens it
- * when first read and fails if its identity changed meanwhile, so a response
- * that is never read, or is only a HEAD, keeps nothing open.
+ * for each read and fails if its identity changed meanwhile, so a response
+ * that is never read to its end keeps nothing open.
  */
 export interface ServableFile {
   readonly canonicalPath: string
@@ -75,53 +76,59 @@ export async function openServable (
   return { ok: true, file: { canonicalPath, byteLength, identity, reopen: async () => await storage.openAsset(origin, canonicalPath) } }
 }
 
-/** Bytes `start`..`end` of `file` as a body, opened on the first read and closed when the body ends, fails or is cancelled. */
-function bodyOf (file: ServableFile, start: number, end: number): ReadableStream<Uint8Array> {
-  let asset: OpenedAsset | undefined
-  let chunks: AsyncIterator<Uint8Array> | undefined
-  const release = async (): Promise<void> => {
-    await chunks?.return?.()
+/** The first chunk of `from`..`end`, the file opened for this one read and closed again. */
+async function readOneChunk (file: ServableFile, from: number, end: number): Promise<Uint8Array> {
+  const asset = await file.reopen()
+  try {
+    if (asset?.identity !== file.identity) throw new Error(`${file.canonicalPath} changed on disk after its response was built`)
+    const chunks = asset.read(from, end)[Symbol.asyncIterator]()
+    const next = await chunks.next()
+    await chunks.return?.()
+    if (next.done === true) throw new Error(`${file.canonicalPath} is shorter than its response says`)
+    return next.value
+  } finally {
     await asset?.close()
   }
-  return new ReadableStream<Uint8Array>({
-    async pull (controller) {
-      try {
-        if (chunks === undefined) {
-          asset = await file.reopen()
-          if (asset?.identity !== file.identity) throw new Error(`${file.canonicalPath} changed on disk after its response was built`)
-          chunks = asset.read(start, end)[Symbol.asyncIterator]()
-        }
-        const next = await chunks.next()
-        if (next.done === true) {
-          await release()
-          controller.close()
-        } else {
-          controller.enqueue(next.value)
-        }
-      } catch (error) {
-        await release()
-        controller.error(error)
-      }
-    },
-    cancel: release
-  }, { highWaterMark: 0 }) // the default of 1 would pull, and so open the file, before anyone reads
 }
 
 /**
- * The answer to a request the app's own loader redirects (`/` to an entry in a subdirectory). It carries the headers
- * the destination's own response would, from the same `policyHeaders` and `contentTypeFor`: on a session with any
+ * Bytes `start`..`end` of `file` as a body. No file is held open between reads: a page decides how many responses it
+ * leaves unread, and each one holding a descriptor would use up those of the whole browser.
+ */
+function bodyOf (file: ServableFile, start: number, end: number): ReadableStream<Uint8Array> {
+  let from = start
+  return new ReadableStream<Uint8Array>({
+    async pull (controller) {
+      try {
+        if (from <= end) {
+          const chunk = await readOneChunk(file, from, end)
+          from += chunk.byteLength
+          controller.enqueue(chunk)
+        }
+        if (from > end) controller.close()
+      } catch (error) {
+        controller.error(error)
+      }
+    }
+  }, { highWaterMark: 0 }) // the default of 1 would pull, and so read the file, before anyone reads
+}
+
+/**
+ * The answer to a request the app's own loader redirects (`/` to an entry in a subdirectory, a folder to its slash
+ * form). It carries the headers the destination's own response would, from the same `policyHeaders` and
+ * `contentTypeFor` of the file the destination answers with: on a session with any
  * web-request listener, which is every session of the product, Electron hands the page the redirect's headers
  * together with the destination's body, and the destination's own are dropped. Without them the document would run
  * with no served CSP, no nosniff and no isolation.
  */
 export function redirectResponse (
-  location: string,
+  { redirectTo, destinationFile = redirectTo }: ResolvedRedirect,
   connectPatterns: readonly Pattern[],
   securePatterns: readonly Pattern[],
   crossOriginIsolated = false,
   liveCsp: Pick<CspOptions, 'ownListenerMedia' | 'appFiles'> = {}
 ): Response {
-  const headers = { 'content-type': contentTypeFor(location), ...policyHeaders(connectPatterns, securePatterns, crossOriginIsolated, liveCsp), location }
+  const headers = { 'content-type': contentTypeFor(destinationFile), ...policyHeaders(connectPatterns, securePatterns, crossOriginIsolated, liveCsp), location: redirectTo }
   return new Response(null, { status: 302, headers })
 }
 

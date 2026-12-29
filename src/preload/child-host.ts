@@ -11,12 +11,12 @@
 // (`../main/children/registry.ts`'s `postPagePort`).
 
 import { ipcRenderer } from 'electron'
-import type { Orivon } from '../contracts/capability-api.js'
 import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
 import { installOrivon } from './surface/main-world-socket.js'
-import { SURFACE_BUILDERS } from './surface/main-world-install.js'
+import { CHILD_SURFACE_BUILDERS } from './surface/main-world-install.js'
 import { buildOrivonBridge } from './surface/orivon.js'
+import { payRequestBridge } from './surface/pay.js'
 import { createChildHost } from 'orivon-shim/worker/host.js'
 
 const WELL_KNOWN_PATH = '/.well-known/orivon/child-host'
@@ -44,16 +44,15 @@ if (isChildHostDocument()) {
     inboundDatagramWindow: LIMITS.inboundDatagramWindow,
     outboundDatagramWindow: LIMITS.outboundDatagramWindow
   }
-  for (const install of SURFACE_BUILDERS) install(limits, target, false)
-  installOrivon(buildOrivonBridge(), limits, target, false)
+  for (const install of CHILD_SURFACE_BUILDERS) install(limits, target, false)
+  // The host has no click to read; main answers a payment from it `unavailable`, for it is no tab (contracts/pay.ts).
+  installOrivon({ ...buildOrivonBridge(), payRequest: async (request) => await payRequestBridge(request, false) }, limits, target, false)
   // No caller attribution (ADR-0045's filter guards a main-world object): `target` stays in this
   // isolated world, where the host script below is the only caller and has no page frame.
   // installOrivon always sets this, whatever the app's own live grants are:
   // only an individual CALL through it can fail, never the install itself.
-  const orivon = target.orivon as Orivon
-
   // The package types `orivon` with the contracts of its own version, which may list fewer capability kinds.
-  const host = createChildHost(orivon as unknown as Parameters<typeof createChildHost>[0])
+  const host = createChildHost(target.orivon as Parameters<typeof createChildHost>[0])
   ipcRenderer.on(CHILD_HOST_PAGE_CHANNEL, (event) => {
     const port = event.ports[0]
     if (port !== undefined) host.addPage(port)

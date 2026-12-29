@@ -2,21 +2,18 @@
 // port 0 stands in for the search engine: /search and /kw answer a search, /suggest answers a typed prefix and
 // records what the request carried. No real engine is ever reached. Set ORIVON_UI_SHOTS_DIR to also write
 // screenshots in both colour schemes.
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
-import { startPagesHeld, waitForStartPageLoaded } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { itemNamed, formInput, loadInTab, openSettings, openTab, rowsOf, shootDropdown, shootPage, tabAddresses, typeInBar, userDataOf, waitForRows } from '../support/search-engine-ui-support.js'
+import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
 
 const TEST_TIMEOUT_MS = 120_000
-const SHOTS_DIR = process.env.ORIVON_UI_SHOTS_DIR
 
 interface Seen { path: string, cookie: string | undefined, referer: string | undefined }
 const WORDS = ['hello world', 'help desk', 'hero movie', 'heat map', 'hedgehog']
@@ -45,7 +42,6 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-type App = ElectronApplication
 const suggestRequests = (): Seen[] => seen.filter((request) => request.path.startsWith('/suggest'))
 
 /** A profile whose Web2 engine is the fixture, the engine `fx` searching it at /kw, and any more files. It searches the Web2 unless told the Web3, or told to leave the mode unset, as a fresh profile has it. */
@@ -65,82 +61,6 @@ function seed (more: { suggestions?: boolean, engines?: boolean, mode?: 'web3' |
 }
 const envFor = (): Record<string, string> => ({ ORIVON_TEST_SUGGEST_URL: `${server.origin}/suggest?q=%s` })
 
-const overlayOf = (app: App): Page | undefined => app.windows().find((w) => w.url().includes('overlay=omnibox'))
-const shown = async (app: App): Promise<boolean> => await popoverShown(app, 'overlay=omnibox')
-const rowsOf = async (app: App): Promise<string[]> => await overlayOf(app)?.locator('.listbox-item').allInnerTexts() ?? []
-
-async function waitForRows (app: App, count = 1): Promise<string[]> {
-  expect(await waitFor(async () => (await shown(app)) && (await rowsOf(app)).length >= count)).toBe(true)
-  return await rowsOf(app)
-}
-
-async function typeInBar (chrome: Page, text: string): Promise<void> {
-  await chrome.click('#address')
-  await chrome.keyboard.press('ControlOrMeta+A')
-  await chrome.keyboard.type(text, { delay: 25 })
-}
-
-const tabAddresses = async (app: App): Promise<string[]> =>
-  await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((wc) => wc.getURL()).filter((url) => url.startsWith('http://127.0.0.1')))
-
-async function loadInTab (app: App, chrome: Page, address: string): Promise<void> {
-  await chrome.click('#address')
-  await chrome.fill('#address', address)
-  await chrome.press('#address', 'Enter')
-  expect(await waitFor(async () => (await tabAddresses(app)).includes(address))).toBe(true)
-  expect(await waitFor(async () => (await activeTabInfo(chrome)).address === address)).toBe(true)
-}
-
-async function openTab (app: App, chrome: Page): Promise<void> {
-  const before = (await tabIds(chrome)).length
-  const held = await startPagesHeld(app)
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('tab.new') })
-  expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
-  expect(await waitForStartPageLoaded(app, held)).toBe(true)
-}
-
-async function openSettings (app: App, chrome: Page): Promise<Page> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/search') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
-  await page.waitForSelector('#row-search-engines .engine-item')
-  return page
-}
-
-const userDataOf = async (app: App): Promise<string> => await app.evaluate(({ app: electron }) => electron.getPath('userData'))
-
-async function shootPage (app: App, page: Page, name: string): Promise<void> {
-  if (SHOTS_DIR === undefined) return
-  mkdirSync(SHOTS_DIR, { recursive: true })
-  for (const scheme of ['light', 'dark'] as const) {
-    await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme }, scheme)
-    await page.emulateMedia({ colorScheme: scheme })
-    await delay(300)
-    await page.screenshot({ path: join(SHOTS_DIR, `${name}-${scheme}.png`) })
-  }
-  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
-  await page.emulateMedia({ colorScheme: null })
-}
-
-async function shootDropdown (app: App, chrome: Page, name: string): Promise<void> {
-  if (SHOTS_DIR === undefined) return
-  mkdirSync(SHOTS_DIR, { recursive: true })
-  const overlay = overlayOf(app)
-  for (const scheme of ['light', 'dark'] as const) {
-    await app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme }, scheme)
-    await chrome.emulateMedia({ colorScheme: scheme })
-    await overlay?.emulateMedia({ colorScheme: scheme })
-    await delay(400)
-    execFileSync('import', ['-window', 'root', join(SHOTS_DIR, `${name}-${scheme}.png`)])
-    if (overlay !== undefined) await overlay.screenshot({ path: join(SHOTS_DIR, `${name}-rows-${scheme}.png`) })
-  }
-  await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'system' })
-  await chrome.emulateMedia({ colorScheme: null })
-  await overlay?.emulateMedia({ colorScheme: null })
-}
-
-const itemNamed = (page: Page, name: string): ReturnType<Page['locator']> => page.locator('.engine-item', { has: page.locator('.engine-name', { hasText: new RegExp(`^${name}$`) }) })
-const formInput = (page: Page, label: string): ReturnType<Page['locator']> => page.locator('.engine-form .field', { hasText: label }).locator('input')
 
 it('lists the engines in Settings, adds, edits, removes and makes one the default, and refuses a keyword already used', async () => {
   const { app, chrome } = await launchShell()
@@ -205,7 +125,7 @@ it('lists the engines in Settings, adds, edits, removes and makes one the defaul
 
     await itemNamed(page, 'Google').locator('.engine-default').click()
     expect(await waitFor(async () => (await itemNamed(page, 'Google').locator('.badge.ok').count()) === 1)).toBe(true)
-    expect(await page.locator('#row-search-engine select').inputValue()).toBe('google')
+    expect(await page.locator('#row-search-engine select').inputValue()).toBe('https://search-engines.orivon.eth#google')
     expect(await page.locator('#row-search-suggestions input').isDisabled()).toBe(false)
     expect(await page.locator('#row-search-suggestions .row-help').innerText()).toContain('Orivon sends what you type to Google.')
 
@@ -326,53 +246,6 @@ it('asks for no suggestions in a private window, keeps keywords, and shows the l
     expect(await page.locator('#row-search-suggestions input').isDisabled()).toBe(true)
     expect(await page.locator('#row-search-suggestions .row-help').innerText()).toBe('Not used in a private window.')
     await shootPage(app, page, 'settings-engines-private')
-    expect(mainOutput(app)).not.toContain('uncaught exception')
-  } finally {
-    await closeElectron(app)
-  }
-}, TEST_TIMEOUT_MS)
-
-const chipOf = (chrome: Page): ReturnType<Page['locator']> => chrome.locator('#search-mode')
-const addressOf = async (chrome: Page): Promise<string> => String((await activeTabInfo(chrome) as { address?: string }).address)
-
-it('searches the Web3 with Explore on a fresh profile, switches to the Web2 from the chip, and keeps the choice in Settings', async () => {
-  const { app, chrome } = await launchShell({ seedProfile: seed({ mode: 'unset', engines: false }) })
-  try {
-    // A new tab shows the chip with the mode on; it names both engines.
-    expect(await waitFor(async () => await chipOf(chrome).isVisible())).toBe(true)
-    expect(await chipOf(chrome).innerText()).toBe('Web3')
-    expect(await chipOf(chrome).getAttribute('aria-pressed')).toBe('true')
-    expect(await chipOf(chrome).getAttribute('aria-label')).toBe('Searching Web3 with Explore. Click to search Web2.')
-    await shootDropdown(app, chrome, 'search-mode-chip')
-
-    await typeInBar(chrome, 'free speech')
-    expect((await waitForRows(app, 1))[0]).toContain('Explore')
-    await chrome.keyboard.press('Enter')
-    // The page itself cannot load without an IPFS route, so no network is learned for the name and it stays its plain origin; the tab is sent to Explore's address, which is what is checked.
-    expect(await waitFor(async () => (await addressOf(chrome)) === 'https://explore.orivonstack.eth/#/search?q=free+speech')).toBe(true)
-
-    // The chip does not take the keyboard from the field, and the open dropdown names the other engine afterwards.
-    await openTab(app, chrome)
-    await typeInBar(chrome, 'cats')
-    expect((await waitForRows(app, 1))[0]).toContain('Explore')
-    await chipOf(chrome).click()
-    expect(await waitFor(async () => (await chipOf(chrome).innerText()) === 'Web2')).toBe(true)
-    expect(await chipOf(chrome).getAttribute('aria-pressed')).toBe('false')
-    expect(await chrome.evaluate(() => document.activeElement?.id)).toBe('address')
-    expect(await waitFor(async () => !(await rowsOf(app))[0]?.includes('Explore'))).toBe(true)
-    await chrome.keyboard.press('Enter')
-    expect(await waitFor(async () => (await tabAddresses(app)).includes(`${server.origin}/search?q=cats`))).toBe(true)
-
-    // The chip is gone beside a loaded page's address, so it never reads as that site's own level.
-    expect(await waitFor(async () => !(await chipOf(chrome).isVisible()))).toBe(true)
-
-    // Settings holds the same choice, and changing it there moves the chip.
-    const page = await openSettings(app, chrome)
-    expect(await page.locator('#row-search-mode select').inputValue()).toBe('web2')
-    expect(await page.locator('#row-search-web3-engine select').inputValue()).toBe('explore')
-    await page.locator('#row-search-mode select').selectOption('web3')
-    await chrome.click('#address')
-    expect(await waitFor(async () => (await chipOf(chrome).innerText()) === 'Web3')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

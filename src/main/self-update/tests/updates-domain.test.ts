@@ -77,4 +77,18 @@ describe('the updates domain', () => {
     expect(await updatesDomain(async () => ANSWER, true, () => {}, open).handle({ type: 'openRelease' }, CALLER)).toEqual({ ok: false, reason: 'private' })
     expect(open).not.toHaveBeenCalled()
   })
+
+  it('opens the report about the failed look for the window that asked, and takes nothing of what the page names', async () => {
+    const report = vi.fn()
+    const domain = updatesDomain(async () => ANSWER, false, () => {}, () => {}, false, () => null, report)
+    expect(await domain.handle({ type: 'report', problem: 'ffffffffffffffff', path: '/problem/ffffffffffffffff' }, CALLER)).toEqual({ ok: true })
+    expect(report).toHaveBeenCalledExactlyOnceWith(CALLER)
+  })
+
+  it('opens no report in a private session or a Store install, where nothing looks', async () => {
+    const report = vi.fn()
+    expect(await updatesDomain(async () => ANSWER, true, () => {}, () => {}, false, () => null, report).handle({ type: 'report' }, CALLER)).toEqual({ ok: false, reason: 'private' })
+    expect(await updatesDomain(async () => ANSWER, false, () => {}, () => {}, true, () => null, report).handle({ type: 'report' }, CALLER)).toEqual({ ok: false, reason: 'store' })
+    expect(report).not.toHaveBeenCalled()
+  })
 })

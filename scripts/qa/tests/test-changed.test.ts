@@ -129,8 +129,9 @@ describe('the declarations in this repository', () => {
     expect(brought('src/telemetry/consent.ts')).not.toContain('src/preload/surface/tests/main-world-socket.test.ts')
   })
 
-  it('bring the test of the chunk-check worker for a change to that file alone', () => {
-    expect(brought('src/protocols/verifier-host/chunk-check-worker.ts')).toEqual(['src/protocols/verifier-host/tests/chunk-check-worker.test.ts'])
-    expect(brought('src/protocols/verifier-host/chunk-check-pool.ts')).toEqual([])
+  it('bring the test that names one file for a change to that file, and not for one to a file beside it', () => {
+    const startTest = 'src/main/tests/start.test.ts'
+    expect(brought('src/main/start.ts')).toContain(startTest)
+    expect(brought('src/main/subsystems.ts')).not.toContain(startTest)
   })
 })

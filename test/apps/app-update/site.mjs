@@ -3,19 +3,19 @@
 // so a spec can tell which version a tab, or the worker controlling it, is running.
 
 /**
- * @param {{ version: string, build: string, domain?: string, net?: boolean, extra?: string }} options
+ * @param {{ version: string, build: string, domain?: string, net?: boolean, extra?: string, assets?: readonly string[] }} options
  *   `build` names the build on the page; `net` declares one `https.connect` capability; `extra` makes two
- *   builds of one version hold different files.
+ *   builds of one version hold different files; `assets` names files the build holds besides its script and worker.
  * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
  */
-export function updateApp ({ version, build, domain, net = false, extra = '' }) {
+export function updateApp ({ version, build, domain, net = false, extra = '', assets = [] }) {
   const manifest = {
     orivonApiVersion: 0,
     id: 'eth.orivon.update',
     name: 'Update fixture',
     version,
     entry: 'index.html',
-    assets: ['app.js', 'sw.js'],
+    assets: ['app.js', 'sw.js', ...assets],
     capabilities: net ? { net: { https: { connect: ['api.example.com:443'] } } } : {},
     ...(domain === undefined ? {} : { domain })
   }

@@ -1,55 +1,47 @@
 import { encodeFunctionData, parseAbi } from 'viem'
 import type { Hex } from 'viem'
-import { CENSUS_FORMAT, censusEntryOf } from '../../../src/protocols/og/census.js'
-import type { Census, NameEntry } from '../../../src/protocols/og/census.js'
-import type { Log, Transaction } from '../../../src/protocols/og/chain.js'
-import { holderOf, idTopic, nameLogsOf } from '../../../src/protocols/og/freshness.js'
-import { implementationIn, upgradesProblem } from '../../../src/protocols/og/guard.js'
-import { sameAddress } from '../../../src/protocols/og/hex.js'
-import { keyOf, ogLabelFromHost } from '../../../src/protocols/og/name.js'
-import { CENSUS_KEYS, DEPLOY_BLOCKS, IMPLEMENTATION, IMPLEMENTATION_SLOT, PROXY, REGISTRY, REGISTRY_CONTENT_FLOOR, TOPICS, WRAPPER } from '../../../src/protocols/og/pins.js'
-import { decodeRegistryCall } from '../../../src/protocols/og/registry-calls.js'
-import { readName, readTogether } from '../../../src/protocols/og/state.js'
+import { CENSUS_FORMAT, censusEntryOf } from '../../../src/packages/og/integration/census.js'
+import type { Census, NameEntry } from '../../../src/packages/og/integration/census.js'
+import type { Log, Transaction } from '../../../src/packages/og/integration/chain.js'
+import { holderOf, nameLogsOf } from '../../../src/packages/og/integration/freshness.js'
+import { implementationIn, upgradesProblem } from '../../../src/packages/og/integration/guard.js'
+import { sameAddress } from '../../../src/packages/og/integration/hex.js'
+import { keyOf, nodeOf } from '../../../src/packages/og/integration/name.js'
+import { limoLogsOf } from '../../../src/packages/og/integration/og-logs.js'
+import { CENSUS_KEYS, DEPLOY_BLOCKS, IMPLEMENTATION, IMPLEMENTATION_SLOT, PROXY, REGISTRY, REGISTRY_CONTENT_FLOOR, TOPICS } from '../../../src/packages/og/integration/pins.js'
+import { decodeRegistryCall } from '../../../src/packages/og/integration/registry-calls.js'
+import { readName, readTogether } from '../../../src/packages/og/integration/state.js'
+import { childEntries } from './children.js'
+import type { ChildShared } from './children.js'
 import { splitByKey } from './logs.js'
+import { labelOfKey, transfersOf } from './names.js'
 import type { CutChain } from './rpc.js'
+import { limoShared, wrappedEntries } from './wrapped.js'
+import type { LimoShared } from './wrapped.js'
 
 // The census at one block: every name that had a content record, in a text key or the registry's `content` slot, and what the
-// resolver's own rule makes of each (`censusEntryOf`). Everything is read from chain through the chain given, so two nodes that
+// resolver's own rule makes of each (`censusEntryOf`); then the names of the OG.LIMO wrapper (`wrapped.ts`) and the sub-names a
+// child registrar serves (`children.ts`). Everything is read from chain through the chain given, so two nodes that
 // must agree make the file one anybody can cut again and get the same bytes.
 
 export type Say = (line: string) => void
+
+export { labelOfKey }
 
 /** What a cut read for each name's history: the logs of every name together, by key. Kept so the read can be checked name by name. */
 export interface SharedLogs {
   readonly keys: readonly Hex[]
   readonly logs: ReadonlyMap<string, readonly Log[]>
+  /** The OG.LIMO wrapper's and the OG Resolver's logs, by node: one read for every name. */
+  readonly limo?: LimoShared
+  /** Every child registrar's records, by address and label: one read for every registrar. */
+  readonly children?: ChildShared
 }
 
 /** How many names' slots are read in one `aggregate3`. */
 const SLOT_BATCH = 400
 
 const contentAbi = parseAbi(['function content(bytes32) view returns (bytes32)'])
-
-/**
- * The label a registry key stands for: its bytes up to the zeros that pad them, as text. Null for a key that is not `keyOf` of a label
- * the resolver answers (`ogLabelFromHost`: one label, ASCII, ENSIP-15 normal, at most 32 bytes).
- */
-export function labelOfKey (key: string): string | null {
-  const bytes = key.slice(2).replace(/(?:00)+$/, '')
-  if (bytes.length === 0 || bytes.length % 2 !== 0) return null
-  let label: string
-  try {
-    label = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes.match(/../g) ?? [], (pair) => parseInt(pair, 16)))
-  } catch {
-    return null
-  }
-  try {
-    if (ogLabelFromHost(`${label}.og`) !== label) return null
-  } catch {
-    return null
-  }
-  return keyOf(label) === key.toLowerCase() ? label : null
-}
 
 /**
  * The names whose registry `content` slot holds a value at `block`, found from the registry's `Changed` logs from
@@ -92,7 +84,7 @@ async function candidateLabels (chain: CutChain, block: number, say: Say): Promi
  * Every registry and resolver log of the names, read once for all of them: topic 1 as a list of keys, over the whole life of the registry.
  * A name asked alone would take the same read again for each.
  */
-async function sharedLogsOf (chain: CutChain, keys: readonly Hex[], block: number, say: Say): Promise<SharedLogs> {
+async function sharedLogsOf (chain: CutChain, keys: readonly Hex[], block: number, say: Say): Promise<Pick<SharedLogs, 'keys' | 'logs'>> {
   say(`reading the registry and resolver logs of ${String(keys.length)} names together, blocks ${String(DEPLOY_BLOCKS.registry)} to ${String(block)}`)
   // An empty list of topics matches every log, so no names is no read.
   const logs = keys.length === 0 ? [] : await chain.getLogs({ address: [REGISTRY, PROXY], topics: [null, keys], fromBlock: DEPLOY_BLOCKS.registry, toBlock: block })
@@ -123,17 +115,18 @@ async function withCalls (chain: CutChain, key: Hex, logs: readonly Log[], seen:
 const NAME_EVENTS: readonly string[] = [TOPICS.changed, TOPICS.setTextRecord, TOPICS.newController]
 const topicOf = (log: Log): string => (log.topics[0] ?? '').toLowerCase()
 
-/** One name's entry at `block`: null for a name nobody holds or that had no content value. */
-async function entryAt (chain: CutChain, key: Hex, block: number, logs: readonly Log[], seen: Map<string, Transaction>): Promise<NameEntry | null> {
+/**
+ * One name's entry at `block`: null for a name nobody holds or that had no content value. For a name in the OG.LIMO wrapper the logs of
+ * its node say when it changed hands.
+ */
+async function entryAt (chain: CutChain, key: Hex, block: number, logs: readonly Log[], limo: readonly Log[], seen: Map<string, Transaction>): Promise<NameEntry | null> {
   const reads = await readName(chain, key, block, CENSUS_KEYS)
-  const { found, wrapped } = holderOf(key, reads)
+  const { found, wrapped, limo: inLimo } = holderOf(key, reads)
   if (!found) return null
   const everything = logs.filter((log) => NAME_EVENTS.includes(topicOf(log)))
   const named = [...everything.filter((log) => topicOf(log) !== TOPICS.changed), ...await withCalls(chain, key, everything.filter((log) => topicOf(log) === TOPICS.changed), seen)]
-  const moved = wrapped
-    ? (await chain.getLogs({ address: WRAPPER, topics: [TOPICS.transfer, null, null, idTopic(reads.nameToId)], fromBlock: DEPLOY_BLOCKS.wrapper, toBlock: block })).filter((log) => topicOf(log) === TOPICS.transfer)
-    : []
-  return censusEntryOf(key, reads, nameLogsOf(named, moved))
+  const moved = wrapped ? await transfersOf(chain, reads.nameToId, block) : []
+  return censusEntryOf(key, reads, { ...nameLogsOf(named, moved), ...(inLimo ? { limo: limoLogsOf(limo) } : {}) })
 }
 
 /**
@@ -147,18 +140,21 @@ export async function cutCensus (chain: CutChain, { block }: { block: number }, 
   const upgrades = await pinnedUpgrades(chain, block, say)
   const labels = await candidateLabels(chain, block, say)
   const shared = await sharedLogsOf(chain, labels.map(keyOf), block, say)
+  const limo = await limoShared(chain, block, say)
   const seen = new Map<string, Transaction>()
   const names: Record<string, NameEntry> = {}
   for (const label of labels) {
     const key = keyOf(label)
-    const entry = await entryAt(chain, key, block, shared.logs.get(key.toLowerCase()) ?? [], seen)
+    const entry = await entryAt(chain, key, block, shared.logs.get(key.toLowerCase()) ?? [], limo.logs.get(nodeOf(label).toLowerCase()) ?? [], seen)
     if (entry === null) continue
     names[label] = entry
     const parts = Object.entries(entry.keys).map(([name, one]) => `${name} ${one.counts ? 'counts' : one.reason}`)
     if (entry.registry !== null) parts.push(`registry content ${entry.registry.counts ? 'counts' : entry.registry.reason}`)
     say(`${label}: ${parts.join(', ')}`)
   }
-  return { census: { format: CENSUS_FORMAT, block: head.number, blockHash: head.hash, implementation: IMPLEMENTATION, upgrades, names }, shared }
+  const wrapped = await wrappedEntries(chain, block, limo, say)
+  const { children, shared: records } = await childEntries(chain, block, say)
+  return { census: { format: CENSUS_FORMAT, block: head.number, blockHash: head.hash, implementation: IMPLEMENTATION, upgrades, names, wrapped, children }, shared: { ...shared, limo, children: records } }
 }
 
 /** The file's text for a census: two-space JSON, so a cut at the same block is the same bytes. */

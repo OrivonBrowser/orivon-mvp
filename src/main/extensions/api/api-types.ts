@@ -3,7 +3,7 @@
 // reach into the shell, the extension host or the router goes through here,
 // so a lane adding `chrome.<ns>` writes one file and never edits the host.
 import type { ServiceWorkerMain, Session, WebContents } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../../extension-platform/platform.js'
 import type { ShellServices } from '../../shell/shell-services.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import type { ExtensionsApi } from '../extensions-subsystem.js'
@@ -19,7 +19,7 @@ export interface ApiEvent {
   readonly extension: { readonly id: string, readonly manifest: Record<string, unknown> }
 }
 
-/** A tab as the shell holds it: the library's tab id is `contents.id`. */
+/** A tab as the shell holds it: an extension's tab id is `contents.id`. */
 export interface ResolvedTab {
   readonly contents: WebContents
   readonly window: ShellWindow
@@ -31,9 +31,9 @@ export interface ExtensionApiContext {
   readonly handle: (name: string, run: (event: ApiEvent, ...args: unknown[]) => unknown, opts?: { permission?: string | undefined }) => void
   /** Sends an event to one extension's listeners (every extension's when undefined). */
   readonly sendEvent: (extensionId: string | undefined, name: string, ...args: unknown[]) => void
-  readonly host: ElectronChromeExtensions
-  /** The library instance that serves a session: the default session's, or a profile session's; undefined for any other. */
-  readonly hostFor: (session: Session) => ElectronChromeExtensions | undefined
+  readonly host: ExtensionPlatform
+  /** The platform that serves a session: the default session's, or a profile session's; undefined for any other. */
+  readonly hostFor: (session: Session) => ExtensionPlatform | undefined
   readonly session: Session
   readonly userDataPath: string
   /** Undefined until the first window exists. */
@@ -44,7 +44,7 @@ export interface ExtensionApiContext {
   readonly prefs: ExtensionPrefsStore
   readonly held: (extensionId: string, permission: string) => boolean
   readonly tab: (tabId: unknown) => ResolvedTab | undefined
-  /** Whether `contents` is a tab an extension can see: one a library instance tracks, and not an Orivon page. */
+  /** Whether `contents` is a tab an extension can see: one a platform tracks, and not an Orivon page. */
   readonly visibleTab: (contents: WebContents) => boolean
   readonly activeTab: (windowId?: unknown) => ResolvedTab | undefined
   /** The window the call comes from: the one holding the tab it runs in, or the one an open popup hangs under. Undefined for a worker or a background page. */

@@ -1,0 +1,167 @@
+/* The wallet popover's own stylesheet -- a separate Vite entry from the chrome view (electron.vite.config.ts), so these tokens are a
+   small, literal duplicate of the palette the other toolbar popups keep (networks/style.css says why that is the established pattern). */
+
+:root {
+  --wbg: #e5e5ec;
+  --wsurface: #f2f2f7;
+  --wborder: color-mix(in srgb, var(--wbg) 85%, black);
+  --wink: rgba(0, 0, 0, 0.90);
+  --wink-dim: rgba(0, 0, 0, 0.58);
+  --waccent: #4f46e5;
+  --wok: #15803d;
+  --wbusy: #b45309;
+  --wbad: #dc2626;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wbg: #1e1f24;
+    --wsurface: #2b2c31;
+    --wborder: #3b3c42;
+    --wink: #e6e7e8;
+    --wink-dim: #a4a5af;
+    --waccent: #8b93ff;
+    --wok: #4ade80;
+    --wbusy: #fbbf24;
+    --wbad: #f87171;
+  }
+}
+
+* { box-sizing: border-box; }
+
+/* The document never scrolls, `.page` does: a page measured at its natural height (main.ts) would otherwise give the document a scroll bar of its own, and the page's text would wrap narrower than it will once the popover is as tall as the page. */
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--wbg);
+  color: var(--wink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+}
+
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }
+
+/* Sized for a ~380px popover hanging off the toolbar (wallet-popover.ts). The rounded outer corners are the native view's. */
+.page { height: 100%; overflow-y: auto; padding: 12px 14px; }
+h1, h2 { margin: 0; }
+h1 { font-size: 14px; }
+h2 { font-size: 12px; font-weight: 600; color: var(--wink-dim); margin-bottom: 6px; }
+
+.notice { margin: 0 0 8px; line-height: 1.45; }
+.hint { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.4; }
+.action {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--wborder);
+  color: var(--waccent);
+  font-weight: 600;
+}
+.action:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+
+.link { color: var(--waccent); font-size: 12px; font-weight: 600; padding: 2px 0; }
+.link:hover { text-decoration: underline; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 10px; }
+.title { min-width: 0; }
+.head-links { flex: none; display: flex; align-items: center; gap: 10px; }
+.send { padding: 2px 10px; border-radius: 6px; border: 1px solid var(--wborder); font-size: 12px; font-weight: 600; color: var(--waccent); }
+.send:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+.switcher { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.switcher::after { content: ''; border: solid currentColor; border-width: 0 1.5px 1.5px 0; padding: 2.5px; transform: rotate(45deg) translateY(-2px); }
+.accounts { flex: 0 0 100%; margin: 0; padding: 4px; list-style: none; background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; }
+.accounts[hidden] { display: none; }
+.account-choice { display: block; width: 100%; text-align: left; padding: 5px 8px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-choice:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+.account-choice[aria-current='true'] { font-weight: 600; color: var(--waccent); }
+
+.networks { display: flex; align-items: center; gap: 4px; margin-bottom: 10px; font-size: 12px; }
+.networks-label { color: var(--wink-dim); margin-right: 2px; }
+.network { padding: 3px 9px; border-radius: 999px; border: 1px solid var(--wborder); font-size: 12px; }
+.network[aria-checked='true'] { background: var(--waccent); border-color: var(--waccent); color: white; font-weight: 600; }
+
+.backup {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: var(--wbusy);
+  background: color-mix(in srgb, var(--wbusy) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wbusy) 40%, transparent);
+}
+.back-up { padding: 3px 10px; border-radius: 6px; border: 1px solid currentColor; font-size: 12px; font-weight: 600; }
+.back-up:hover { background: color-mix(in srgb, var(--wbusy) 18%, transparent); }
+
+.rows { margin: 0 0 12px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.row { background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; padding: 8px 10px; }
+.row-top { display: flex; align-items: center; gap: 8px; }
+.chain { font-weight: 600; flex: none; min-width: 58px; }
+.address { flex: 1; min-width: 0; color: var(--wink-dim); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.copy { flex: none; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--wborder); font-size: 11px; font-weight: 600; color: var(--waccent); }
+.copy:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
+.balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-top: 6px; }
+.amount { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fiat, .pending { color: var(--wink-dim); font-size: 12px; }
+.badge {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--wink-dim) 18%, transparent);
+}
+.badge[data-kind='verified'] { color: var(--wok); background: color-mix(in srgb, var(--wok) 14%, transparent); }
+
+.activity { border-top: 1px solid var(--wborder); padding-top: 10px; }
+.empty { margin: 0; color: var(--wink-dim); }
+.events { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.event-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.event-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-meta { color: var(--wink-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.outcome { flex: none; font-size: 11px; font-weight: 600; color: var(--wok); }
+.outcome[data-outcome='Rejected'] { color: var(--wink-dim); }
+.outcome[data-outcome='Failed'] { color: var(--wbad); }
+
+.payments-line { display: block; width: 100%; margin: 0 0 12px; padding: 8px 10px; text-align: left; border-radius: 8px; border: 1px solid var(--wborder); background: var(--wsurface); font-weight: 600; color: var(--waccent); }
+.payments-line:hover { background: color-mix(in srgb, var(--waccent) 10%, var(--wsurface)); }
+.head h1 { margin: 0; font-size: 15px; }
+.payments { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.payment { background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; padding: 8px 10px; }
+.payment[data-status='stopped'] { border-color: color-mix(in srgb, var(--wbad) 45%, var(--wborder)); }
+.payment[data-status='waiting'] { border-color: color-mix(in srgb, var(--wbusy) 45%, var(--wborder)); }
+.payment-title { font-weight: 600; margin-bottom: 6px; overflow-wrap: anywhere; }
+.payment-legs { margin: 0 0 6px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
+.payment-leg { display: flex; gap: 8px; align-items: baseline; }
+.leg-icon { flex: none; width: 1.2em; text-align: center; color: var(--wink-dim); }
+.leg-icon[data-icon='done'] { color: var(--wok); }
+.leg-icon[data-icon='failed'] { color: var(--wbad); }
+.leg-icon[data-icon='asking'], .leg-icon[data-icon='asking-parked'], .leg-icon[data-icon='refund'] { color: var(--wbusy); }
+.leg-text { min-width: 0; overflow-wrap: anywhere; }
+.payment-now { margin: 0 0 2px; }
+.payment-stops { margin: 0 0 6px; color: var(--wink-dim); font-size: 12px; }
+.payment-risk { margin: 0 0 6px; color: var(--wbad); font-size: 12px; }
+.payment-risk[hidden] { display: none; }
+.payment-actions { display: flex; gap: 8px; }
+
+.series { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.series-row { background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; padding: 8px 10px; }
+.series-row[data-status='failed'] { border-color: color-mix(in srgb, var(--wbad) 45%, var(--wborder)); }
+.series-row[data-status='stopping'] { border-color: color-mix(in srgb, var(--wbusy) 45%, var(--wborder)); }
+.series-title { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
+.series-site { min-width: 0; overflow-wrap: anywhere; }
+.series-mark { flex: none; width: 1.2em; text-align: center; color: var(--wink-dim); }
+.series-mark[data-status='sending'] { color: var(--waccent); }
+.series-mark[data-status='stopping'] { color: var(--wbusy); }
+.series-mark[data-status='done'] { color: var(--wok); }
+.series-mark[data-status='failed'] { color: var(--wbad); }
+.series-now { margin: 0 0 2px; overflow-wrap: anywhere; }
+.series-then { margin: 0 0 6px; color: var(--wink-dim); font-size: 12px; overflow-wrap: anywhere; }
+.series-actions { display: flex; gap: 8px; margin-top: 6px; }
+.series-hidden { margin: 8px 0 0; color: var(--wink-dim); font-size: 12px; }

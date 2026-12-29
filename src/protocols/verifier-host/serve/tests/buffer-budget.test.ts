@@ -1,10 +1,10 @@
-// A file up to MAX_BUFFERED_BYTES is read whole before it is sent (server.ts),
+// A file up to MAX_BUFFERED_BYTES is read whole before it is sent (send-body.ts's sendBody),
 // but its chunks are views into blocks a shared cache already verified. This
 // suite checks that buffering many requests for one such file costs the
 // budget below, not one fresh copy per request, and that a request past the
 // budget is refused rather than piled on.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -13,13 +13,18 @@ import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
-import { IPFS } from '../../../ipfs/descriptor.js'
-import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
+import { IPFS, createIpfsAddressResolvers } from '../../../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { createRunCertificate } from '../certificate.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 // One backing store: every request's chunks are views of it, the way requests
@@ -28,7 +33,7 @@ const SHARED = Buffer.alloc(MAX_BUFFERED_BYTES, 7)
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async () => ({
     servedPath: '/big.bin',
@@ -39,18 +44,18 @@ const site: MountedSite = {
   }),
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] }),
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 
 let server: Server
 let port: number
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate())
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), createRunCertificate())
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -149,7 +154,7 @@ describe('the loopback server, releasing a buffered reservation on a deadline', 
   let deadlineServer: Server
   let deadlinePort: number
   beforeAll(async () => {
-    deadlineServer = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate(), DEADLINE_MS)
+    deadlineServer = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), createRunCertificate(), DEADLINE_MS)
     await new Promise<void>((resolve) => deadlineServer.listen(0, '127.0.0.1', resolve))
     deadlinePort = (deadlineServer.address() as AddressInfo).port
   })

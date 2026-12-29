@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+// The name router reads the clock when it is made, so this clock is set before it is imported: only a fake `Date` lets a test reach a decision's expiry.
+vi.useFakeTimers({ toFake: ['Date'] })
 
 const { served, pinned } = vi.hoisted(() => ({ served: new Set<string>(), pinned: new Set<string>() }))
 vi.mock('../../../loader/electron/serve.js', () => ({
@@ -6,7 +9,12 @@ vi.mock('../../../loader/electron/serve.js', () => ({
   isOriginPinnedSync: (origin: string) => pinned.has(origin)
 }))
 
-const { appSessionPartition, hasOwnPartition, isWebsitePageOfApp, needsNoVerifierHost, runsAsWebsite } = await import('../app-session.js')
+const { NAME_ROUTER, DECISION_TTL_MS } = await import('../../../protocols/name-router.js')
+const { routeDomains, routeNothing } = await import('../../../protocols/tests/name-router.test-helpers.js')
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+const { appSessionPartition, couldRunAsWebsite, hasOwnPartition, isWebsitePageOfApp, needsNoVerifierHost, runsAsWebsite } = await import('../app-session.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 
@@ -82,5 +90,35 @@ describe('a website\'s page that was open when its origin became an app', () => 
     expect(isWebsitePageOfApp('https://news.example/', false)).toBe(false)
     expect(isWebsitePageOfApp(`${PLAIN}/`, false)).toBe(false)
     expect(isWebsitePageOfApp('about:blank', false)).toBe(false)
+  })
+})
+
+describe('an app pinned at an ordinary website\'s origin while a resolver is put above the engine for its domain', () => {
+  const ORIGIN = 'https://app.example.com'
+  const above = (key: string): void => { NAME_ROUTER.setGroups([{ key, rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
+  const own = (): readonly boolean[] => [runsAsWebsite(ORIGIN), couldRunAsWebsite(ORIGIN), hasOwnPartition(ORIGIN), appSessionPartition(ORIGIN) === partitionFor(ORIGIN)]
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it.each(['*', '.com'])('keeps its own partition, and with it its session and its grants, when %s moves above the built-in engine, whatever the front decides, and after the decision expires', (key) => {
+    served.add(ORIGIN)
+    expect(own()).toEqual([false, false, true, true])
+    above(key)
+    expect(own()).toEqual([false, false, true, true])
+    for (const decision of ['content', 'address', 'engine'] as const) {
+      NAME_ROUTER.record('app.example.com', decision, undefined)
+      expect(own(), decision).toEqual([false, false, true, true])
+    }
+    NAME_ROUTER.record('app.example.com', 'content', undefined)
+    vi.advanceTimersByTime(DECISION_TTL_MS + 1)
+    expect(NAME_ROUTER.decisionOf('app.example.com', undefined)).toBeUndefined()
+    expect(own()).toEqual([false, false, true, true])
+    NAME_ROUTER.setGroups([])
+    expect(own()).toEqual([false, false, true, true])
+  })
+
+  it('is no website page of an app, whatever the table says of its domain', () => {
+    served.add(ORIGIN)
+    above('.com')
+    expect(isWebsitePageOfApp(`${ORIGIN}/page`, false)).toBe(false)
   })
 })

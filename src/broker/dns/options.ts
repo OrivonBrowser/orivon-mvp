@@ -14,7 +14,7 @@ export interface DnsResolveOptions {
   readonly post: (url: string, query: Uint8Array, signal: AbortSignal) => Promise<Uint8Array>
   /** The system's servers, as `dns.getServers()` writes them. */
   readonly systemServers: () => readonly string[]
-  /** Whether Orivon answers this name itself (the verifier's names). */
+  /** Whether this name is never put to DNS: one Orivon or an integration answers, or one under a top-level domain the internet's DNS does not hold. */
   readonly servesName: (hostname: string) => boolean
   /** Extra certificate authorities for DNS over HTTPS through a route; for tests. */
   readonly routedCa?: string

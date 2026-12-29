@@ -6,10 +6,9 @@ import { keepSiteApart, siteProfileOf } from '../route/site-routes.js'
 import { tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { BrowserTunnelTab } from '../permissions/site-info.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isTunnelKind } from '../route/route-state.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
-import type { TabRecord } from './tab-types.js'
 import type { WindowRegistry } from './window-registry.js'
 
 /**
@@ -19,7 +18,7 @@ import type { WindowRegistry } from './window-registry.js'
  * twin, which has no storage on disk to remove. A record that cannot be saved is logged, without the address, and never undoes
  * the navigation that committed.
  */
-export function noteTabVisit (record: TabRecord, url: string): void {
+export function noteTabVisit (record: { readonly tunnelChoice?: TabTunnelChoice | undefined, readonly partition?: string | undefined }, url: string): void {
   if (record.tunnelChoice === undefined) return
   const profile = siteProfileOf(record.partition)
   const origin = originFromUrl(url)
@@ -38,18 +37,30 @@ export interface ShownTab {
   readonly inflightUrl: string | undefined
 }
 
+/** Whether `tab` shows, or is loading, the website at `origin`. */
+function showing (tab: ShownTab, origin: string): boolean {
+  return originFromUrl(tab.url) === origin || (tab.inflightUrl !== undefined && originFromUrl(tab.inflightUrl) === origin)
+}
+
 /**
- * The tunnel a tab with a tunnel choice sends the website at `origin` through, when one shows it or is loading it. An installed
- * app (`isInstalledApp`) is none: it keeps its own session and route whatever the tab says.
+ * The choice of a tab that shows the website at `origin`, or is loading it: the first tab with a tunnel choice, and `direct` only when
+ * no tab with a tunnel shows it, so two tabs never leave a read less tunnelled than one of them calls for. An installed app
+ * (`isInstalledApp`) is none: it keeps its own session and route whatever the tab says.
  */
-export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TunnelKind | undefined {
+export function choiceShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TabTunnelChoice | undefined {
   if (isInstalledApp(origin)) return undefined
+  let direct = false
   for (const tab of tabs) {
-    const kind = tunnelOfChoice(tab.choice)
-    if (kind === undefined) continue
-    if (originFromUrl(tab.url) === origin || (tab.inflightUrl !== undefined && originFromUrl(tab.inflightUrl) === origin)) return kind
+    if (tab.choice === undefined || !showing(tab, origin)) continue
+    if (tab.choice !== 'direct') return tab.choice
+    direct = true
   }
-  return undefined
+  return direct ? 'direct' : undefined
+}
+
+/** The tunnel a tab with a tunnel choice sends the website at `origin` through, when one shows it or is loading it (`choiceShowing`); none for `direct`. */
+export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstalledApp: (origin: string) => boolean = () => false): TunnelKind | undefined {
+  return tunnelOfChoice(choiceShowing(tabs, origin, isInstalledApp))
 }
 
 /**
@@ -96,10 +107,10 @@ export function * tabsWithChoice (windows: Pick<WindowRegistry, 'all'>): Generat
   }
 }
 
-/** How many tabs carry each choice: counts only, for a report, never an address or an origin. */
-export function tabChoiceCounts (windows: Pick<WindowRegistry, 'all'>): Record<TabTunnelChoice, number> {
-  const counts: Record<TabTunnelChoice, number> = { nym: 0, socks5: 0, direct: 0 }
-  for (const tab of tabsWithChoice(windows)) if (tab.choice !== undefined) counts[tab.choice] += 1
+/** How many tabs carry each choice, by the word a report has for it (`wordOf`): counts only, never an address, an origin or a tunnel's key. */
+export function tabChoiceCounts (windows: Pick<WindowRegistry, 'all'>, wordOf: (choice: TabTunnelChoice) => string): Readonly<Record<string, number>> {
+  const counts: Record<string, number> = { proxy: 0, direct: 0, installed: 0 }
+  for (const tab of tabsWithChoice(windows)) if (tab.choice !== undefined) counts[wordOf(tab.choice)] = (counts[wordOf(tab.choice)] ?? 0) + 1
   return counts
 }
 
@@ -120,7 +131,7 @@ export function browserTunnelTabs (windows: Pick<WindowRegistry, 'all'>): Browse
       const contents = window.tabs.liveWebContents(id)
       const title = (contents?.getTitle() ?? record.sleeping?.title ?? '').trim()
       const url = contents?.getURL() ?? record.sleeping?.url ?? ''
-      tabs.push({ title: (title === '' ? BUILTIN_ADDRESSES.displayUrl(url) : title).slice(0, TITLE_LIMIT), choice: record.tunnelChoice })
+      tabs.push({ title: (title === '' ? ADDRESSES.displayUrl(url) : title).slice(0, TITLE_LIMIT), choice: record.tunnelChoice })
     }
   }
   return tabs

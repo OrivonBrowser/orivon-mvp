@@ -35,8 +35,8 @@ const SCRIPT = 4
 const DETECT = 8
 /** The blob's first word, as every Windows since Internet Explorer 6 writes it; a blob of another layout is not read. */
 const BLOB_VERSION = 0x46
-const VALUE_LINE = /^ {4}(.+?) {4}(REG_[A-Z_]+)(?: {4}(.*))?$/
-const KEY_LINE = /^HKEY_[A-Z_]+\\.+$/
+export const VALUE_LINE = /^ {4}(.+?) {4}(REG_[A-Z_]+)(?: {4}(.*))?$/
+export const KEY_LINE = /^HKEY_[A-Z_]+\\.+$/
 /** A character no registry text of a proxy holds; one in a rule could end it or start another. */
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
 /** The separators Chromium's Windows reader splits the override list at. */

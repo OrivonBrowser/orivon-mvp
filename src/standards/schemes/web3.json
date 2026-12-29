@@ -1,0 +1,230 @@
+{
+  "format": "orivon-scheme/1",
+  "scheme": "web3",
+  "vectors": [
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "0xD8DA6BF26964AF9D7EED9E03E53415D37AA96045"
+      ],
+      "expect": {
+        "kind": "equals",
+        "value": {
+          "name": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+          "refusal": null
+        }
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "Vitalik.ETH"
+      ],
+      "expect": {
+        "kind": "equals",
+        "value": {
+          "name": "vitalik.eth",
+          "refusal": null
+        }
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "vitalik.eth:1"
+      ],
+      "expect": {
+        "kind": "equals",
+        "value": {
+          "name": "vitalik.eth",
+          "refusal": null
+        }
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "vitalik.eth:eth"
+      ],
+      "expect": {
+        "kind": "equals",
+        "value": {
+          "name": "vitalik.eth",
+          "refusal": null
+        }
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "0xd8da6bf26964af9d7eed9e03e53415d37aa96045:1"
+      ],
+      "expect": {
+        "kind": "equals",
+        "value": {
+          "name": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+          "refusal": null
+        }
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "vitalik.eth:10"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "vitalik.eth:oeth"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "localhost"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        ""
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "a b.eth"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "canonical",
+      "args": [
+        "web3",
+        "0x2b51A751d3c7d3554E28DC72C3b032E5f56Aa65"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "name": null
+        },
+        "text": [
+          "refusal"
+        ]
+      }
+    },
+    {
+      "fn": "mount",
+      "args": [
+        "web3",
+        "localhost",
+        "conformance"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "mountId": null,
+          "identity": null,
+          "problem": "refused"
+        },
+        "text": [
+          "detail"
+        ]
+      }
+    },
+    {
+      "fn": "mount",
+      "args": [
+        "web3",
+        "0x0000000000000000000000000000000000000001:10",
+        "conformance"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "mountId": null,
+          "identity": null,
+          "problem": "unsupported"
+        },
+        "text": [
+          "detail"
+        ]
+      }
+    },
+    {
+      "fn": "mount",
+      "args": [
+        "web3",
+        "terraformnavigator.eth",
+        "conformance"
+      ],
+      "expect": {
+        "kind": "fields",
+        "fields": {
+          "problem": null,
+          "detail": null
+        },
+        "text": [
+          "mountId",
+          "identity"
+        ]
+      },
+      "live": true
+    }
+  ]
+}

@@ -7,13 +7,15 @@ import type { BindScope, Datagram, GroupOptions, IpFamily, UdpMulticast } from '
 import { LIMITS } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
-import type { GrantsChangeListener } from '../grants/grant-events.js'
+import type { GrantsChangeEmitter } from '../grants/grant-events.js'
 import { errnoOf, fail } from '../errors.js'
 import { canonicalAddress } from '../policy/address.js'
 import { DISCOVERY_PORTS, broadcastAddresses, cardArgument, cardsFor, hopLimitStaysLocal, isMulticast, isSourceAddress, localGroup } from '../policy/discovery.js'
+import { parsePrincipal } from '../policy/principal.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { createTokenBucketLimiter } from '../transport/token-bucket.js'
 import type { CallWay } from '../route/provider.js'
+import type { IntegrationWays } from '../system-proxy/integration-ways.js'
+import { createTokenBucketLimiter } from '../transport/token-bucket.js'
 import type { BoundMulticast, BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 /** How long the broadcast addresses read from the network cards are used: a network that has just come up is met this late. */
@@ -23,14 +25,16 @@ export interface UdpDiscoveryOptions {
   readonly deps: CreateBrokerOptions
   readonly handleTable: HandleTable
   readonly ledger: GrantLedger
-  readonly onGrantsChanged: (listener: GrantsChangeListener) => () => void
+  readonly onGrantsChanged: GrantsChangeEmitter['onChange']
+  /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
+  readonly ways?: IntegrationWays | undefined
 }
 
 /** One socket's side of it. */
 export interface SocketDiscovery {
   readonly multicast: Required<UdpMulticast>
-  /** Sends `datagram` when it is for a group or a broadcast address and the grant is held; undefined leaves it to `udp.send`. */
-  readonly send: (datagram: Datagram) => Promise<SendOutcome | undefined>
+  /** Sends `datagram` when it is for a group or a broadcast address and the grant is held; undefined, at once, leaves it to `udp.send`. */
+  readonly send: (datagram: Datagram) => Promise<SendOutcome> | undefined
   /** The handle exists: from here on, a withdrawn grant closes a socket that holds a group or a shared port. */
   readonly attach: (handleId: string) => void
   readonly dispose: () => void
@@ -50,7 +54,7 @@ interface Membership {
   readonly cards: Map<string, string>
 }
 
-export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged }: UdpDiscoveryOptions): UdpDiscovery {
+export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged, ways }: UdpDiscoveryOptions): UdpDiscovery {
   const held = (origin: string): boolean => ledger.currentGrant(origin, 'udp.discovery') !== undefined
   const interfaces = (): ReturnType<NonNullable<CreateBrokerOptions['interfaces']>> => deps.interfaces?.() ?? {}
   const now = deps.now ?? Date.now
@@ -75,17 +79,23 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     // on. A page beside a tunnelled one of its website is refused too, as it is told no `net.localAddresses`: a socket
     // hears its own multicast, and with it this computer's address.
     const routed = (): boolean => deps.routeFor?.(origin, way) !== undefined || deps.tunnelledByTab?.(origin) === true
-    const besideTheRoute = async (): Promise<boolean> =>
-      routed() || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) || routed()
+    const behindProxy = async (): Promise<boolean> => ways?.carries(origin) === true ? await ways.behindProxy() : await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)
+    const besideTheRoute = async (): Promise<boolean> => routed() || await behindProxy() || routed()
+    /** What a change to this holder's grants is told as: an integration's as its site's (../grants/grant-events.ts). */
+    const parsed = parsePrincipal(origin)
+    const toldAs = parsed?.kind === 'integration' ? parsed.origin : origin
     const joined = new Map<string, Membership>()
     let handleId: string | undefined
     let disposed = false
     let unsubscribe: (() => void) | undefined
 
-    async function send (datagram: Datagram): Promise<SendOutcome | undefined> {
+    function send (datagram: Datagram): Promise<SendOutcome> | undefined {
       if (!held(origin)) return undefined
       const multicast = isMulticast(datagram.address)
-      if (!multicast && !isBroadcast(datagram.address)) return undefined
+      return multicast || isBroadcast(datagram.address) ? sendToNetwork(datagram, multicast) : undefined
+    }
+
+    async function sendToNetwork (datagram: Datagram, multicast: boolean): Promise<SendOutcome> {
       const refused = (code: 'denied' | 'invalid' | 'limit' | 'unreachable'): SendOutcome => ({ sent: false, code })
       if (scope !== 'network' || bound.multicast === undefined) return refused('denied')
       try {
@@ -134,7 +144,7 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     function watch (): void {
       if (unsubscribe !== undefined || disposed) return
       unsubscribe = onGrantsChanged((changed) => {
-        if (changed !== origin || held(origin) || handleId === undefined) return
+        if (changed !== toldAs || held(origin) || handleId === undefined) return
         if (reuse || joined.size > 0) handleTable.fail(origin, handleId, 'revoked')
       })
     }

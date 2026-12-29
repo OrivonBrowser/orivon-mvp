@@ -1,15 +1,18 @@
-// Which way the system sends each connection of a local node, and whether it has a proxy at all. The answer for a connection
-// is Chromium's own, from the session that only follows the system (`system-proxy.ts`), read as the name relay reads it. A
-// host the verifier serves and an onion host are refused before anything is asked: neither the proxy nor the system's script
-// ever hears one. The mirror's passes say when the system's proxy came, went or moved. Pure over the calls it is handed.
+// Which way the system sends each connection of an integration, and whether it has a proxy at all. The answer for a connection
+// is Chromium's own, from the session that only follows the system, or the proxy the start names (`system-proxy.ts`), read as the
+// name relay reads it. A name of the verifier's own, a name under a domain found for a carrier, and any name before the router
+// holds a table are refused before anything is asked: neither the proxy nor the system's script ever hears one. The mirror's
+// passes say when the system's proxy came, went or moved. Pure over the calls it is handed.
 
 import { isIP } from 'node:net'
-import { isOnionHost } from '../../broker/route/onion.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import type { SystemWay } from '../../protocols/local-node/protocol.js'
+import type { SystemWay } from '../../broker/system-proxy/way.js'
+import { isIntegrationHost } from '../../protocols/integration-path-host.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { isFoundName } from './found-names.js'
 import { connectUrls } from './front.js'
 import { answerForConnection, onAnonymityPort } from './name-relay/proxy-answer.js'
 import { BASE_CANARIES } from './proxy-mirror/canaries.js'
+import { pathAnswer } from './path-answer.js'
 import { mirrorStatus } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import type { MirrorPass } from './proxy-mirror/proxy-mirror.js'
@@ -17,9 +20,9 @@ import { settingsMayRunCode } from './system-code.js'
 import { systemProxyFor } from './system-proxy.js'
 import { within } from './within.js'
 
-/** How long the system may take to name the way of one connection: a script may be slow, and the node gives up a little later. */
+/** How long the system may take to name the way of one connection: a script may be slow. */
 export const WAY_ASK_MS = 12_000
-/** How long a node's start waits to hear whether there is a proxy; not hearing counts as one, and each connection is then asked about. */
+/** How long a datagram socket or a listener waits to hear whether there is a proxy; not hearing counts as one. */
 export const PROXY_ASK_MS = 2_000
 
 const HOST = /^[A-Za-z0-9._-]{1,253}$/
@@ -27,10 +30,30 @@ const REFUSED: SystemWay = { kind: 'refused' }
 
 type Ask = (url: string) => Promise<string>
 
-/** The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. */
-export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor): Promise<SystemWay> {
+/** Whether `host` is a name that is never put to the system: a proxy or a tunnel was found to be the one that resolves it, or nobody has said yet which names are Orivon's. */
+const isNeverPut = (host: string): boolean => isIP(host) === 0 && (!NAME_ROUTER.hasTable() || isFoundName(host))
+
+/**
+ * The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. A name of the verifier's own is never put to the system. An
+ * internet name a resolver above the engine answers is put to it only where the name chain leaves it to the engine; where the chain gave addresses, the system is asked about
+ * one of those, and only a direct way serves, since a proxy would look the name up past the resolver. `asker` is the integration the connection is for (`pathAnswer`).
+ */
+export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor, asker?: string): Promise<SystemWay> {
   if (isIP(host) === 0 && !HOST.test(host)) return REFUSED
-  if (isOnionHost(host) || BUILTIN_ADDRESSES.namesServedHost(host)) return REFUSED
+  if (isNeverPut(host)) return REFUSED
+  if (isIP(host) === 0 && isIntegrationHost(host)) {
+    let answered: readonly string[] | undefined
+    try {
+      answered = await pathAnswer(host, asker)
+    } catch {
+      return REFUSED
+    }
+    if (answered !== undefined) {
+      const first = answered[0]
+      const way = first === undefined || isIP(first) === 0 ? REFUSED : await systemWayTo(first, port, ask)
+      return way.kind === 'direct' ? way : REFUSED
+    }
+  }
   const urls = connectUrls(host, port)
   if (urls === undefined) return REFUSED
   try {
@@ -50,6 +73,8 @@ const SCRIPT = 'script'
 /** The mirror's own count of the changes of the settings, as of its last pass. */
 let revision = 0
 let refresh: (() => Promise<void>) | undefined
+/** How a window held to a tunnel, whose mirror keeps no reading, has the settings read for one question. */
+let look: (() => Promise<MirrorStatus | undefined>) | undefined
 /** The way of the ordinary addresses when a move was told with the settings still to be read. */
 let unread: string | undefined
 /** `settled`: the read after a move that was told before it has come in, and ordinary addresses go as they were told to then. */
@@ -81,18 +106,21 @@ function mayHideScript (status: MirrorStatus): boolean {
   return !BY_ADDRESS.has(status.mode) && status.mode !== 'detect' && settingsMayRunCode(status, process.env)
 }
 
-/** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one: each connection is then asked about. */
+/** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one. */
 export async function systemUsesProxy (ask: Ask = systemProxyFor): Promise<boolean> {
-  if (mayHideScript(mirrorStatus())) return true
+  const held = mirrorStatus().reason === 'held'
+  let settings = mirrorStatus()
   try {
+    if (held && look !== undefined) settings = await within(look(), PROXY_ASK_MS, 'the system\'s proxy settings took too long to read') ?? settings
+    if (mayHideScript(settings)) return true
     const answers = await within(Promise.all(BASE_CANARIES.map(async (url) => (await ask(url)).trim())), PROXY_ASK_MS, 'the system did not say whether it has a proxy')
-    note(answers, mirrorStatus().mode)
+    note(answers, held ? settings.mode : mirrorStatus().mode)
   } catch {
     return true
   }
   if (known !== NONE) return true
-  // The settings are read every thirty seconds, and a script that leaves ordinary addresses alone shows nowhere else: they are read now, and whoever hears of a move acts on it.
-  refresh?.().catch(() => {})
+  // The settings are read every thirty seconds, and a script that leaves ordinary addresses alone shows nowhere else: they are read now, and whoever hears of a move acts on it. A held window reads them at each question, and applies none.
+  if (!held) refresh?.().catch(() => {})
   return false
 }
 
@@ -112,12 +140,18 @@ export function setSystemRefresh (next: (() => Promise<void>) | undefined): void
   refresh = next
 }
 
+/** How a held window's mirror is asked what the settings are. Called once at start by whoever runs it. */
+export function setSystemLook (next: (() => Promise<MirrorStatus | undefined>) | undefined): void {
+  look = next
+}
+
 /** Forgets what was known, for a test. */
 export function forgetSystemProxy (): void {
   known = undefined
   unread = undefined
   revision = 0
   refresh = undefined
+  look = undefined
 }
 
 /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */

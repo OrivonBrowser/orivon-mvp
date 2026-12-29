@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebPreferences } from 'electron'
 import { partitionFor } from '../../../broker/grants/origin-hash.js'
-import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from '../embed-guard.js'
+import { committedDocumentAllowed, embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from '../embed-guard.js'
 
 // ADR-0039: whatever a <webview> asked for, the guest it gets is sandboxed,
 // isolated, in the app's own embed partition, running the shell's preload.
@@ -112,8 +112,18 @@ describe('guestRequestAllowed', () => {
     await expect(guestRequestAllowed('https://example.com/page', 'mainFrame', granted, resolve)).resolves.toBe(true)
     await expect(guestRequestAllowed('https://other.example/page', 'mainFrame', granted, resolve)).resolves.toBe(false)
     await expect(guestRequestAllowed('https://other.example/frame', 'subFrame', granted, resolve)).resolves.toBe(false)
+    // What an <object> or <embed> loads as a document is one too.
+    await expect(guestRequestAllowed('https://other.example/frame', 'object', granted, resolve)).resolves.toBe(false)
     await expect(guestRequestAllowed('https://cdn.other.example/lib.js', 'script', granted, resolve)).resolves.toBe(true)
     expect(calls).toEqual([])
+  })
+
+  it('judges the document an <object> or <embed> loads against the grant, as a frame\'s', async () => {
+    const { resolve } = resolverAnswering(['93.184.216.34'])
+    const granted = ['https://example.com']
+    await expect(guestRequestAllowed('https://example.com/chart.svg', 'object', granted, resolve)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://other.example/page', 'object', granted, resolve)).resolves.toBe(false)
+    await expect(guestRequestAllowed('http://192.168.1.1/page', 'object', wildcard, resolve)).resolves.toBe(false)
   })
 
   it('lets a subresource through under a "*" grant without ever calling resolve', async () => {
@@ -240,10 +250,22 @@ describe('guestRequestAllowed -- the local pattern', () => {
     expect(held).not.toHaveBeenCalled()
   })
 
-  it('never asks about a listener for a subresource, which is always the page\'s own business', async () => {
+  // A page can outlive its document request: a service worker answers it with no network request at all. So whatever
+  // goes to such a host, not only a document, needs the app to hold the port.
+  it('lets any request to a local pattern\'s host through only while the app holds the port', async () => {
+    const { resolve } = neverResolves()
+    for (const [url, type] of [['http://a.localhost:8123/x.js', 'script'], ['http://a.localhost:8123/api', 'xhr'], ['ws://a.localhost:8123/live', 'webSocket'], ['http://a.localhost:8123/sw.js', 'other']] as const) {
+      await expect(guestRequestAllowed(url, type, local, resolve, () => false), url).resolves.toBe(false)
+      await expect(guestRequestAllowed(url, type, local, resolve, () => true), url).resolves.toBe(true)
+    }
+  })
+
+  it('asks about no listener for a subresource anywhere else, which is the page\'s own business', async () => {
     const { resolve } = neverResolves()
     const held = vi.fn(() => false)
-    await expect(guestRequestAllowed('http://a.localhost:8123/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://cdn.example/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('http://a.localhost:8124/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('http://a.localhost:8123/x.js', 'script', [...local, 'http://a.localhost:8123'], resolve, held)).resolves.toBe(true)
     expect(held).not.toHaveBeenCalled()
   })
 
@@ -280,5 +302,58 @@ describe('showsLocalPageOn', () => {
 
   it('is false with no frames at all', () => {
     expect(showsLocalPageOn([], patterns, 8123)).toBe(false)
+  })
+})
+
+// A document that commits with no request the session saw (a service worker's answer) is judged once it has.
+describe('committedDocumentAllowed', () => {
+  const patterns = ['https://example.com', 'http://*.localhost:8123']
+  const held = (): boolean => true
+
+  it('allows what the gate would have let load', () => {
+    for (const url of ['https://example.com/page', 'http://a.localhost:8123/', 'about:blank', 'data:text/html,x']) {
+      expect(committedDocumentAllowed(url, patterns, held), url).toBe(true)
+    }
+  })
+
+  it('refuses a site the grant no longer covers, and a local page whose port the app no longer holds', () => {
+    expect(committedDocumentAllowed('https://other.example/', patterns, held)).toBe(false)
+    expect(committedDocumentAllowed('http://a.localhost:8123/', patterns, () => false)).toBe(false)
+    expect(committedDocumentAllowed('https://example.com/', undefined, held)).toBe(false)
+  })
+})
+
+// A name can answer with another address after its page has loaded, and the page's own requests to it are same-origin.
+describe('guestRequestAllowed -- what a page shown under "*" asks its own name for', () => {
+  const wildcard = ['*']
+  const answering = (addresses: () => readonly string[]): ((host: string) => Promise<readonly string[]>) => async () => addresses()
+
+  it('holds every request to that name to a public address, a socket included', async () => {
+    let address = '93.184.216.34'
+    const shown = new Set<string>()
+    const ask = async (url: string, type: string): Promise<boolean> =>
+      await guestRequestAllowed(url, type, wildcard, answering(() => [address]), () => false, false, shown)
+
+    await expect(ask('https://page.example/', 'mainFrame')).resolves.toBe(true)
+    await expect(ask('https://page.example/api', 'xhr')).resolves.toBe(true)
+    address = '192.168.1.1'
+    await expect(ask('https://page.example/api', 'xhr')).resolves.toBe(false)
+    await expect(ask('wss://page.example/live', 'webSocket')).resolves.toBe(false)
+  })
+
+  it('judges no request to a name the page was not shown at, nor to one the manifest names exactly, nor for a routed app', async () => {
+    const shown = new Set<string>()
+    const private_ = answering(() => ['10.0.0.5'])
+    await expect(guestRequestAllowed('https://cdn.other.example/lib.js', 'script', wildcard, private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://intranet.internal/', 'mainFrame', ['*', 'https://intranet.internal'], private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://intranet.internal/api', 'xhr', ['*', 'https://intranet.internal'], private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://routed.example/', 'mainFrame', wildcard, private_, () => false, true, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://routed.example/api', 'xhr', wildcard, private_, () => false, true, shown)).resolves.toBe(true)
+  })
+
+  it('remembers the name of a page a service worker answered, from what committed', () => {
+    const shown = new Set<string>()
+    expect(committedDocumentAllowed('https://cached.example/', wildcard, () => false, shown)).toBe(true)
+    expect([...shown]).toEqual(['cached.example'])
   })
 })

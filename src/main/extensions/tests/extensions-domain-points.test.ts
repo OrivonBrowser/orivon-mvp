@@ -39,7 +39,7 @@ const ENTRY: InstalledExtension = {
   stripped: { permissions: [], optionalPermissions: [], declarativeNetRequest: undefined }
 }
 const FACTS: ExtensionFacts = { resolvedName: 'Fixture', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }
-const caller = { page: 'extensions' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function deps (): ExtensionsDomainDeps {
   return {

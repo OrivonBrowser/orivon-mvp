@@ -17,7 +17,7 @@
 // Also covers N2's disclosure (docs/planning/extensions-exploration.md):
 // with a fixture extension seeded and enabled, the popup's "Extensions on
 // this site" section names it, and its "Manage" link opens the real
-// orivon://extensions page.
+// Extensions type of orivon://settings/integrations.
 //
 // Hermetic: everything it touches is loopback. Uses the developer-only
 // grant hook (src/main/dev-grant.ts), same as every other e2e file that
@@ -31,10 +31,10 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -181,7 +181,7 @@ it(
 )
 
 it(
-  '[app:granted-capabilities-are-reported] [app:declined-capability-is-refused] a switched-on capability grants for real and asks again only after it was off; the card\'s Reload closes it and the tab keeps its history',
+  '[app:granted-capabilities-are-reported] [app:declined-capability-is-refused] a switched-on capability grants for real, is refused with no question while off, and is not asked about while held; the card\'s Reload closes it and the tab keeps its history',
   async () => {
     await runPhase('site-info-turn-on', async (check) => {
       const { server, url, setAsPageScript } = await startFixtureServer()
@@ -274,20 +274,12 @@ it(
         const afterReload = await readFsAttempt()
         check(`after the reload the page's own fs call succeeds (${afterReload})`, afterReload === 'wrote')
 
-        // The decline was retired by the switch: asking again reaches the person.
-        const answered = asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
+        // The decline was retired by the switch, and what is held is not asked about again.
+        const askedOnceHeld = await asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
           const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
           return await orivon.app.requestGrant({ capability: 'fs' })
         })
-        const question = await readQuestion(await waitQuestion(running))
-        check(`asking for it again reaches the person, in the panel (${JSON.stringify(question.buttons)})`, question.buttons.includes('Allow') && question.buttons.includes('Deny'))
-        await tabView().evaluate(() => { location.href = '/held-away' })
-        await delay(ABSENCE_SETTLE_MS)
-        check('while the question is open the page cannot take its tab elsewhere', running.windows().some((w) => w.url() === url) && !running.windows().some((w) => w.url().includes('/held-away')))
-        await answerQuestion(running, 'Deny')
-        check('[app:declined-capability-is-refused] and a Deny resolves false', (await answered) === false)
-        await tabView().evaluate(() => { location.href = '/after-deny' })
-        check('once answered the page can navigate again', await waitFor(() => running.windows().some((w) => w.url() === `${url}after-deny`), 10_000))
+        check('asking for what the switch gave back resolves true with no question', askedOnceHeld === true && await questionGone(running))
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       } finally {
         if (app !== undefined) await closeElectronApp(app)
@@ -349,7 +341,7 @@ it(
 )
 
 it(
-  'N2\'s disclosure: the popup names a seeded extension reaching the site, and Manage opens orivon://extensions',
+  'N2\'s disclosure: the popup names a seeded extension reaching the site, and Manage opens the Extensions type of orivon://settings/integrations',
   async () => {
     await runPhase('site-info-extensions-on-site', async (check) => {
       const { server, url } = await startFixtureServer()
@@ -390,10 +382,10 @@ it(
 
         await popup.click('button.nav-row:has-text("Manage")')
         const extensionsPageOpened = await waitFor(
-          () => (app as ElectronApplication).windows().some((w) => w.url().startsWith('orivon://extensions')),
+          () => (app as ElectronApplication).windows().some((w) => w.url().startsWith('orivon://settings/integrations/type/extension')),
           5_000
         )
-        check('Manage opened the real orivon://extensions page', extensionsPageOpened)
+        check('Manage opened the real Extensions type of the Integrations page', extensionsPageOpened)
       } finally {
         if (app !== undefined) await closeElectronApp(app)
         await new Promise<void>((resolve) => { server.close(() => { resolve() }) })

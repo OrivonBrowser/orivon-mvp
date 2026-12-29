@@ -4,8 +4,8 @@
 // it open if focus leaves the app entirely (a login-form popup's own
 // convenience, popup.ts's own maybeClose doc). `window.close()` from
 // inside the popup always works. Moving/resizing/minimising the window
-// closes it too, covered in src/main/extensions/tests/popup-lifecycle.test.ts
-// instead (see that file's own header for why, not measurable here).
+// closes it too, covered by the unit tests of src/main/extension-platform/popup/
+// instead (not measurable here).
 //
 // The page/toolbar-focus checks drive focus through `focusWebContents`
 // (test/support/focus-helpers.ts), not a real Playwright click: measured directly,
@@ -26,7 +26,7 @@ import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { popupView } from './extensions-e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { focusWebContents } from '../support/focus-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
 
@@ -117,7 +117,7 @@ it('closes an open browserAction popup the way Chrome does, and keeps window.clo
       await waitFor(async () => (await liveApp.evaluate(
         ({ session }) => session.defaultSession.extensions.getAllExtensions().length
       )) === 1)
-      await waitFor(() => liveApp.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(liveApp) === 2)
       const chrome = findChrome(liveApp)
       const chromeUrl = chrome.url()
 
@@ -250,6 +250,25 @@ it('closes an open browserAction popup the way Chrome does, and keeps window.clo
       await focusWebContents(liveApp, slowUrl)
       check('and focus moving to the page afterwards still closes it', await popupClosed())
 
+      // ---- a second click on the button closes it, and does not open it again ----
+      await openPopup()
+      await chrome.click(actionSelector)
+      check('a second click on the button closes the popup', await popupClosed())
+      await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
+      check('and it stays closed', findPopup(liveApp.windows(), extensionId) === undefined)
+
+      // ---- a popup whose page crashes goes away, and the browser goes on ----
+      const crashing = await openPopup()
+      await liveApp.evaluate(({ webContents }, url: string) => {
+        const wc = webContents.getAllWebContents().find((c) => c.getURL() === url)
+        setTimeout(() => { wc?.forcefullyCrashRenderer() }, 0)
+      }, crashing.url())
+      check('a popup whose page crashed leaves the window', await waitFor(async () => await popupView(liveApp, extensionId) === null))
+      // Long enough for a close that hangs on the dead page to have ended the process.
+      await new Promise((resolve) => setTimeout(resolve, 10_000))
+      await chrome.click(actionSelector)
+      check('the browser goes on: the button opens a new popup', await waitFor(async () => await popupView(liveApp, extensionId) !== null))
+
       // Moving/resizing/minimising the shell window also closes the popup
       // (popup.ts's own parent 'move'/'resize'/'minimize' handlers) --
       // measured directly, a synthetic setPosition()/setSize()/minimize()
@@ -257,7 +276,7 @@ it('closes an open browserAction popup the way Chrome does, and keeps window.clo
       // event at all under this virtual display, with or without a window
       // manager present (test/support/with-window-manager.mjs), so it cannot be
       // pinned to an e2e assertion here. Covered instead by
-      // src/main/extensions/tests/popup-lifecycle.test.ts, which drives
+      // the unit tests of src/main/extension-platform/popup/, which drive
       // those same handlers directly against a fake parent window.
     } finally {
       if (app !== undefined) await closeElectronApp(app)

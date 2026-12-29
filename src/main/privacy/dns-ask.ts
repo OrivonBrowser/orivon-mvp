@@ -5,9 +5,10 @@
 import { getServers } from 'node:dns'
 import type { Net } from 'electron'
 import type { DnsResolveOptions } from '../../broker/dns/options.js'
+import { isFoundName } from '../route/found-names.js'
 import { directLookupSession } from '../route/lookup-session.js'
 import { namesVerifierHost } from '../route/verifier-name-guard.js'
-import { postDnsMessage, whereToAsk } from './dns-doh.js'
+import { neverAsked, postDnsMessage, whereToAsk } from './dns-doh.js'
 import { secureDnsAnswering, secureDnsChoice } from './install-privacy-net.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -27,6 +28,6 @@ export function dnsResolveOptions (net: Pick<Net, 'fetch'>): DnsResolveOptions {
       return await postDnsMessage(async (target, init) => direct === undefined ? await net.fetch(target, init) : await direct.fetch(target, init), url, query, signal)
     },
     systemServers,
-    servesName: (hostname) => namesVerifierHost(`https://${hostname}/`)
+    servesName: (hostname) => neverAsked(hostname, { served: (name) => namesVerifierHost(`https://${name}/`), found: isFoundName })
   }
 }

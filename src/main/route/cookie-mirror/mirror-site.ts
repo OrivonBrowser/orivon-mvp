@@ -1,6 +1,6 @@
 // The site an address belongs to for the cookie mirror: who a cookie's owner is. Pure: no `electron` import.
 import { parse } from 'tldts'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 
 /**
  * The site of `address`: its registrable domain by the whole public suffix list, the private section included, so the customers of
@@ -14,6 +14,6 @@ export function mirrorSiteOf (address: string): string | undefined {
   const host = parsed.hostname
   if (host === null || host === '') return undefined
   if (parsed.isIp === true) return host
-  if (BUILTIN_ADDRESSES.routesToVerifier(host)) return host
+  if (ADDRESSES.namesOfTheVerifier(host)) return host
   return parsed.domain ?? host
 }

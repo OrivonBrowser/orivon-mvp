@@ -6,7 +6,7 @@ import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
 import { savePdf } from './save-pdf.js'
 import type { PdfContents } from './save-pdf.js'
-import { showToast } from './toast.js'
+import { showFailure } from './toast.js'
 import { withTimeout } from './with-timeout.js'
 
 export interface PrintContents extends PdfContents {
@@ -18,23 +18,23 @@ const PRINTERS_MS = 5000
 
 export async function printPage (window: ShellWindow, page: { wc: PrintContents, title: string }, deps: PageToolDeps): Promise<void> {
   const { wc } = page
-  if (wc.isCrashed()) { showToast(window, 'printFailed'); return }
+  if (wc.isCrashed()) { showFailure(window, 'printFailed', 'the page had crashed'); return }
   let printers: unknown[]
   try {
     printers = await withTimeout(wc.getPrintersAsync(), PRINTERS_MS, 'the printer list')
   } catch (error) {
     console.error('[page-tools] could not list printers', error)
-    showToast(window, 'printFailed')
+    showFailure(window, 'printFailed', error)
     return
   }
   if (printers.length === 0) { await savePdf(window, page, deps); return }
   try {
     wc.print({ silent: false, printBackground: true }, (success, reason) => {
       // Closing the dialog is a choice, not a failure.
-      if (!success && !/cancel/i.test(reason)) showToast(window, 'printFailed')
+      if (!success && !/cancel/i.test(reason)) showFailure(window, 'printFailed', reason)
     })
   } catch (error) {
     console.error('[page-tools] print failed', error)
-    showToast(window, 'printFailed')
+    showFailure(window, 'printFailed', error)
   }
 }

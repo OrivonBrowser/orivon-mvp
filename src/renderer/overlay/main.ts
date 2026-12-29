@@ -21,28 +21,34 @@ if (bridge === undefined) {
 } else {
   const params = new URLSearchParams(location.search)
   const surface = params.get('surface')
-  document.body.dataset['surface'] = surface === 'menu' || surface === 'page' ? surface : 'panel'
+  document.body.dataset['surface'] = surface === 'menu' || surface === 'page' || surface === 'clear' ? surface : 'panel'
   document.body.dataset['overlay'] = bridge.name
 
   const overlay = createOverlay(bridge)
   const page = Object.hasOwn(OVERLAY_PAGES, bridge.name) ? OVERLAY_PAGES[bridge.name] : undefined
   const mounted = mountPage(page, content, overlay, showError)
 
+  /** Draws a show, then says so with its height: reading the height lays the page out, which a view that is not on screen yet never does by itself. */
+  const draw = (payload: unknown): void => {
+    mounted.shown(payload)
+    report(true)
+  }
+
   bridge.onEvent((message) => {
     const show = shownPayload(message, 'show')
-    if (show !== null) mounted.shown(show.payload)
+    if (show !== null) draw(show.payload)
   })
 
   // #content is as tall as the page wants whatever the view's own size is, so
   // it is what to measure; #scroll is the box that scrolls when the view is shorter.
   let reported = -1
-  const report = (): void => {
+  const report = (drawn: boolean): void => {
     const height = Math.ceil(content.getBoundingClientRect().height)
-    if (height === reported) return
+    if (height === reported && !drawn) return
     reported = height
-    bridge.size(height)
+    bridge.size(height, drawn)
   }
-  new ResizeObserver(report).observe(content)
+  new ResizeObserver(() => { report(false) }).observe(content)
 
   // Escape closes unless the page took it (an open select, a cleared field).
   document.addEventListener('keydown', (event) => {
@@ -51,7 +57,7 @@ if (bridge === undefined) {
 
   void bridge.ready().then((reply) => {
     const show = shownPayload(reply, 'ready')
-    if (show !== null) mounted.shown(show.payload)
+    if (show !== null) draw(show.payload)
     // After the show: a page that starts its state afresh on a show must not lose what arrived while it loaded.
     overlay.replay(readyEvents(reply))
   }).catch(() => {})

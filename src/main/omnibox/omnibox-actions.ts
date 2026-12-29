@@ -10,6 +10,7 @@ import type { WindowContext } from '../shell/window-context.js'
 import { parseLocalFileInput } from '../browsing/local-file-input.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { isEmptyNewTab, navigateFromBrowser, openFromBrowser } from '../shell/open-from-browser.js'
+import { isNameOutsideDns } from '../route/outside-dns.js'
 import { prewarmVerifier } from '../verifier/verifier-access.js'
 import { OMNIBOX_MODULE, OMNIBOX_OVERLAY } from './omnibox-names.js'
 import { existingOmnibox, omniboxFor } from './omnibox-window.js'
@@ -48,8 +49,8 @@ export const omniboxQuery: ChromeAction = (payload, ctx) => {
   }
   const anchor = rectOf(payload['anchor'])
   if (anchor === undefined) return undefined
-  // A name typed here is about to be opened: the verifier host starts now rather than after Enter.
-  prewarmVerifier(payload['text'])
+  // A name typed here is about to be opened: the verifier host and what would serve it start now rather than after Enter.
+  prewarmVerifier(payload['text'], ctx.window.tabs.activeTunnelChoice())
   const service = omniboxFor(ctx)
   const reply = service.query(payload['text'], payload['typing'] === true)
   const { overlays } = ctx.window
@@ -88,7 +89,7 @@ export const omniboxClose: ChromeAction = (payload, ctx) => {
   const typed = isRecord(payload) ? payload['typed'] : undefined
   if (typeof typed === 'string' && typed.length <= MAX_QUERY_LENGTH) {
     const file = parseLocalFileInput(typed)
-    const result = file === null ? parseOmniboxInput(typed) : { kind: 'url', url: file }
+    const result = file === null ? parseOmniboxInput(typed, undefined, undefined, isNameOutsideDns) : { kind: 'url', url: file }
     if (result.kind === 'url') ctx.services.history.markTyped(result.url)
   }
   return undefined
@@ -125,6 +126,9 @@ function perform (ctx: WindowContext, outcome: Outcome): void {
   if (outcome.disposition === 'current') {
     const active = tabs.getState().activeTabId
     if (active !== null) void navigateFromBrowser(tabs, active, outcome.target).catch((error: unknown) => { console.error('[omnibox] navigate from browser failed:', error) })
+  } else if (outcome.unread === true) {
+    // A new tab reads the text as Enter in a tab does, which waits for web pages to be let in.
+    if (tabs.hasRoom()) tabs.navigate(tabs.createTab(undefined, outcome.disposition === 'tab', undefined, tabs.activeTunnelChoice()), outcome.target)
   } else if (internal !== null) {
     tabs.openInternal(internal.page, internal.path)
   } else if (source !== null) {

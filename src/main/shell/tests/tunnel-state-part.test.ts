@@ -56,6 +56,14 @@ describe('the tunnel part of the chrome state', () => {
     expect(lookOf).not.toHaveBeenCalled()
   })
 
+  it('is the look of a new tab while the bar names an address a typed search is still loading, never the look of the page the tab holds', () => {
+    const lookOf = vi.fn(() => ({ mark: 'on', via: 'nym' }))
+    const newTabLookOf = vi.fn((choice: string | undefined) => choice === 'socks5' ? { mark: 'on', via: 'socks5' } : { mark: null, via: null })
+    const tabs = { tabs: [{ id: 't1', isNewTab: false, isInternal: false, addressPending: true, url: 'https://held.example/', tunnelChoice: 'socks5' }], activeTabId: 't1' } as never
+    expect(tunnelStatePart.read(ctx(lookOf, { url: 'https://held.example/', partition: 'persist:tunnel-profile' }, newTabLookOf), tabs)).toEqual({ tunnel: 'on', tunnelVia: 'socks5', tunnelByTab: true })
+    expect(lookOf).not.toHaveBeenCalled()
+  })
+
   it('has no look of a new tab for a blank page that is no dashboard, which no new tab is: it is asked about as a page, which has none', () => {
     const lookOf = vi.fn(() => ({ mark: null, via: null }))
     const newTabLookOf = vi.fn((_choice: string | undefined) => ({ mark: 'on', via: 'nym' }))

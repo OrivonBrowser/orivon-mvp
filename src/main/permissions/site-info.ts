@@ -9,17 +9,22 @@
 // is ROW-PER-DECLARED-CAPABILITY instead -- the manifest is the source of
 // what to show a switch for; whether it is on comes from the live grants.
 
-import type { NymState } from '../route/nym-status.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { CapabilityKind, ConsentGranularity, Grant, Manifest, Pattern } from '../../contracts/index.js'
 import type { PickedPath } from '../../broker/broker-contracts.js'
-import { offerCapability } from '../consent/capability-row.js'
+import { ADDRESSES } from '../../protocols/address.js'
+import { capabilityDetail, offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
+import { integrationOf } from '../route/integration-identity.js'
+import type { TunnelKind } from '../route/route-state.js'
+import type { TunnelView } from '../route/tunnel-view.js'
 import { summaryAtLevel } from '../consent/grant-level.js'
 import { describePickedPath } from './permissions.js'
 import type { PickedPathRow } from './permissions.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
+import type { BringsRow, CodeUseRow, ExclusiveRow } from './site-uses.js'
+import type { WalletUseRow } from '../wallet/site-wallet.js'
 
 export interface SiteCapabilityRow {
   readonly capability: CapabilityKind
@@ -37,6 +42,8 @@ export interface SiteCapabilityRow {
   readonly canTurnOn: boolean
   readonly warning: boolean
   readonly message: string
+  /** A line under the words, for a kind whose words leave out what it needs (`capabilityDetail`); absent for every other. */
+  readonly detail?: string
   /**
    * The exact patterns `message` was rendered from -- what is granted
    * today if `on`, or what turning the switch on would grant. Carried so
@@ -63,17 +70,31 @@ export interface SiteUpdate {
 /** What a routed app's route is doing, as the popover says it. An app that is not routed has none. `temporary` is a website opened through the proxy from a routed app: its session holds nothing past its last tab. */
 export type SiteRoute = 'idle' | 'ok' | 'down' | 'no-proxy' | 'temporary' | 'moving'
 
-/** A tunnel a website or an installed app can be sent through. */
-export type SiteTunnelKind = 'nym' | 'socks5'
+
+/** The key of a tunnel a website or an installed app can be sent through. */
+export type SiteTunnelKind = TunnelKind
+
+/** The tunnel integration the person made active, as a page names it: the name they read for it and the origin of the site it came from. */
+export interface ThirdPartyTunnelView {
+  readonly name: string
+  readonly origin: string
+}
+
+/** The active tunnel integration (`integration:<origin>#<declarationId>`) as a page names it; undefined when none is active or the principal is not an integration's. */
+export function thirdPartyTunnelView (active: { readonly principal: string, readonly name: string } | undefined): ThirdPartyTunnelView | undefined {
+  if (active === undefined) return undefined
+  const integration = integrationOf(active.principal)
+  return integration === undefined ? undefined : { name: active.name, origin: formatOriginForDisplay(integration.origin) }
+}
 
 /**
  * What the popover shows for the tunnel of a website or an installed app, which is chosen the same way for both. `via` is the
  * tunnel it goes through now; `following` says it has no choice of its own and goes where the browser's default sends it.
- * `swarm` marks an address read from the Swarm node Orivon runs, which cannot be sent through a tunnel, so the address does not
- * open while a tunnel is on for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the
- * choice is fixed.
+ * `nodeOnly` marks an address of a scheme whose integration reads it only from a program on this computer (`nodeOnlyBy` names that
+ * integration, as every screen writes it), which cannot be sent through a tunnel, so the address does not open while a tunnel is on
+ * for it; `unreadable` that the list of tunnel settings could not be read, so every site is on and the choice is fixed.
  */
-/** A profile a website lives in: Nym's, the person's proxy's, or the direct one. */
+/** A profile a website lives in: one tunnel's, or the direct one. */
 export type SiteTunnelProfile = SiteTunnelKind | 'direct'
 
 export interface SiteTunnel {
@@ -82,10 +103,12 @@ export interface SiteTunnel {
   /** Whose tunnel the popover is about: an installed app, a website, or a tab (every website opened in it, ADR-0101). */
   readonly subject: 'app' | 'site' | 'tab'
   /** Why each tunnel cannot be chosen now (a tunnel can always be given up). */
-  readonly blocked: Readonly<Partial<Record<SiteTunnelKind, 'no-proxy' | 'nym-off' | 'not-kept'>>>
+  readonly blocked: Readonly<Partial<Record<SiteTunnelKind, 'no-proxy' | 'off' | 'missing' | 'not-kept'>>>
   /** The profile each choice would move a website into for the first time, so the person is told first. `off` is the choice of no tunnel. Never set for an app. */
   readonly notices: Readonly<Partial<Record<SiteTunnelKind | 'off', SiteTunnelProfile>>>
-  readonly swarm: boolean
+  readonly nodeOnly: boolean
+  /** The integration that serves the scheme `nodeOnly` marks, as a person reads it (`integrationLabel`); present exactly while `nodeOnly` is true. */
+  readonly nodeOnlyBy?: string
   readonly unreadable: boolean
   /** The profile the website lives in now, when its entry puts it in one. */
   readonly profile?: SiteTunnelProfile
@@ -93,6 +116,8 @@ export interface SiteTunnel {
   readonly signInsShared?: true
   /** The tunnel everything without a choice of its own goes through. */
   readonly defaultKind: SiteTunnelKind
+  /** The tunnels the page lists: every one offered, then any that something here chose and that is off or missing. */
+  readonly tunnels: readonly TunnelView[]
   /** The person's own proxy: the address saved ('' when none), and what goes through it now (`tabs`: the tabs whose choice is the proxy, a tab with no website yet included), so a change of address can say who it moves. */
   readonly proxy: { readonly address: string, readonly users: { readonly sites: number, readonly apps: number, readonly tabs: number, readonly everything: boolean } }
   /** For a tab: the choice it carries; absent for a tab with none, whose websites follow their own entries. */
@@ -111,21 +136,26 @@ export interface BrowserTunnelTab {
 
 /**
  * What the Browser-wide panel of the tunnels popup shows: the tunnel the whole browser goes through (`via`, null while it is
- * not on one), whether the IPFS and Swarm nodes follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
+ * not on one), whether the nodes that run on this computer follow it, why a tunnel cannot be chosen, the person's proxy, whether the settings
  * could not be read, and every tab in every window that keeps a choice of its own whatever is set here.
  */
 export interface BrowserTunnel {
   readonly via: SiteTunnelKind | null
   readonly defaultKind: SiteTunnelKind
   readonly nodes: boolean
+  /**
+   * The names of the nodes that run on this computer, which the switch for `nodes` names. Absent while no network node runs, since the setting then decides nothing and the panel
+   * has no such switch; empty while network nodes run and none of them says it runs here, and the switch then names them as network nodes.
+   */
+  readonly nodeNames?: readonly string[]
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
   readonly unreadable: boolean
   readonly tabs: readonly BrowserTunnelTab[]
+  /** The tunnels the panel lists, as `SiteTunnel.tunnels`. */
+  readonly tunnels: readonly TunnelView[]
   /** What the shared route of the browser is doing; absent while it is not on a tunnel. */
   readonly route?: SiteRoute
-  /** What Nym is doing, while the browser goes through it. */
-  readonly nym?: NymState
 }
 
 export interface SiteInfo {
@@ -140,14 +170,12 @@ export interface SiteInfo {
   readonly update: SiteUpdate | undefined
   /** The state of the app's route when the person routed it through their proxy (`../route/`). */
   readonly route?: SiteRoute
-  /** What Nym is doing, when the app's route leaves through it. */
-  readonly nym?: NymState
-  /** Which tunnel the person's choice sends traffic through: Nym, or their own SOCKS5 address. Absent while routes are not running. */
-  readonly tunnelKind?: 'nym' | 'socks5'
+  /** The tunnel the person's choice sends traffic through. Absent while routes are not running. */
+  readonly tunnelKind?: SiteTunnelKind
   /** The whole browser goes through the tunnel unless a site is set to off. Absent while routes are not running. */
   readonly everywhere?: boolean
   /** This is a private window held to a tunnel for its whole life: every switch is on and fixed. Absent otherwise. */
-  readonly tunnelHeld?: 'nym'
+  readonly tunnelHeld?: SiteTunnelKind
   /** The tunnel switch of a website; absent for an installed app, a local file and this computer. */
   readonly tunnel?: SiteTunnel
   /** The tunnel of the whole browser, for the Browser-wide panel. Absent while routes are not running. */
@@ -162,8 +190,8 @@ export interface SiteInfo {
   /**
    * `manifest.consentGranularity`, with the contract's own "omitted means
    * `'all-or-nothing'`" applied here rather than left for a renderer to
-   * remember -- the popup's staged-footer warning ("this app asked for
-   * these together") only makes sense for an all-or-nothing app.
+   * remember -- the popup's staged-footer warning ("this Web3site asked for
+   * these together") only makes sense for an all-or-nothing Web3site.
    */
   readonly consentGranularity: ConsentGranularity
   /**
@@ -176,8 +204,26 @@ export interface SiteInfo {
    * of `buildSiteInfo` here and in tests keeps building the same shape.
    */
   readonly extensionsOnSite: readonly string[]
+  /** The groups of standard codes the site holds (`orivon.use`), one row each, except that rows saying the same thing are one (`foldUseRows`); the Uses page switches them. Empty until the controller fills it from the broker. */
+  readonly uses: readonly CodeUseRow[]
+  /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
+  readonly chosen: readonly ExclusiveRow[]
+  /** The wallet codes the site holds, each with the address it was given and what changes it. Absent when the site holds none. */
+  readonly wallet?: readonly WalletUseRow[]
+  /** The integrations the site's manifest declares that the browser does not have yet, which the Uses page offers to add. Absent when there are none. */
+  readonly brings?: readonly BringsRow[]
+  /** How many requests of the document the tab shows the block lists of the Web3 Score providers cancelled; absent when none were. Filled for the tab the popover is about, not by `buildSiteInfo`. */
+  readonly blockedByLists?: number
   /** Set for an app Orivon was never let into -- its first-visit question was dismissed (`later`) or closed with nothing switched on (`declined`) -- so the popup can offer the question back. */
   readonly notLetIn?: 'later' | 'declined'
+  /** With `notLetIn`: the codes its manifest declares, as "Title (CODE)", which the review card lists. Absent when it declares none. */
+  readonly notLetInCodes?: readonly string[]
+}
+
+/** `{ detail }` for a kind that carries a line under its words, else nothing, so an absent line is an absent field. */
+function detailOf (capability: CapabilityKind): { readonly detail?: string } {
+  const detail = capabilityDetail(capability)
+  return detail === undefined ? {} : { detail }
 }
 
 /**
@@ -187,7 +233,7 @@ export interface SiteInfo {
  * ALREADY-HELD capability's `canTurnOn` is always true, matching how a
  * revoke never needs a live manifest either.
  *
- * `level` (ADR-0037), when this origin is displayed at Level 4, strips
+ * `level` (ADR-0156-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
  * every row's warning through `summaryAtLevel` -- an off row (what turning
  * the switch on would grant) and an on row alike.
  */
@@ -208,14 +254,14 @@ export function buildSiteInfo (
     const held = heldByCapability.get(capability)
     if (held !== undefined) {
       const { warning, message } = summaryAtLevel(describeCapabilityGrant(capability, held.patterns), level)
-      capabilityRows.push({ capability, on: true, canTurnOn: true, warning, message, patterns: held.patterns })
+      capabilityRows.push({ capability, on: true, canTurnOn: true, warning, message, ...detailOf(capability), patterns: held.patterns })
       continue
     }
 
     // Not held: what turning this on would grant, under the CURRENT manifest -- never the raw declaration unnarrowed.
-    const offered = offerCapability(manifest, capability, level)
+    const offered = offerCapability(manifest, capability, level, origin)
     if (offered === undefined) continue // decideGrantRequest fails-closed; nothing to switch.
-    capabilityRows.push({ capability, on: false, canTurnOn: registered, warning: offered.warning, message: offered.message, patterns: offered.patterns })
+    capabilityRows.push({ capability, on: false, canTurnOn: registered, warning: offered.warning, message: offered.message, ...detailOf(capability), patterns: offered.patterns })
   }
 
   const pickedPathRows = pickedPaths.map((pick): PickedPathRow => {
@@ -234,11 +280,13 @@ export function buildSiteInfo (
     capabilityRows,
     pickedPathRows,
     consentGranularity: manifest.consentGranularity ?? 'all-or-nothing',
-    extensionsOnSite
+    extensionsOnSite,
+    uses: [],
+    chosen: []
   }
 }
 
-/** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. */
+/** A `SiteInfo` with no capabilities, grants or tunnel: what an origin with no manifest shows, and what the tunnel popup for a tab starts from. It is headed as the address bar writes the site. */
 export function emptySiteInfo (origin: string, extensionsOnSite: readonly string[] = []): SiteInfo {
-  return { origin, displayOrigin: origin, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite }
+  return { origin, displayOrigin: ADDRESSES.displayOrigin(origin), claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite, uses: [], chosen: [] }
 }

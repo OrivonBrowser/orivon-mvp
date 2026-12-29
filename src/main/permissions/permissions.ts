@@ -1,6 +1,6 @@
 // The main-process half of the grant list, with revocation
 // (d-0027, owner decision 9 -- a grant lasts until revoked, and is visible
-// in a list the user can revoke from). The apps card in Settings
+// in a list the user can revoke from). The Web3sites rows in Settings
 // goes through `PermissionsController` below, never the broker directly --
 // it is not a `broker` import away from the trust boundary this file already
 // crossed once.
@@ -33,12 +33,20 @@ import { UNSAFE_TEXT_CHARS } from '../../loader/manifest/manifest.js'
 import type { PersistedApp, PersistedPick } from '../../broker/grants/ledger-storage.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
+import type { SofteningFor } from '../consent/score-softening.js'
 
-/** Never overriding (ADR-0037) -- the default `levelOverrideFor` everywhere
+/** Never overriding (ADR-0156-four-risk-levels-and-softening-by-web3-score) -- the default `levelOverrideFor` everywhere
  * below, so an unwired caller (and every existing test) keeps warning
  * exactly as before. */
-type LevelOverrideFor = (origin: string) => ScoreLevel | undefined
-const NO_OVERRIDE: LevelOverrideFor = () => undefined
+const NO_OVERRIDE: SofteningFor = () => undefined
+
+/** A card built with no softening; the Website level is asked only when a row warns, so listing apps costs no score lookup for one whose rows cannot soften. */
+async function softenedWhenWarned (origin: string, build: (level?: ScoreLevel) => AppPermissions, softeningFor: SofteningFor): Promise<AppPermissions> {
+  const plain = build()
+  if (!plain.rows.some((row) => row.warning) && !plain.pickedPathRows.some((row) => row.warning)) return plain
+  const level = await softeningFor(origin)
+  return level === undefined ? plain : build(level)
+}
 
 /** One granted capability, rendered in the install prompt's own words
  * (`describeCapabilityGrant`) -- "same fact, same words" between the two
@@ -115,7 +123,7 @@ export function describePickedPath (kind: PersistedPick['kind'], path: string): 
  * what a person reads, testable directly against real `Manifest`/`Grant`
  * values. `pickedPaths` defaults to empty so every existing call site (none
  * of which knew about picks before this lane) keeps compiling unchanged.
- * `level` (ADR-0037), when this origin is displayed at Level 4, strips
+ * `level` (ADR-0156-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
  * every row's warning through `summaryAtLevel` -- a picked directory's
  * warning too, since it is exactly the same "breadth must be visible"
  * signal a network grant's warning is. */
@@ -204,7 +212,7 @@ export class PermissionsRegistry {
    * registered) is dropped from the registry rather than shown as a broken
    * row -- there is nothing a person could do with a card for an app that
    * no longer exists. */
-  async list (broker: Broker, levelOverrideFor: LevelOverrideFor = NO_OVERRIDE): Promise<readonly AppPermissions[]> {
+  async list (broker: Broker, softeningFor: SofteningFor = NO_OVERRIDE): Promise<readonly AppPermissions[]> {
     // THE BROKER IS THE SOURCE, not this set. `#origins` was once the only
     // input and `noteOrigin` never acquired a production caller, so the list
     // was empty for every grant made before the current session -- a person
@@ -225,7 +233,7 @@ export class PermissionsRegistry {
       // authoritative question is asked separately, of the one call that
       // cannot fail transiently: isRegisteredSync reads an in-memory map and
       // never throws or awaits.
-      const app = await describeOrigin(broker, origin, levelOverrideFor(origin))
+      const app = await describeOrigin(broker, origin, softeningFor)
       if (app !== null) {
         results.push(app)
         loaded.add(origin)
@@ -245,7 +253,7 @@ export class PermissionsRegistry {
     // than from whatever disk last recorded.
     for (const app of broker.app.persistedAppsSync()) {
       if (loaded.has(app.origin) || isLocalFileKey(app.origin)) continue
-      const described = buildPersistedAppPermissions(app, levelOverrideFor(app.origin))
+      const described = await softenedWhenWarned(app.origin, (level) => buildPersistedAppPermissions(app, level), softeningFor)
       // An app whose last capability was revoked leaves an empty record behind (`revoke` does not delete the file
       // when the set empties). Showing that as a card with nothing to revoke would be furniture a person cannot act
       // on, so a persisted app holding neither a grant nor a picked path is not listed. (Settings lists it anyway,
@@ -261,19 +269,19 @@ export class PermissionsRegistry {
    * dependency on whether it was ever noted. `null` for anything the
    * broker does not recognise as registered -- an ordinary website, or an
    * app whose grants were all revoked and then forgotten. */
-  async forOrigin (broker: Broker, origin: string, level?: ScoreLevel): Promise<AppPermissions | null> {
+  async forOrigin (broker: Broker, origin: string, softeningFor: SofteningFor = NO_OVERRIDE): Promise<AppPermissions | null> {
     if (!broker.app.isRegisteredSync(origin)) return null
-    return await describeOrigin(broker, origin, level)
+    return await describeOrigin(broker, origin, softeningFor)
   }
 }
 
 /** Shared by `list`/`forOrigin` -- one manifest+grants fetch, one failure
  * mode (drop the row rather than throw into a renderer that cannot recover
  * from it). */
-async function describeOrigin (broker: Broker, origin: string, level?: ScoreLevel): Promise<AppPermissions | null> {
+async function describeOrigin (broker: Broker, origin: string, softeningFor: SofteningFor): Promise<AppPermissions | null> {
   try {
     const [manifest, grants, pickedPaths] = await Promise.all([broker.app.manifest(origin), broker.app.grants(origin), broker.app.pickedPaths(origin)])
-    return buildAppPermissions(origin, manifest, grants, pickedPaths, level)
+    return await softenedWhenWarned(origin, (level) => buildAppPermissions(origin, manifest, grants, pickedPaths, level), softeningFor)
   } catch {
     return null
   }
@@ -308,21 +316,21 @@ export interface PermissionsController {
  * (never a captured `Broker`) so it always reads whichever broker is
  * currently published -- `ctx.broker` is a live getter (registry.ts), and
  * this must see the same instance every other subsystem does.
- * `levelOverrideFor` defaults to never overriding (ADR-0037); the real
- * `../dev/score-levels.js` function is wired in at `../shell/window.ts`. */
-export function createPermissionsController (ctx: SubsystemContext, levelOverrideFor: LevelOverrideFor = NO_OVERRIDE): PermissionsController {
+ * `softeningFor` defaults to never softening (ADR-0156-four-risk-levels-and-softening-by-web3-score); the real one is
+ * wired in at `../pages/start-internal-pages.ts`. */
+export function createPermissionsController (ctx: SubsystemContext, softeningFor: SofteningFor = NO_OVERRIDE): PermissionsController {
   const registry = new PermissionsRegistry()
   return {
     async list () {
       const broker = ctx.broker
-      return broker === undefined ? [] : await registry.list(broker, levelOverrideFor)
+      return broker === undefined ? [] : await registry.list(broker, softeningFor)
     },
     async forUrl (url) {
       const broker = ctx.broker
       if (broker === undefined) return null
       const origin = isolationKeyFromUrl(url)
       if (origin === null) return null
-      return await registry.forOrigin(broker, origin, levelOverrideFor(origin))
+      return await registry.forOrigin(broker, origin, softeningFor)
     },
     async revoke (origin, grantId) {
       const broker = ctx.broker
@@ -331,8 +339,8 @@ export function createPermissionsController (ctx: SubsystemContext, levelOverrid
       await broker.revoke(origin, grantId)
       // A revoke is the person's "no" to that capability, recorded the way a
       // declined install-consent row is, so that dialog does not ask for it
-      // again on the next launch. `app.requestGrant` never consults the
-      // record, so the app can still ask, and an accepted request retires it.
+      // again on the next launch. `app.requestGrant` refuses a recorded
+      // kind with no question until the key's card turns it on.
       if (revoked !== undefined) await addDeclinedCapability(broker, origin, revoked.capability)
     },
 

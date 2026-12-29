@@ -1,0 +1,174 @@
+{
+  "format": "orivon-link-scheme/1",
+  "scheme": "nostr",
+  "about": "Links to a Nostr profile or post.",
+  "maxLength": 4096,
+  "ascii": true,
+  "fragment": "refuse",
+  "path": {
+    "values": [
+      {
+        "bech32": {
+          "max": 4096,
+          "variant": "bech32",
+          "hrp": {
+            "npub": "npub"
+          },
+          "bytes": 32
+        }
+      },
+      {
+        "bech32": {
+          "max": 4096,
+          "variant": "bech32",
+          "hrp": {
+            "note": "note"
+          },
+          "bytes": 32
+        }
+      },
+      {
+        "bech32": {
+          "max": 4096,
+          "variant": "bech32",
+          "hrp": {
+            "nprofile": "nprofile"
+          },
+          "entries": {
+            "0": {
+              "bytes": 32
+            },
+            "1": {
+              "count": {
+                "max": 32
+              },
+              "text": "ascii",
+              "values": [
+                {
+                  "url": {
+                    "schemes": [
+                      "ws",
+                      "wss"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "bech32": {
+          "max": 4096,
+          "variant": "bech32",
+          "hrp": {
+            "nevent": "nevent"
+          },
+          "entries": {
+            "0": {
+              "bytes": 32
+            },
+            "1": {
+              "count": {
+                "max": 32
+              },
+              "text": "ascii",
+              "values": [
+                {
+                  "url": {
+                    "schemes": [
+                      "ws",
+                      "wss"
+                    ]
+                  }
+                }
+              ]
+            },
+            "2": {
+              "count": {
+                "max": 1
+              },
+              "bytes": 32
+            },
+            "3": {
+              "count": {
+                "max": 1
+              },
+              "bytes": 4
+            }
+          }
+        }
+      },
+      {
+        "bech32": {
+          "max": 4096,
+          "variant": "bech32",
+          "hrp": {
+            "naddr": "naddr"
+          },
+          "entries": {
+            "0": {
+              "text": "utf8"
+            },
+            "1": {
+              "count": {
+                "max": 32
+              },
+              "text": "ascii",
+              "values": [
+                {
+                  "url": {
+                    "schemes": [
+                      "ws",
+                      "wss"
+                    ]
+                  }
+                }
+              ]
+            },
+            "2": {
+              "bytes": 32
+            },
+            "3": {
+              "bytes": 4
+            }
+          }
+        }
+      }
+    ]
+  },
+  "query": "none",
+  "vectors": {
+    "handed": [
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg",
+      "NOSTR:NPUB10ELFCS4FR0L0R8AF98JLMGDH9C8TCXJVZ9QKW038JS35MP4DMA8QZVJPTG",
+      "nostr:note1424242424242424242424242424242424242424242424242424qv3q9y6",
+      "nostr:nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8gprpmhxue69uhhyetvv9ujuetcv9khqmr99acxzargqyghwumn8ghj7arhduhx27rpd4cxceggw4v7u",
+      "nostr:nprofile1qqsrhuxx8l9ex335q7he0f09aej04zpazpl0ne2cgukyawd24mayt8g2lcy6q",
+      "nostr:nevent1qqs242424242424242424242424242424242424242424242424242sprpmhxue69uhhyetvv9ujuetcv9khqmr99acxzargqgs8ul5ug253hlh3n75jne0a5xmjur4urfxpzst88cnegg6ds6ka7nsrqsqqqqqpkk4e5w",
+      "nostr:nevent1qqs242424242424242424242424242424242424242424242424242s7c3tw2",
+      "nostr:naddr1qq9x67fdv9e8g6trd3jszxrhwden5te0wfjkccte9ejhsctdwpkx2tmsv96xsq3q0elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qxpqqqp65wksa0nv",
+      "nostr:naddr1qqqqygr706wy92gmlmcel2ffuh76rdewp67p5nq3g9nnufu5ydxcdtwlfcpsfllllllskhlmnd"
+    ],
+    "kept": [],
+    "refused": [
+      "nostr:nsec10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qw6eqda",
+      "nostr:nrelay1waehxw309aezuetcv9khqmr9ckq9nk",
+      "nostr:7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e",
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qhszdw2",
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9q8tcxjvz9qkw038js35mp4dma8qzvjptg",
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg/",
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg?relay=wss://r.example",
+      "nostr:npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg#x",
+      "nostr://npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg",
+      "nostr:npub106wy92gmlmcel2ffuh76rdewp67p5nq3g9nnufu5ydxcdtwlfc2m2up3",
+      "nostr:nprofile1qqs8ul5ug253hlh3n75jne0a5xmjur4urfxpzst88cnegg6ds6ka7nspz458garswvaz7tmjv4kxz7fwv4uxzmtsd3jsfkd78c",
+      "nostr:nprofile1qqs8ul5ug253hlh3n75jne0a5xmjur4urfxpzst88cnegg6ds6ka7nspr4mhxue69uhh2um9wga8qctnwdq8yetvv9ujuetcv9khqmr94p6s2w",
+      "nostr:nprofile1qqs8ul5ug253hlh3n75jne0a5xmjur4urfxpzst88cnegg6ds6ka7nspp9qswmsx4h",
+      "nostr:nevent1qqs242424242424242424242424242424242424242424242424242szypl8a8zz4ydlauvl4y57tldpkuhqa0q6fsg5zee7y72zxnvx4h05uq3q80cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkws2uu7k2",
+      "nostr:naddr1qqqkzqcyqqq823cuwdac7",
+      "nostr:naddr1qqp0llszypl8a8zz4ydlauvl4y57tldpkuhqa0q6fsg5zee7y72zxnvx4h05uqcyqqq823clmlk9m"
+    ],
+    "asks": []
+  }
+}

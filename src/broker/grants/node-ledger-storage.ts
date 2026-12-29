@@ -4,7 +4,7 @@
 
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomic } from '../adapters/atomic-write.js'
+import { writeFileBehind } from '../adapters/write-behind.js'
 import { originHash } from './origin-hash.js'
 import type { LedgerStorage, PersistedApp, PersistedGrant, PersistedPick } from './ledger-storage.js'
 
@@ -29,7 +29,8 @@ function rollbackAckPath (userDataPath: string, origin: string): string {
   return join(originGrantsDir(userDataPath, origin), 'rollback-ack.json')
 }
 
-function grantsPath (userDataPath: string, origin: string): string {
+/** The file one origin's or principal's grants are in; exported for whoever must tell a rewrite of it from no change. */
+export function grantsPath (userDataPath: string, origin: string): string {
   return join(originGrantsDir(userDataPath, origin), 'grants.json')
 }
 
@@ -152,7 +153,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
     },
     writeVersionFloor: (origin, versionFloor) => {
       mkdirSync(originGrantsDir(userDataPath, origin), { recursive: true })
-      writeFileAtomic(floorPath(userDataPath, origin), JSON.stringify({ versionFloor }))
+      writeFileBehind(floorPath(userDataPath, origin), JSON.stringify({ versionFloor }))
     },
     deleteVersionFloor: (origin) => {
       try {
@@ -186,7 +187,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
     },
     writeAcknowledgedRollbackVersion: (origin, version) => {
       mkdirSync(originGrantsDir(userDataPath, origin), { recursive: true })
-      writeFileAtomic(rollbackAckPath(userDataPath, origin), JSON.stringify({ acknowledgedVersion: version }))
+      writeFileBehind(rollbackAckPath(userDataPath, origin), JSON.stringify({ acknowledgedVersion: version }))
     },
     deleteAcknowledgedRollbackVersion: (origin) => {
       try {
@@ -216,7 +217,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
     },
     writeDeclinedCapabilities: (origin, capabilities) => {
       mkdirSync(originGrantsDir(userDataPath, origin), { recursive: true })
-      writeFileAtomic(declinedCapabilitiesPath(userDataPath, origin), JSON.stringify({ capabilities }))
+      writeFileBehind(declinedCapabilitiesPath(userDataPath, origin), JSON.stringify({ capabilities }))
     },
     deleteDeclinedCapabilities: (origin) => {
       try {
@@ -268,7 +269,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
         grants,
         ...(current?.pickedPaths === undefined ? {} : { pickedPaths: current.pickedPaths })
       }
-      writeFileAtomic(grantsPath(userDataPath, origin), JSON.stringify(file))
+      writeFileBehind(grantsPath(userDataPath, origin), JSON.stringify(file))
     },
 
     readPersistedApp: (origin) => {
@@ -298,7 +299,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
         grants: current?.grants ?? {},
         pickedPaths
       }
-      writeFileAtomic(grantsPath(userDataPath, origin), JSON.stringify(file))
+      writeFileBehind(grantsPath(userDataPath, origin), JSON.stringify(file))
     },
     deletePickedPaths: (origin) => {
       // No file to delete outright, unlike deleteGrants -- this file may
@@ -308,7 +309,7 @@ export function nodeLedgerStorage (userDataPath: string): LedgerStorage {
       if (current === null || current.pickedPaths === undefined) return
       const { pickedPaths, ...rest } = current
       void pickedPaths
-      writeFileAtomic(grantsPath(userDataPath, origin), JSON.stringify(rest))
+      writeFileBehind(grantsPath(userDataPath, origin), JSON.stringify(rest))
     },
 
     listPersistedOrigins: () => {

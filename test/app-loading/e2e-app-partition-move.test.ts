@@ -75,6 +75,15 @@ it('[app:app-storage-survives-an-update] an installed app finds its stored data 
 
     const second = await launchShell({ reuseProfile: profile })
     live = second.app
+    // The worker the first launch installed answers this launch's first navigation. A navigation that has to start
+    // it can have Chromium start it inside the page's own, still empty, renderer process, where it never reports
+    // started and the page never commits. A person's browser has the worker running by then, so start it first:
+    // this also proves the move kept its registration.
+    const scope = await second.app.evaluate(async ({ session }, { partition, origin }) => {
+      const worker = await session.fromPartition(partition).serviceWorkers.startWorkerForScope(`${origin}/`)
+      return worker.scope
+    }, { partition: partitionFor(ORIGIN), origin: ORIGIN })
+    expect(scope, 'the worker the first launch installed is found in the moved folder').toBe(`${ORIGIN}/`)
     const again = await visitAfterRelaunch(second.app, second.chrome, `${ORIGIN}/`)
     const read = await again.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {

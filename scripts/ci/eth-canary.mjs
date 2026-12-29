@@ -1,5 +1,5 @@
 /**
- * Runs the live `.eth` spec (test/web3/e2e-eth-live.test.ts) once per setting a person's computer can have, one after
+ * Runs the live `.eth` spec (src/packages/helios/e2e/e2e-eth-live.test.ts) once per setting a person's computer can have, one after
  * another, each on a fresh profile, and writes the table of what opened. .github/workflows/eth-canary.yml runs it
  * on Linux, Windows and macOS after the e2e build.
  *
@@ -27,7 +27,7 @@ import { SITES } from './eth-canary-sites.mjs'
 import { SIGN_IN } from './eth-canary-proxy-server.mjs'
 import { readLocalProxyFault, startLocalProxy, systemProxyCommands, systemProxySet } from './eth-canary-system-proxy.mjs'
 
-const SPEC = 'test/web3/e2e-eth-live.test.ts'
+const SPEC = 'src/packages/helios/e2e/e2e-eth-live.test.ts'
 const SPEC_TIMEOUT_MS = 20 * 60_000
 /** How far the clock may be from what was set before the row is reported as not applied: half the smallest row, so a clock put right again never passes it. */
 const CLOCK_TOLERANCE_MS = 15_000

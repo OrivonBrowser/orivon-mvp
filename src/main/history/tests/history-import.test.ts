@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { HistoryService } from '../history-service.js'
 import { importHistoryRows, MAX_IMPORTED_PAGES, selectImportRows } from '../history-import.js'
 import { SqliteHistoryStore } from '../sqlite-history-store.js'
@@ -8,15 +10,24 @@ const NOW = 1000 * DAY
 const row = (url: string, lastVisit: number, extra: { title?: string, visitCount?: number } = {}) => ({ url, title: extra.title ?? url, lastVisit, visitCount: extra.visitCount ?? 1 })
 
 describe('selectImportRows', () => {
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
   const select = (rows: ReturnType<typeof row>[], retentionDays: number | null = null, limit = 100) => selectImportRows(rows, { now: NOW, retentionDays, limit })
 
   it('keeps the addresses the recorder keeps, and drops the rest', () => {
+    ADDRESSES.claimSchemes(ipfsClaims())
     const kept = select([
       row('https://a.test/', NOW - 1), row('http://b.test/', NOW - 2), row('ipfs://bafy/x', NOW - 3), row('ipns://k/y', NOW - 4),
       row('javascript:alert(1)', NOW - 5), row('file://nas/share/passwd', NOW - 6), row('chrome://settings', NOW - 7), row('about:blank', NOW - 8),
       row('orivon://history', NOW - 9), row('data:text/html,hi', NOW - 10), row('not a url', NOW - 11), row('view-source:https://a.test/', NOW - 12)
     ])
     expect(kept.map((entry) => entry.url)).toEqual(['https://a.test/', 'http://b.test/', 'ipfs://bafy/x', 'ipns://k/y'])
+  })
+
+  it('keeps an address of a scheme only while an integration serves it', () => {
+    const rows = [row('https://a.test/', NOW - 1), row('ipfs://bafy/x', NOW - 2), row('mynet://hello/x', NOW - 3)]
+    expect(select(rows).map((entry) => entry.url)).toEqual(['https://a.test/'])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(select(rows).map((entry) => entry.url)).toEqual(['https://a.test/', 'ipfs://bafy/x', 'mynet://hello/x'])
   })
 
   it('drops a visit in the future, one before the window, and a time that is not a time', () => {

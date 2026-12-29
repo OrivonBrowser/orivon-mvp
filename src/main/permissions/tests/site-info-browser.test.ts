@@ -3,7 +3,7 @@ import { browserTunnel, NO_BROWSER } from '../site-info-browser.js'
 import type { BrowserTunnelFacts } from '../site-info-browser.js'
 
 const PROXY = { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
-const facts = (over: Partial<BrowserTunnelFacts> = {}): BrowserTunnelFacts => ({ everywhere: false, defaultKind: 'nym', nodes: false, unreadable: false, blocked: {}, proxy: PROXY, tabs: [], ...over })
+const facts = (over: Partial<BrowserTunnelFacts> = {}): BrowserTunnelFacts => ({ everywhere: false, defaultKind: 'nym', nodes: false, unreadable: false, blocked: {}, proxy: PROXY, tabs: [], tunnels: [], ...over })
 
 describe('the tunnel of the whole browser, as the Browser-wide panel shows it', () => {
   it('is on no tunnel while the whole browser is not on one, whatever the default is', () => {
@@ -21,8 +21,14 @@ describe('the tunnel of the whole browser, as the Browser-wide panel shows it', 
 
   it('carries the nodes, the blocked tunnels, the proxy and the tabs with a choice as they were given, and the route only when there is one', () => {
     const tabs = [{ title: 'News', choice: 'direct' as const }]
-    expect(browserTunnel(facts({ nodes: true, blocked: { socks5: 'no-proxy' }, tabs }))).toEqual({ via: null, defaultKind: 'nym', nodes: true, blocked: { socks5: 'no-proxy' }, proxy: PROXY, unreadable: false, tabs })
+    expect(browserTunnel(facts({ nodes: true, blocked: { socks5: 'no-proxy' }, tabs }))).toEqual({ via: null, defaultKind: 'nym', nodes: true, blocked: { socks5: 'no-proxy' }, proxy: PROXY, unreadable: false, tabs, tunnels: [] })
     expect(browserTunnel(facts({ everywhere: true, route: 'down' })).route).toBe('down')
+  })
+
+  it('carries the names of the nodes that run here as they were given: none while no network node runs, an empty list while some run and none says it runs here', () => {
+    expect(browserTunnel(facts())).not.toHaveProperty('nodeNames')
+    expect(browserTunnel(facts({ nodeNames: [] }))).toMatchObject({ nodeNames: [] })
+    expect(browserTunnel(facts({ nodeNames: ['Alpha', 'Beta'] }))).toMatchObject({ nodeNames: ['Alpha', 'Beta'] })
   })
 
   it('has no tabs and no settings of its own when nothing was injected', () => {

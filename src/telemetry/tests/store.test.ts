@@ -15,8 +15,9 @@ const nextFixed = (): string => STREAM
 const emptyDisk: TelemetryDisk = {
   stream: STREAM,
   accounting: initialState,
+  packages: {},
   history: initialHistoryState,
-  schedules: { usage: initialKindSchedule, sites: initialKindSchedule }
+  schedules: { usage: initialKindSchedule, sites: initialKindSchedule, packages: initialKindSchedule }
 }
 
 const usage: UsagePayload = {
@@ -29,10 +30,12 @@ describe('parseTelemetryFile / serializeTelemetryFile', () => {
     const disk: TelemetryDisk = {
       stream: 'c3'.repeat(16),
       accounting: { ...initialState, perSite: { '2026-09': { 'web3:a.eth': 4.5 } }, currentSite: 'web3:a.eth', lastAccountedAt: 12345 },
+      packages: { '2026-09': { 'com.example.tool': { installed: true, days: [3, 9] } } },
       history: { entries: [{ payload: usage, sentAtMs: 999 }] },
       schedules: {
         usage: { offsetPeriod: '2026-09', offsetMs: 5, lastSentAtMs: 7, closedPeriod: '2026-08' },
-        sites: initialKindSchedule
+        sites: initialKindSchedule,
+        packages: { offsetPeriod: '2026-09', offsetMs: 9, lastSentAtMs: 8, closedPeriod: undefined }
       }
     }
     expect(parseTelemetryFile(serializeTelemetryFile(disk), nextFixed)).toEqual(disk)
@@ -73,7 +76,7 @@ describe('parseTelemetryFile / serializeTelemetryFile', () => {
 
   it('does not read a consent or an install ID out of the profile file: both are system-wide', () => {
     const parsed = parseTelemetryFile(JSON.stringify({ stream: STREAM, consent: 'accepted', installId: 'old', country: 'IT' }), nextFixed)
-    expect(Object.keys(parsed).sort()).toEqual(['accounting', 'history', 'schedules', 'stream'])
+    expect(Object.keys(parsed).sort()).toEqual(['accounting', 'history', 'packages', 'schedules', 'stream'])
     expect(JSON.parse(serializeTelemetryFile(parsed))).not.toHaveProperty('consent')
   })
 })

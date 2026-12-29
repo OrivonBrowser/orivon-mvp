@@ -5,7 +5,7 @@ import type { PaneRect, WindowSize } from './bubble-geometry.js'
 import { linkText } from './link-status-view.js'
 import type { BubbleSide, LinkStatusView } from './link-status-view.js'
 import type { OverlayAnchor } from '../overlays/overlay-types.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 
 /** How long a bubble outlives its link: the pointer crossing the gap between two links keeps one bubble instead of flickering. */
 export const HIDE_DELAY_MS = 120
@@ -70,7 +70,7 @@ export class LinkStatus {
       return
     }
     // The address as the address bar shows it, before it is cut: what a link says before an @ is not where it goes.
-    const text = linkText(BUILTIN_ADDRESSES.displayUrl(url))
+    const text = linkText(ADDRESSES.displayUrl(url))
     const pane = tab.pane()
     const window = this.ports.window()
     if (window === undefined || this.ports.suppressed()) {

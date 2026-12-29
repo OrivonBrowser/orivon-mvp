@@ -30,7 +30,7 @@ export interface PanelHostLike {
 
 /** One panel page: the view that draws it, and what its owner can do to it. */
 export interface PanelPage {
-  readonly view: PanelGuest['view']
+  readonly view: NonNullable<PanelGuest['view']>
   /** Settles when the first load has ended, whether or not it worked. */
   readonly ready: Promise<void>
   /** Settles once the page's contents are gone. */

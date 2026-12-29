@@ -27,9 +27,9 @@ function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'l
   const hosts: SetupHost[] = []
   const callers: Array<DialogCaller | undefined> = []
   const run = vi.fn(async (_origin: string, _url: string, caller: DialogCaller | undefined, host: SetupHost, _signal?: AbortSignal): Promise<FirstVisitResult> => { hosts.push(host); callers.push(caller); return options.result ?? { outcome: 'left' } })
-  const visit: FirstVisit = { kindOf: async () => options.kind ?? 'first', run: run as unknown as FirstVisit['run'], resume: async () => {}, notLetIn: () => undefined, askAgain: async () => true }
+  const visit: FirstVisit = { kindOf: async () => options.kind ?? 'first', run: run as unknown as FirstVisit['run'], resume: async () => 0, notLetIn: () => undefined, declaredBy: () => undefined, askAgain: async () => true, forget: async () => {} }
   const screens: TabScreens = {
-    cover: vi.fn(), reloadFresh: vi.fn(),
+    cover: vi.fn(), reloadFresh: vi.fn(), endWhenReady: vi.fn(),
     blank: vi.fn(async () => {}), sheet: async () => 'leave', end: vi.fn(), moved: () => options.moved === true, pageLoaded: async () => {}, signal: new AbortController().signal, tab: () => ({ window: {}, tabId: 't' }) as never,
     navigate: vi.fn(), leavePage: vi.fn(), stop: vi.fn()
   }
@@ -133,5 +133,24 @@ describe('createManifestHintListener: the first visit', () => {
     leaves.listener(frameFor(APP), `${APP}/.well-known/orivon.json`)
     await flush()
     expect(leaves.callers[0]!.stillOn(APP)).toBe(false)
+  })
+
+  it('follows the tab from the moment of the hint, before the origin is looked up', () => {
+    const order: string[] = []
+    const visit = { kindOf: async () => { order.push('looked up'); return 'known' as const } } as unknown as FirstVisit
+    const screens = { end: () => { order.push('ended') } } as unknown as TabScreens
+    const listener = createManifestHintListener(vi.fn<InstallApp>(async () => REJECTED), undefined, undefined, undefined, { firstVisit: () => visit, screensFor: () => { order.push('screens'); return screens } })
+    listener(frameFor(APP), `${APP}/.well-known/orivon.json`)
+    expect(order.slice(0, 2)).toEqual(['screens', 'looked up'])
+  })
+
+  it('is no longer there once the tab shows a document of another origin, whatever its screens saw', async () => {
+    const { listener, callers } = rig()
+    const event = frameFor(APP)
+    listener(event, `${APP}/.well-known/orivon.json`)
+    await flush()
+    expect(callers[0]!.stillOn(APP)).toBe(true)
+    ;(event.sender as unknown as { mainFrame: unknown }).mainFrame = frameFor('https://elsewhere.example').senderFrame
+    expect(callers[0]!.stillOn(APP)).toBe(false)
   })
 })

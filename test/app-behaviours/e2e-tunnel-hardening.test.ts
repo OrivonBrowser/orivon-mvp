@@ -22,11 +22,12 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerAndRead, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 
 const PLAIN = 'plain.socks.test'
 const OFF = 'off.socks.test'
 const APP_ORIGIN = 'https://tunnel-hardening-e2e.orivon.test'
-const ROUTE_CHOICE = '.app-card:has-text("tunnel-hardening") .app-route select'
+const ROUTE_CHOICE = 'li.w3s-site:has-text("tunnel-hardening") .app-route select'
 
 interface Hosted { port: number, hits: number, close: () => Promise<void> }
 
@@ -138,6 +139,7 @@ async function openApps (): Promise<Page> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
   const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
+  await openWeb3site(settings, 'tunnel-hardening')
   await settings.waitForSelector(ROUTE_CHOICE)
   return settings
 }

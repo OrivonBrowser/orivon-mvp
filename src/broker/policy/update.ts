@@ -302,6 +302,9 @@ const ORIGIN_SHAPED = /^https?:\/\//
 /** A `devices.hid` filter's canonical string (contracts/devices.ts): it leads with a vendor and has no host or port to compare. */
 const HID_SHAPED = /^vendor=[0-9a-f]{4}(?:,|$)/
 
+/** A program's name (`native.run`'s pattern): no host, port or origin to compare. */
+const PROGRAM_SHAPED = /^[a-z][a-z0-9-]*$/
+
 /**
  * True if everything `requested` authorises is already authorised by
  * `granted`.
@@ -337,6 +340,8 @@ export function covers (granted: Pattern, requested: Pattern): boolean {
   if (ORIGIN_SHAPED.test(granted) || ORIGIN_SHAPED.test(requested)) return granted === requested
   // A hid filter has no subset structure this grammar understands: equal strings only, so a changed filter asks again.
   if (HID_SHAPED.test(granted) || HID_SHAPED.test(requested)) return granted === requested
+  // A program name covers itself and nothing else.
+  if (PROGRAM_SHAPED.test(granted) || PROGRAM_SHAPED.test(requested)) return granted === requested
 
   const from = parseForCoverage(granted)
   const to = parseForCoverage(requested)

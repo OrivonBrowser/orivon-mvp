@@ -26,6 +26,22 @@ describe('the default-browser test seam', () => {
     expect(await recordingHost('default').isDefault('http')).toBe(true)
   })
 
+  it('keeps an answer for each scheme other than the web ones, so a press for one never reads as taken for another', async () => {
+    const accepting = recordingHost('can-set')
+    expect(await accepting.isDefault('fixproto')).toBe(false)
+    expect(accepting.setDefault('fixproto')).toBe(true)
+    expect(await accepting.isDefault('fixproto')).toBe(true)
+    expect(await accepting.isDefault('fixdocs')).toBe(false)
+    expect(await accepting.isDefault('http'), 'the web protocols are not affected').toBe(false)
+    expect(accepting.recording.setDefault).toEqual(['fixproto'])
+
+    const declining = recordingHost('declined')
+    expect(declining.setDefault('fixproto')).toBe(false)
+    expect(await declining.isDefault('fixproto')).toBe(false)
+
+    expect(await recordingHost('default').isDefault('fixproto')).toBe(true)
+  })
+
   it('takes the platform it is given, so the code that branches on the system takes the real path', async () => {
     expect(recordingHost('can-set', 'win32').platform).toBe('win32')
     expect(recordingHost('can-set').platform).toBe(process.platform)

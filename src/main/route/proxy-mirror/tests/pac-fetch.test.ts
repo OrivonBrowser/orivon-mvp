@@ -53,12 +53,12 @@ describe('the fetch of the system\'s proxy script', () => {
     expect(await fetcher(state)(ADDRESS)).toBe(SCRIPT)
   })
 
-  it('asks for the address with no credentials, no cache and a signal that ends it', async () => {
+  it('asks for the address with no credentials, no cache, no redirect followed and a signal that ends it', async () => {
     const state = fake(() => reply(SCRIPT))
     await fetcher(state)(ADDRESS)
     expect(state.calls).toHaveLength(1)
     expect(state.calls[0]?.url).toBe(ADDRESS)
-    expect(state.calls[0]?.init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+    expect(state.calls[0]?.init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'error' })
     expect(state.calls[0]?.init?.signal).toBeInstanceOf(AbortSignal)
   })
 
@@ -206,6 +206,15 @@ describe('the fetch of the system\'s proxy script', () => {
       expect(await failure(async () => await fetcher(state)(ADDRESS))).toBe('network')
     })
 
+    it('a redirect, which is refused where it is met so that the host it names is never asked for', async () => {
+      const state = fake((_url, init) => {
+        if (init?.redirect === 'error') throw new TypeError('Attempted to redirect, but redirect policy was \'error\'')
+        return reply(SCRIPT)
+      })
+      expect(await failure(async () => await fetcher(state)(ADDRESS))).toBe('redirect')
+      expect(state.calls).toHaveLength(1)
+    })
+
     it('an answer that comes from a final address that is not http or https', async () => {
       const state = fake(() => { const response = reply(SCRIPT); Object.defineProperty(response, 'url', { value: 'ftp://127.0.0.1/proxy.pac' }); return response })
       expect(await failure(async () => await fetcher(state)(ADDRESS))).toBe('scheme')
@@ -234,6 +243,9 @@ describe('the fetch of the system\'s proxy script', () => {
     })
   })
 
+  /** The stack of `error` without the checkout's own folder, whose name can hold any word, `secret` among them. */
+  const stackOf = (error: unknown): string => ((error as Error).stack ?? '').replaceAll(process.cwd(), '')
+
   it('carries neither the address nor the text in any failure', async () => {
     const address = 'https://secret-host.test/secret-path.pac'
     const cases: Array<() => Fake> = [
@@ -247,7 +259,7 @@ describe('the fetch of the system\'s proxy script', () => {
         await fetcher(make())(address)
         throw new Error('the fetch did not fail')
       } catch (error) {
-        const text = `${String(error)} ${JSON.stringify(error)} ${(error as Error).stack ?? ''}`
+        const text = `${String(error)} ${JSON.stringify(error)} ${stackOf(error)}`
         expect(text).not.toContain('secret')
         expect(text).not.toContain('example')
       }
@@ -257,7 +269,7 @@ describe('the fetch of the system\'s proxy script', () => {
         await fetcher(fake(() => reply(SCRIPT)))(bad)
         throw new Error('the fetch did not fail')
       } catch (error) {
-        expect(`${String(error)} ${(error as Error).stack ?? ''}`).not.toContain('secret')
+        expect(`${String(error)} ${stackOf(error)}`).not.toContain('secret')
       }
     }
   })

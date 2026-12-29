@@ -3,6 +3,7 @@
 // Settings. Its page opens a website whose name the SOCKS5 fixture knows and a decoy on the same port on loopback also
 // answers (the browser resolves that name to loopback, as this machine would answer an unknown one): a page that went
 // through the tunnel shows the real server's title and the decoy sees nothing, a page that went direct shows the decoy's.
+// An address Orivon loads itself is the fixture protocol's (test/apps/integrations/fixture-protocol/), added to the browser first.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-leaving.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,19 +16,28 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Manifest } from '../../src/contracts/index.js'
+import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { ipfsGatewayEnv } from '../support/ipfs-gateway-names.js'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, delay, tabViews, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { outcome, startInstall } from '../integrations/install-seam-support.js'
+import { NAME_A, ORIGIN_A, SITE_A } from '../integrations/protocol-support.js'
+import { SITE_PUBLISHER, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const ORIGIN = 'https://routed-leaving-e2e.orivon.test'
 const OTHER = 'https://routed-leaving-other-e2e.orivon.test'
 const SITE_NAME = 'site.socks.test'
 const SETTINGS_URL_PREFIX = 'orivon://settings'
-const choiceOf = (name: string): string => `.app-card:has-text("${name}") .app-route select`
+/** An address of the fixture protocol's scheme: the browser loads it itself. */
+const SERVED_ADDRESS = 'fixproto://hello/'
+const choiceOf = (name: string): string => `li.w3s-site:has-text("${name}") .app-route select`
 
 const APP_HTML = `<!doctype html><title>routed leaving</title><body>
 <a id="same" href="/other.html">same origin</a>
@@ -79,7 +89,15 @@ beforeAll(async () => {
   socks = await startSocks5Fixture({ preferAuth: true, names: { [`${SITE_NAME}:${String(sitePort)}`]: { host: '127.0.0.1', port: real.port } } })
   cleanups.push(() => decoy.close(), () => real.close(), async () => { await socks.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
 
+  // The site that offers the protocol, read from the fixture gateway under a name, as any site is.
+  const rig = await startRig({ a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A })) }, {})
+  cleanups.push(async () => { await rig.close() })
   const launched = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE_A]: { contenthash: `ipfs://${rig.gateway.roots['a']!}`, owner: SITE_PUBLISHER } }),
+      ...ipfsGatewayEnv(rig.gateway),
+      ORIVON_TEST_DOH: `${rig.gateway.url}/dns-query`
+    },
     // This rule replaces the hermetic one: the site's name reaches loopback (the decoy) if a request is not sent to the proxy, everything else is refused.
     args: [`--host-resolver-rules=MAP ${SITE_NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
@@ -89,6 +107,13 @@ beforeAll(async () => {
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
+  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
+  if (!listening) throw new Error('the verifier host never reported listening')
+  // The protocol is added the way a person adds it: the browser then serves its scheme.
+  await startInstall(app, ORIGIN_A)
+  await waitQuestion(app, 90_000)
+  await answerQuestion(app, 'Add to browser')
+  expect((await outcome(app, 1)).outcome, 'the protocol is added').toBe('installed')
 
   for (const [origin, name] of [[ORIGIN, 'routed-leaving-e2e'], [OTHER, 'routed-leaving-other-e2e']] as const) {
     const manifest: Manifest = {
@@ -147,6 +172,7 @@ async function openSettings (): Promise<Page> {
 
 async function switchRoute (name: string, on: boolean): Promise<void> {
   const settings = await openSettings()
+  await openWeb3site(settings, name)
   await settings.waitForSelector(choiceOf(name))
   // The app is on the proxy (the tunnel of this spec) or on none.
   const chosen = async (): Promise<string> => await settings.locator(choiceOf(name)).inputValue()
@@ -196,7 +222,7 @@ it('[app:routed-app-asks-before-opening-a-website] asks, in the window, whether 
   const panel = await waitQuestion(app)
   const said = await readQuestion(panel)
   expect(said.message).toBe(`${ORIGIN} wants to open http://${SITE_NAME}:${String(sitePort)}.`)
-  expect(said.detail).toBe('Your tunnel is on for this app. Open the page through your tunnel, or directly?')
+  expect(said.detail).toBe('Your tunnel is on for this site. Open the page through your tunnel, or directly?')
   expect([...said.buttons].sort()).toEqual(['Cancel', 'Directly', 'Through my tunnel'])
   expect((await tabIds(chrome)).length, 'nothing opened while the question is open').toBe(before)
   expect(proxied() + decoyHits).toBe(0)
@@ -299,6 +325,7 @@ it('[app:routed-app-asks-before-opening-a-website] another installed app whose r
   await expectTab(`${OTHER}/`, 'routed leaving')
 
   const settings = await openSettings()
+  await openWeb3site(settings, 'routed-leaving-other-e2e')
   await settings.waitForSelector(choiceOf('routed-leaving-other-e2e'))
   expect(await settings.locator(choiceOf('routed-leaving-other-e2e')).inputValue(), 'the other app is on the proxy of the app that opened it').toBe('socks5')
 
@@ -323,15 +350,15 @@ it('[app:routed-app-asks-before-opening-a-website] a document the app made for i
   expect(decoyHits, 'and nothing went direct').toBe(hits)
 }, 3 * QA_TEST_TIMEOUT_MS)
 
-it('[app:routed-app-asks-before-opening-a-website] a page Orivon loads itself (ipfs://) is asked about with no tunnel button, and Cancel loads nothing', async () => {
+it('[app:routed-app-asks-before-opening-a-website] a page Orivon loads itself (a protocol integration\'s address) is asked about with no tunnel button, and Cancel loads nothing', async () => {
   appPage = await openApp()
   const tabs = (await tabIds(chrome)).length
   const asked = proxied()
   const hits = decoyHits
-  await clickOpen('navigate', 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')
+  await clickOpen('navigate', SERVED_ADDRESS)
   const panel = await waitQuestion(app)
   const said = await readQuestion(panel)
-  expect(said.message).toBe(`${ORIGIN} wants to open ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.`)
+  expect(said.message).toBe(`${ORIGIN} wants to open fixproto://hello.`)
   expect(said.detail).toBe('Orivon loads this page itself, so it cannot go through your tunnel yet.')
   expect([...said.buttons].sort()).toEqual(['Cancel', 'Directly'])
   await panel.waitForSelector('.q:not(.arming)')
@@ -366,4 +393,30 @@ it('[app:routed-app-asks-before-opening-a-website] while a question from the app
   await waitQuestion(app)
   await answerQuestion(app, 'Cancel')
   expect(await waitFor(async () => await questionGone(app))).toBe(true)
+}, 3 * QA_TEST_TIMEOUT_MS)
+
+it('[app:routed-app-asks-before-opening-a-website] a window of its own that the app opens stays in the tunnel, and so does where its page goes next and what it opens', async () => {
+  appPage = await openApp()
+  const hits = decoyHits
+  const pageAt = (address: string): Page | undefined => app.windows().find((page) => page.url() === address && !page.isClosed())
+  const proxiedAt = async (address: string): Promise<Page> => {
+    expect(await waitFor(async () => await pageAt(address)?.title().catch(() => '') === 'proxied'), `${address} came through the tunnel`).toBe(true)
+    return pageAt(address) as Page
+  }
+  await appPage.evaluate((address) => { window.open(address, '_blank', 'width=420,height=300') }, siteUrl('/window'))
+  await answerQuestion(app, 'Open')
+  const own = await proxiedAt(siteUrl('/window'))
+
+  // The page lets go of the app and moves on by itself.
+  await own.evaluate((address) => { window.opener = null; location.href = address }, siteUrl('/next'))
+  const moved = await proxiedAt(siteUrl('/next'))
+  await delay(1000)
+  await moved.evaluate((address) => { (document.getElementById('popup') as HTMLButtonElement).onclick = () => { window.open(address, '_blank', 'noopener') } }, siteUrl('/after'))
+  await pressInPage(moved, '#popup')
+  const after = await proxiedAt(siteUrl('/after'))
+  await delay(1000)
+  expect(await questionGone(app), 'nothing left the tunnel, so nothing was asked').toBe(true)
+  expect(decoyHits, 'and nothing went direct').toBe(hits)
+  await after.evaluate(() => { window.close() })
+  await pageAt(siteUrl('/next'))?.evaluate(() => { window.close() })
 }, 3 * QA_TEST_TIMEOUT_MS)

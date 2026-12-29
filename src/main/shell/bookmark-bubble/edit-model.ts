@@ -2,6 +2,7 @@
 // every field of a command comes from a page, so each is checked here before the store sees it.
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
 import type { BookmarkNode } from '../../browsing/bookmark-types.js'
+import { addressIsPending } from '../tab-address.js'
 import type { TabState } from '../tab-types.js'
 
 export type EditStore = Pick<BookmarkStore, 'node' | 'path' | 'folders' | 'findByUrl' | 'addFolder' | 'update' | 'move' | 'remove' | 'importTree' | 'fillMissingFavicon'>
@@ -101,10 +102,10 @@ export function folderNameForToday (date: Date, locale?: string): string {
 
 export interface TabToBookmark { url: string, title: string, favicon: string | null }
 
-/** The tabs "Bookmark all tabs" saves, in strip order: every tab that is showing a site. The new-tab page and the shell's own pages have none. */
+/** The tabs "Bookmark all tabs" saves, in strip order: every tab that is showing a site. The new-tab page and the shell's own pages have none, nor has a tab whose bar names an address still loading. */
 export function tabsToBookmark (tabs: readonly TabState[], faviconFor: (id: string) => string | null): TabToBookmark[] {
   return tabs
-    .filter((tab) => !tab.isNewTab && !tab.isInternal && tab.url !== '')
+    .filter((tab) => !tab.isNewTab && !tab.isInternal && tab.blankPage !== true && tab.url !== '' && !addressIsPending(tab))
     .map((tab) => ({ url: tab.url, title: tab.title.length > 0 ? tab.title : tab.url, favicon: faviconFor(tab.id) }))
 }
 

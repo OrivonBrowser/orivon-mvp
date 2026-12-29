@@ -107,6 +107,46 @@ describe('the pop-up blocker', () => {
   })
 })
 
+describe('the person\'s own input, read apart from the verdict', () => {
+  it('is true right after a click or key press and false before one, or long after', () => {
+    const { blocker, tab, advance } = rig()
+    expect(blocker.personInput(tab)).toBe(false)
+    tab.input('mouseDown')
+    expect(blocker.personInput(tab)).toBe(true)
+    advance(POPUP_INPUT_WINDOW_MS + 1)
+    expect(blocker.personInput(tab)).toBe(false)
+  })
+
+  it('spends nothing when read, and is spent by `spendInput` or by the window the verdict let through', () => {
+    const { blocker, tab } = rig()
+    tab.input('keyDown')
+    expect(blocker.personInput(tab)).toBe(true)
+    expect(blocker.personInput(tab)).toBe(true)
+    blocker.spendInput(tab)
+    expect(blocker.personInput(tab)).toBe(false)
+    tab.input('mouseDown')
+    expect(blocker.check(tab, PAGE, 'https://pay.example/')).toBe(false)
+    expect(blocker.personInput(tab)).toBe(false)
+  })
+
+  it('gives the input back when the open it was spent for is refused, so the click still counts for another window', () => {
+    const { blocker, tab } = rig()
+    tab.input('mouseDown')
+    const giveBack = blocker.spendInput(tab)
+    expect(blocker.personInput(tab)).toBe(false)
+    giveBack()
+    expect(blocker.personInput(tab)).toBe(true)
+  })
+
+  it('is read before the verdict spends it, so one click is the person\'s and the second open is the page\'s', () => {
+    const { blocker, tab } = rig({ popupsDefault: 'allow' })
+    tab.input('mouseDown')
+    const first = blocker.personInput(tab)
+    blocker.check(tab, PAGE, 'https://a.example/')
+    expect([first, blocker.personInput(tab)]).toEqual([true, false])
+  })
+})
+
 describe('the pop-up blocker for a tab still at a blank or blob: address', () => {
   it('applies the rule of the site that opened it', () => {
     const { blocker, blocks, tab } = rig()

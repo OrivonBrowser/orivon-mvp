@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Session, WebRequestFilter } from 'electron'
-import { webRequestOwnerFor } from '../web-request-owner.js'
+import { reserveWebRequest, webRequestOwnerFor } from '../web-request-owner.js'
 
 const EVENTS = ['onSendHeaders', 'onResponseStarted', 'onBeforeRedirect', 'onCompleted', 'onErrorOccurred'] as const
 
@@ -62,6 +62,25 @@ describe('the owner\'s observer events', () => {
         }
       })
 
+      it('runs the handlers after one whose predicate throws, and never throws out of the listener', () => {
+        const { session, webRequest } = fakeSession()
+        const owner = webRequestOwnerFor(session)
+        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+          const skipped = vi.fn()
+          const after = vi.fn()
+          owner[event](FILTER_A, () => { throw new Error('predicate boom') }, skipped)
+          owner[event](FILTER_A, () => true, after)
+          const listener = webRequest[event].mock.calls.at(-1)?.[1] as (details: unknown) => void
+          expect(() => { listener({ url: 'https://x.a.example/' }) }).not.toThrow()
+          expect(after).toHaveBeenCalledTimes(1)
+          expect(skipped).not.toHaveBeenCalled()
+          expect(errorSpy).toHaveBeenCalledTimes(1)
+        } finally {
+          errorSpy.mockRestore()
+        }
+      })
+
       it('lets a handler leave from inside its own call without skipping the next one', () => {
         const { session, webRequest } = fakeSession()
         const owner = webRequestOwnerFor(session)
@@ -80,5 +99,24 @@ describe('the owner\'s observer events', () => {
     webRequestOwnerFor(session).onCompleted(FILTER_A, () => true, () => {})
     expect(webRequest.onCompleted).toHaveBeenCalledTimes(1)
     expect(webRequest.onErrorOccurred).not.toHaveBeenCalled()
+  })
+})
+
+describe('the observer events of a session one module drives directly', () => {
+  it('are never registered with Electron by the owner, for the events the module reserved', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, [...EVENTS])
+    const owner = webRequestOwnerFor(session)
+    for (const event of EVENTS) owner[event](FILTER_A, () => true, () => {}).remove()
+    for (const event of EVENTS) expect(webRequest[event], event).not.toHaveBeenCalled()
+  })
+
+  it('are registered as usual for an event the module did not reserve, so that a later registration is not lost', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, ['onBeforeRequest', 'onSendHeaders'])
+    const owner = webRequestOwnerFor(session)
+    for (const event of EVENTS) owner[event](FILTER_A, () => true, () => {})
+    expect(webRequest.onSendHeaders).not.toHaveBeenCalled()
+    for (const event of EVENTS.filter((name) => name !== 'onSendHeaders')) expect(webRequest[event], event).toHaveBeenCalledTimes(1)
   })
 })

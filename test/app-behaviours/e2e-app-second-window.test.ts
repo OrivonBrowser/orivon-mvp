@@ -121,8 +121,11 @@ it('[app:second-window-navigation-drops-orivon] an address on another site is ma
   await child.evaluate((url) => { location.href = url }, `${other.origin}/child`)
   expect(await waitFor(() => childPage(`${other.origin}/child`) !== undefined), 'it left for the other site').toBe(true)
   // The view is rebuilt for a page that is not the app's, as a tab's is.
-  const grantedCall = async (): Promise<string> => await (childPage(`${other.origin}/child`) as Page)
-    .evaluate(async () => await (window as any).orivon?.fs?.readdir('.').then(() => 'answered', () => 'refused') ?? 'absent').catch(() => 'rebuilding')
+  // A call sent in the last moments of the old page may never settle in Playwright, so each one is given up on and made again.
+  const grantedCall = async (): Promise<string> => await Promise.race([
+    (childPage(`${other.origin}/child`) as Page).evaluate(async () => await (window as any).orivon?.fs?.readdir('.').then(() => 'answered', () => 'refused') ?? 'absent').catch(() => 'rebuilding'),
+    new Promise<string>((resolve) => { setTimeout(() => { resolve('rebuilding') }, 2_000) })
+  ])
   expect(await waitFor(async () => ['absent', 'refused'].includes(await grantedCall())), 'it gets nothing of the app\'s').toBe(true)
   const bar = barPage() as Page
   expect(await waitFor(async () => (await bar.inputValue('#address')).includes(new URL(other.origin).host)), 'the bar follows').toBe(true)

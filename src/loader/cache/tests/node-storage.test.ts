@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { nodeLoaderStorage } from '../node-storage.js'
+import { pinFormatReading } from '../pin-format.js'
 import { appRootDirectoryName } from '../storage.js'
 import { utf8 } from '../../tests/test-helpers.js'
-import { parsePinRecord } from '../../../broker/policy/pin.js'
+import { fromBundleTree, parsePinRecord } from '../../../broker/policy/pin.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 
 // Real temp directory, no mocking -- the same discipline
@@ -73,6 +74,24 @@ describe('nodeLoaderStorage', () => {
     await storage.writePin(APP, record)
 
     expect(await storage.readPin(APP)).toEqual(record)
+  })
+
+  it('keeps a pin of each schema as its file holds it: this build writes schema 2, and a file of schema 1 is read in the shape every pin is held in and left as it is', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+    const storage = nodeLoaderStorage(userData)
+    const OTHER = 'https://other.example'
+    const cid = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+    const written = fromBundleTree(APP, 'sha256:' + 'a'.repeat(64), pinRecord().assets, '1.0.0', 0, { identity: `cid:${cid}`, type: 'ipfs', via: 'key', pointersVerified: false })
+    await storage.writePin(APP, written)
+    const earlier = join(userData, 'apps', appRootDirectoryName(OTHER))
+    await mkdir(earlier, { recursive: true })
+    await fsWriteFile(join(earlier, 'pin.json'), JSON.stringify({ ...pinRecord({ origin: OTHER }), content: { cid, via: 'ipns-key', pointersVerified: false } }))
+
+    expect([...await storage.listPinnedOrigins()].sort()).toEqual([APP, OTHER].sort())
+    expect(JSON.parse(await fsReadFile(join(userData, 'apps', appRootDirectoryName(APP), 'pin.json'), 'utf8'))).toMatchObject({ schema: 2, content: { identity: `cid:${cid}`, type: 'ipfs', via: 'key' } })
+    expect(parsePinRecord(await storage.readPin(APP))).toEqual(written)
+    expect(parsePinRecord(await storage.readPin(OTHER))).toMatchObject({ schema: 1, content: { identity: `cid:${cid}`, type: 'ipfs', via: 'key', pointersVerified: false } })
+    expect(JSON.parse(await fsReadFile(join(earlier, 'pin.json'), 'utf8'))).toMatchObject({ schema: 1, content: { cid, via: 'ipns-key' } })
   })
 
   it('writePin overwrites whatever was there before', async () => {
@@ -290,7 +309,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'locked'), 0o555)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'locked'), 0o755) // so a later run can clean up /tmp
@@ -321,7 +340,7 @@ describe('nodeLoaderStorage', () => {
     await chmod(join(codeRoot, 'sealed'), 0o000)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(1)
     const logCalls = logged.mock.calls.length
     logged.mockRestore()
     await chmod(join(codeRoot, 'sealed'), 0o755) // so a later run can clean up /tmp
@@ -337,7 +356,7 @@ describe('nodeLoaderStorage', () => {
     const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
     const storage = nodeLoaderStorage(userData)
 
-    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBeUndefined()
+    await expect(storage.pruneAssets(APP, ['/index.html'])).resolves.toBe(0)
   })
 
   // A symlink planted at `code` BEFORE this origin's first install is the
@@ -484,6 +503,50 @@ describe('nodeLoaderStorage', () => {
       expect(await storage.listPinnedOrigins()).toEqual([])
     })
 
+    it('says in one closed line, never naming the origin, each pin.json it skips: the kind of file and the schema it names', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const write = async (origin: string, text: string): Promise<void> => {
+          const dir = join(userData, 'apps', appRootDirectoryName(origin))
+          await mkdir(dir, { recursive: true })
+          await fsWriteFile(join(dir, 'pin.json'), text)
+        }
+        await write(APP, JSON.stringify({ ...pinRecord(), schema: 3 }))
+        await write('https://strict.example', JSON.stringify({ ...pinRecord({ origin: 'https://strict.example' }), schema: 2, content: { identity: 'cid:x', type: 'ipfs', via: 'content', pointersVerified: true } }))
+        await write('https://garbage.example', '{ not valid json')
+        await mkdir(join(userData, 'apps', appRootDirectoryName('https://interrupted.example')), { recursive: true })
+        const storage = nodeLoaderStorage(userData)
+
+        expect(await storage.listPinnedOrigins()).toEqual([])
+        expect(warn.mock.calls.map((call) => call.join(' ')).sort()).toEqual([
+          '[loader] skipped a pin.json this build does not read (no schema number)',
+          '[loader] skipped a pin.json this build does not read (schema 2)',
+          '[loader] skipped a pin.json this build does not read (schema 3)'
+        ])
+        for (const call of warn.mock.calls) expect(call.join(' ')).not.toMatch(/example|sha256|bafy/)
+        warn.mockClear()
+        await storage.listPinnedOrigins()
+        expect(warn).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
+    it('says nothing for a folder with no pin yet, and lists a pin it reads without a line', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const storage = nodeLoaderStorage(userData)
+        await storage.writePin(APP, pinRecord())
+        await mkdir(join(userData, 'apps', appRootDirectoryName('https://interrupted.example')), { recursive: true })
+        expect(await storage.listPinnedOrigins()).toEqual([APP])
+        expect(warn).not.toHaveBeenCalled()
+      } finally {
+        warn.mockRestore()
+      }
+    })
+
     it('skips a plain file sitting in apps/ (not a directory) without throwing', async () => {
       const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
       await mkdir(join(userData, 'apps'), { recursive: true })
@@ -491,6 +554,46 @@ describe('nodeLoaderStorage', () => {
       const storage = nodeLoaderStorage(userData)
 
       expect(await storage.listPinnedOrigins()).toEqual([])
+    })
+  })
+
+  describe('listPinned', () => {
+    it('is empty when nothing has ever been installed', async () => {
+      const storage = nodeLoaderStorage(await mkdtemp(join(tmpdir(), 'orivon-loader-storage-')))
+
+      expect(await storage.listPinned()).toEqual([])
+    })
+
+    it('hands back each valid pin parsed, for the same origins listPinnedOrigins names, and none of what that list skips', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const storage = nodeLoaderStorage(userData)
+      await storage.writePin(APP, pinRecord())
+      await storage.writePin('https://other.example', pinRecord({ origin: 'https://other.example', bundleHash: 'sha256:' + 'd'.repeat(64) }))
+      const strayDir = join(userData, 'apps', appRootDirectoryName('https://stray.example'))
+      await mkdir(strayDir, { recursive: true })
+      await fsWriteFile(join(strayDir, 'pin.json'), JSON.stringify(pinRecord({ origin: 'https://impersonated.example' })))
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      const pins = await storage.listPinned()
+
+      expect([...pins].sort((a, b) => a.origin.localeCompare(b.origin))).toEqual([
+        parsePinRecord(pinRecord()),
+        parsePinRecord(pinRecord({ origin: 'https://other.example', bundleHash: 'sha256:' + 'd'.repeat(64) }))
+      ])
+      expect(pins.map((pin) => pin.origin).sort()).toEqual([...await storage.listPinnedOrigins()].sort())
+      vi.restoreAllMocks()
+    })
+
+    it('notes a pin in the earlier form as readPin does, so the report counts it', async () => {
+      const userData = await mkdtemp(join(tmpdir(), 'orivon-loader-storage-'))
+      const storage = nodeLoaderStorage(userData)
+      await storage.writePin('https://earlier-form.example', pinRecord({ origin: 'https://earlier-form.example', schema: 1 }))
+      const before = pinFormatReading().earlierRead
+
+      await storage.listPinnedOrigins()
+      expect(pinFormatReading().earlierRead).toBe(before)
+      await storage.listPinned()
+      expect(pinFormatReading().earlierRead).toBe(before + 1)
     })
   })
 })

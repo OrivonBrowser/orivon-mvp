@@ -2,7 +2,7 @@
 // about a name runs no code of the system's.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MANUAL, setup } from './mirror-world.test-helpers.js'
+import { MANUAL, setup } from './proxy-mirror.test-helpers.js'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })

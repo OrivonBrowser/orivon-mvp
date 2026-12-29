@@ -18,18 +18,22 @@ export interface ShellWindow {
   readonly chromeHeight: () => number
   /** A page in this window holds the screen (HTML fullscreen), so the browser's keys wait. */
   readonly shortcutsSuspended: () => boolean
-  /** What this window's trust indicator concludes about an address: the Website level it would show. */
-  readonly siteTrustFor?: (url: string) => Promise<SiteTrust | null>
+  /** What this window's trust indicator concludes about an address: the Website level it would show. `webContentsId` is the tab it is shown for, whose document decides whether the page counts as served unprotected. */
+  readonly siteTrustFor?: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
+  /** Whether the files of the page at an address came from an unprotected mount: a web server over plain HTTP with nothing checking them. */
+  readonly servedUnprotected?: (url: string, webContentsId?: number) => Promise<boolean>
   /** Lays the chrome, the tabs and the overlays out again: what a feature that changes the page area calls. */
   readonly relayout: () => void
 }
 
 export class WindowRegistry {
   private readonly windows = new Set<ShellWindow>()
+  private lastFocus: ShellWindow | undefined
 
   /** Returns the removal, for the window's `closed` event. */
   add (entry: ShellWindow): () => void {
     this.windows.add(entry)
+    ;(entry.window as Partial<BaseWindow>).on?.('focus', () => { this.lastFocus = entry })
     return () => { this.windows.delete(entry) }
   }
 
@@ -51,6 +55,12 @@ export class WindowRegistry {
   focused (): ShellWindow | undefined {
     const live = [...this.windows].filter((entry) => !entry.window.isDestroyed())
     return live.find((entry) => entry.window.isFocused()) ?? live.at(-1)
+  }
+
+  /** The window the person used last: the focused one, else the one that had focus most recently, else the newest. */
+  lastFocused (): ShellWindow | undefined {
+    const live = [...this.windows].filter((entry) => !entry.window.isDestroyed())
+    return live.find((entry) => entry.window.isFocused()) ?? (this.lastFocus !== undefined && live.includes(this.lastFocus) ? this.lastFocus : live.at(-1))
   }
 
   /** The window and tab a tab's webContents belongs to, in any window. */

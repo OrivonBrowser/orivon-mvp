@@ -10,11 +10,16 @@ interface Rig {
   seen: Array<{ message: unknown, sender: FormSender }>
   remove: () => void
   registered: () => number
+  /** The tab's top frame, to change what it reports. */
+  top: { url: string, origin: string }
 }
+
+/** A frame as Electron gives it: its address, and the origin of the document that committed there. */
+const framed = <T extends { url: string }>(frame: T): T & { readonly origin: string } => Object.defineProperty(frame, 'origin', { get: () => URL.canParse(frame.url) ? new URL(frame.url).origin : 'null' }) as T & { readonly origin: string }
 
 function rig (allow?: (key: number) => boolean): Rig {
   const window = { name: 'window' } as unknown as ShellWindow
-  const mainFrame = { url: 'https://site.example/login?next=1' }
+  const mainFrame = { url: 'https://site.example/login?next=1', origin: 'https://site.example' }
   const sender = { id: 7, mainFrame }
   const listeners = new Set<(event: IpcMainEvent, payload: unknown) => void>()
   const ipc = {
@@ -28,6 +33,7 @@ function rig (allow?: (key: number) => boolean): Rig {
   const remove = installFormWatchIpc(ipc, windows, watch, allow)
   return {
     seen,
+    top: mainFrame,
     remove,
     registered: () => listeners.size,
     send: (payload, over = {}) => {
@@ -47,9 +53,20 @@ describe('installFormWatchIpc', () => {
     expect(seen[0]?.sender).toMatchObject({ tabId: 't1', origin: 'https://site.example' })
   })
 
+  it('ignores a document that has a site\'s address and is not of that site, as one served sandboxed is', () => {
+    const { send, seen, top } = rig()
+    top.origin = 'null'
+    send({ type: 'hello' })
+    send({ type: 'submit', username: 'ada', password: 'pw' })
+    expect(seen).toEqual([])
+    top.origin = 'https://site.example'
+    send({ type: 'hello' })
+    expect(seen).toHaveLength(1)
+  })
+
   it('ignores a sender that is not a tab of a shell window', () => {
     const { send, seen } = rig()
-    const other = { id: 9, mainFrame: { url: 'https://site.example/' } }
+    const other = { id: 9, mainFrame: framed({ url: 'https://site.example/' }) }
     send({ type: 'hello' }, { sender: other, frame: other.mainFrame })
     expect(seen).toEqual([])
   })
@@ -61,10 +78,17 @@ describe('installFormWatchIpc', () => {
     expect(seen).toEqual([])
   })
 
+  it('ignores a sandboxed top frame, whose address is the site\'s and whose origin is not', () => {
+    const { send, seen } = rig()
+    const frame = { url: 'https://site.example/upload', origin: 'null' }
+    send({ type: 'hello' }, { sender: { id: 7, mainFrame: frame }, frame })
+    expect(seen).toEqual([])
+  })
+
   it('ignores a top frame that is not http or https', () => {
     for (const url of ['file:///etc/passwd', 'orivon://settings/', 'chrome-extension://abc/page.html', 'about:blank', 'data:text/html,x', '']) {
       const window = {} as unknown as ShellWindow
-      const frame = { url }
+      const frame = framed({ url })
       const sender = { id: 1, mainFrame: frame }
       let listener: ((event: IpcMainEvent, payload: unknown) => void) | undefined
       const watch = createFormWatch()
@@ -143,7 +167,7 @@ describe('createFormWatch', () => {
 describe('fillFrame', () => {
   const contents = (url: string, extra: Partial<{ destroyed: boolean, send: () => void }> = {}): { wc: WebContents, send: ReturnType<typeof vi.fn> } => {
     const send = vi.fn(extra.send)
-    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: { url, send } } as unknown as WebContents, send }
+    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: framed({ url, send }) } as unknown as WebContents, send }
   }
   const command = { type: 'fill', username: 'ada', password: 'pw', both: false } as const
 

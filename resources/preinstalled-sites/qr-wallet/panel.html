@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>QR Wallet</title>
+<style>
+  /* The browser's own palette (its shell tokens), so the panel reads as part of the sheet it sits in. */
+  :root {
+    --bg: #f2f2f7; --card: #ffffff; --ink: rgba(0, 0, 0, 0.9); --dim: rgba(0, 0, 0, 0.58); --line: #c2c2c8; --hover: rgba(0, 0, 0, 0.06);
+    --accent: #4f46e5; --accent-ink: #ffffff; --accent-text: #4338ca; --danger: #dc2626; --danger-text: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #2b2c31; --card: #1e1f24; --ink: #e6e7e8; --dim: #a4a5af; --line: #3b3c42; --hover: rgba(255, 255, 255, 0.07);
+      --accent-text: #8b93f8; --danger-text: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; padding: 8px 12px; background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h2 { margin: 0 0 8px; font-size: 14px; }
+  h3 { margin: 0 0 6px; font-size: 13.5px; }
+  p { margin: 0 0 8px; }
+  .dim { color: var(--dim); }
+  .problem { color: var(--danger-text); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+  .btn { padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+  .btn:hover { background: var(--hover); }
+  .btn[disabled] { opacity: 0.5; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.small { padding: 3px 10px; font-size: 12.5px; }
+  .btn.danger { color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 50%, var(--line)); }
+  .btn[aria-pressed='true'] { border-color: var(--accent-text); color: var(--accent-text); font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 6px 0; }
+
+  /* The two columns of a step: the code or the camera on the left, what to do beside it. */
+  .stage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 24px; align-items: start; }
+  .media { width: 300px; max-width: 100%; }
+  #qr-box { display: grid; place-items: center; place-items: safe center; height: 300px; }
+  #qr { display: block; image-rendering: pixelated; background: #ffffff; }
+  #camera-box { aspect-ratio: 4 / 3; background: #000000; border-radius: 8px; overflow: hidden; }
+  #camera { display: block; width: 100%; height: 100%; object-fit: contain; }
+  @media (max-width: 620px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+  /* The signing stage: panel-view.js (room.js) picks where the words go and sizes the box to the room the panel has. The scrollbar's room is
+     kept, so that the page's visible width is the same whether or not it scrolls. */
+  html { scrollbar-gutter: stable; }
+  #work[data-layout='beside'] { grid-template-columns: auto minmax(0, 1fr); }
+  #work[data-layout='under'] { grid-template-columns: minmax(0, 1fr); }
+  #work[data-layout='under'] > .media { justify-self: center; }
+  #work[data-layout='beside'] > .media { position: sticky; top: 8px; }
+  #fit-note { margin: 0 0 8px; font-weight: 600; }
+  #work[data-compact] .hint { display: none; }
+  #work[data-compact='2'] #steps li:not(.active) { display: none; }
+  /* Its words come with each frame, after the stage is measured: the line keeps its height so the measure is the same. */
+  #frames { min-height: 1.45em; }
+
+  #message-title { margin: 0 0 4px; font-weight: 600; }
+  #message-text { max-height: 7.5em; margin: 0 0 6px; padding: 6px 8px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: isolate; user-select: text; }
+  #message-note { margin: 0 0 8px; }
+  #series { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+  #steps { list-style: none; margin: 0 0 10px; padding: 0; }
+  #steps li { display: flex; gap: 10px; align-items: baseline; margin: 5px 0; color: var(--dim); }
+  #steps .n { flex: 0 0 22px; height: 22px; border: 1px solid var(--line); border-radius: 50%; text-align: center; line-height: 20px; font-size: 12px; }
+  #steps li.active { color: var(--ink); font-weight: 600; }
+  #steps li.active .n { border-color: var(--accent-text); color: var(--accent-text); }
+  #steps li.done { color: var(--ink); }
+  #steps li.done .n { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  .ring { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+  .ring-track { stroke: var(--line); }
+  .ring-arc { stroke: var(--accent-text); transition: stroke-dashoffset 0.15s linear; }
+  .ring-words { font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .ring-arc { transition: none; } }
+
+  .cards { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .card { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+  .card .head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+  .tag { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--accent-text) 14%, transparent); color: var(--accent-text); }
+  .addresses { list-style: none; margin: 0 0 6px; padding: 0; }
+  .row-address { display: flex; flex-wrap: wrap; gap: 0 10px; margin: 2px 0; }
+  .row-address .label { flex: 0 0 auto; min-width: 11em; color: var(--dim); }
+  .address { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; user-select: text; }
+  .choices { margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .choices legend { padding: 0 4px; color: var(--dim); }
+  .choice { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
+  #device-steps { margin: 0 0 8px; padding-left: 20px; }
+  #device-steps li { margin: 3px 0; }
+  #setup { max-width: 720px; }
+</style>
+<main id="signing" hidden></main>
+<main id="setup" hidden></main>
+<p id="outside" class="dim" hidden></p>
+<script type="module" src="panel.js"></script>

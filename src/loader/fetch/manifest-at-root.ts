@@ -27,7 +27,7 @@ export type ManifestAtRoot =
   | { readonly kind: 'website' }
   | { readonly kind: 'unread', readonly reason: string }
 
-export async function fetchManifestAtRoot (fetchFn: Fetch, resolveFn: Resolver, canonicalOrigin: string, cid: string | undefined): Promise<ManifestAtRoot> {
+export async function fetchManifestAtRoot (fetchFn: Fetch, resolveFn: Resolver, canonicalOrigin: string, cid: string | undefined, version?: string): Promise<ManifestAtRoot> {
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, MANIFEST_READ_TIMEOUT_MS)
   try {
@@ -42,7 +42,7 @@ export async function fetchManifestAtRoot (fetchFn: Fetch, resolveFn: Resolver, 
     }
     const chunks: Uint8Array[] = []
     const fetched = await fetchWithBudget(
-      pinnedToRoot(noting, cid), `${canonicalOrigin}${MANIFEST_PATH}`, origin.addresses, MAX_MANIFEST_BYTES,
+      pinnedToRoot(noting, cid, version), `${canonicalOrigin}${MANIFEST_PATH}`, origin.addresses, MAX_MANIFEST_BYTES,
       new ByteBudget(MAX_MANIFEST_BYTES), 'manifest', controller.signal, async (chunk) => { chunks.push(chunk) }
     )
     if ('ok' in fetched) return absentUnderRoot ? { kind: 'website' } : { kind: 'unread', reason: fetched.reason }

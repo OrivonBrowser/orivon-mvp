@@ -59,20 +59,34 @@ export function parseCsvRows (text: string): string[][] {
 }
 
 /** A spreadsheet reads a cell that starts with one of these as a formula. */
-const FORMULA_START = /^'?[=+\-@\t\r]/
+const FORMULA_START = /^'*[=+\-@\t\r]/
+
+/** A spreadsheet may split a cell at `;`, a tab or `|` and read what follows as a cell of its own. Only a formula that can
+ * call or refer to something (`(` or `!`) counts there: passwords hold these separators and signs, and other programs
+ * read the export as it is written. */
+const INNER_FORMULA = /([;\t\r\n|])(?='*[=+\-@])/g
+const INNER_QUOTED = /([;\t\r\n|])'(?='*[=+\-@])/g
+
+/** Replaces each match that has a `(` or a `!` somewhere after it, in one pass whatever the cell's length. */
+function beforeCalls (cell: string, pattern: RegExp, added: string): string {
+  const last = Math.max(cell.lastIndexOf('('), cell.lastIndexOf('!'))
+  return cell.replace(pattern, (found: string, separator: string, at: number) => at < last ? `${separator}${added}` : found)
+}
 
 /**
  * A page chooses the username it gets saved under, so an export opened in a spreadsheet must not run it: a cell that
  * would start a formula gets one leading quote, which the spreadsheet shows as text. A cell that already starts with
- * a quote before such a character gets one more, so reading the file back removes exactly what was added.
+ * quotes before such a character gets one more, so reading the file back removes exactly what was added.
  */
 export function escapeFormulaCell (cell: string): string {
-  return FORMULA_START.test(cell) ? `'${cell}` : cell
+  const inner = beforeCalls(cell, INNER_FORMULA, "'")
+  return FORMULA_START.test(cell) ? `'${inner}` : inner
 }
 
 /** Undoes `escapeFormulaCell`. */
 export function unescapeFormulaCell (cell: string): string {
-  return cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell
+  const outer = cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell
+  return beforeCalls(outer, INNER_QUOTED, '')
 }
 
 const columnOf = (header: readonly string[], names: readonly string[]): number => header.findIndex((cell) => names.includes(cell.trim().toLowerCase()))
@@ -80,7 +94,15 @@ const columnOf = (header: readonly string[], names: readonly string[]): number =
 /** The origin a cell's address belongs to, or null when it is not an `http(s)` address. */
 export function originOfCell (cell: string): string | null {
   const origin = originFromUrl(cell.trim())
-  return origin !== null && isStorableOrigin(origin) ? origin : null
+  // No site's name holds a comma: such a host is two addresses run together.
+  return origin !== null && isStorableOrigin(origin) && !new URL(origin).hostname.includes(',') ? origin : null
+}
+
+/** The sites of an address cell. Bitwarden's `login_uri` holds a login's addresses in one cell, joined by commas or line
+ * breaks; a part that is no web address is passed over. */
+function originsOfCell (cell: string, joined: boolean): string[] {
+  const parts = joined ? cell.split(/[,\r\n]+/) : [cell]
+  return [...new Set(parts.map(originOfCell).filter((origin): origin is string => origin !== null))]
 }
 
 /** Reads an export with a header naming an address, a username and a password column, in any order. A row that cannot be kept is counted as skipped. */
@@ -93,15 +115,17 @@ export function parsePasswordsCsv (text: string): ParsedCsv {
   const username = columnOf(header, USERNAME_COLUMNS)
   if (url < 0 || password < 0) return { ok: false, reason: 'not-passwords' }
 
+  const joined = header[url]?.trim().toLowerCase() === 'login_uri'
+
   const logins: CsvLogin[] = []
   let skipped = 0
   for (const [offset, row] of rows.slice(1).entries()) {
     if (offset >= MAX_CSV_ROWS) { skipped += 1; continue }
-    const origin = originOfCell(row[url] ?? '')
+    const origins = originsOfCell(row[url] ?? '', joined)
     const secret = unescapeFormulaCell(row[password] ?? '')
     const name = username < 0 ? '' : unescapeFormulaCell(row[username] ?? '')
-    if (origin === null || secret === '' || secret.length > MAX_PASSWORD || name.length > MAX_USERNAME) { skipped += 1; continue }
-    logins.push({ origin, username: name, password: secret })
+    if (origins.length === 0 || secret === '' || secret.length > MAX_PASSWORD || name.length > MAX_USERNAME) { skipped += 1; continue }
+    for (const origin of origins) logins.push({ origin, username: name, password: secret })
   }
   return { ok: true, logins, skipped }
 }

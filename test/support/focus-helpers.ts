@@ -23,6 +23,12 @@ export async function webContentsFocused (app: ElectronApplication, url: string)
     webContents.getAllWebContents().find((c) => c.getURL() === target)?.isFocused() === true, url)
 }
 
+/** The web contents that hold the keyboard now, in the order Electron lists them. An offscreen one (a sealed integration host's view, an app's child host) is never asked: it has no native view, `isFocused()` on it kills the main process, and it never holds the keyboard. */
+export async function focusedContents (app: ElectronApplication): Promise<Array<{ id: number, url: string }>> {
+  return await app.evaluate(({ webContents }) =>
+    webContents.getAllWebContents().filter((wc) => !wc.isDestroyed() && wc.getType() !== 'offscreen' && wc.isFocused()).map((wc) => ({ id: wc.id, url: wc.getURL() })))
+}
+
 /** Starts logging every webContents that takes the keyboard, by the address it has when it does: a view that is still blank is named 'blank'. */
 export async function startFocusLog (app: ElectronApplication): Promise<void> {
   await app.evaluate(({ app: electronApp, webContents }) => {

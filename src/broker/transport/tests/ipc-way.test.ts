@@ -18,9 +18,11 @@ const CALLS: ReadonlyArray<readonly [string, unknown]> = [
   ['net.listen', { port: 0 }],
   ['net.listenSecure', { port: 0, key: PEM, cert: PEM }],
   ['net.lookup', { hostname: 'peer.example' }],
+  ['net.resolve', { hostname: 'peer.example', type: 'MX' }],
   ['web.openContext', { origin: 'https://context.example' }],
   ['web.evaluate', { id: 'a', script: '1' }],
-  ['trust.websiteScore', { address: 'ipfs://bafy' }]
+  ['trust.websiteScore', { address: 'ipfs://bafy' }],
+  ['trust.mark', { of: 'ipfs://bafy' }]
 ]
 
 /** A broker whose every method records what it was given and refuses. */
@@ -28,13 +30,13 @@ function recording (): { broker: Broker, given: unknown[][], score: (...args: un
   const given: unknown[][] = []
   const refuse = async (...args: unknown[]): Promise<never> => { given.push(args); throw fail('denied', 'recorded') }
   const all = new Proxy({}, { get: () => refuse })
-  return { broker: { net: all, web: all, trust: { requireScoreGrant: () => {} } } as unknown as Broker, given, score: refuse }
+  return { broker: { net: all, web: all, trust: { requireScoreGrant: () => {} }, use: { requireStandardOn: () => {}, standardOff: () => false } } as unknown as Broker, given, score: refuse }
 }
 
 const ask = async (method: string, payload: unknown, wayOf: (sender: unknown, origin: string) => string) => {
   const { broker, given, score } = recording()
   const event: ControlEvent = frameFor(APP)
-  const response = await handleControlRequest(broker, event, envelope(method, payload), fakeTransport(fakePortPair().pair), undefined, { requestGrant: undefined, websiteScore: score } as never, undefined, undefined, undefined, wayOf)
+  const response = await handleControlRequest(broker, event, envelope(method, payload), fakeTransport(fakePortPair().pair), undefined, { requestGrant: undefined, websiteScore: score, websiteMark: score } as never, undefined, undefined, undefined, undefined, wayOf)
   return { event, given, response }
 }
 
@@ -49,11 +51,16 @@ describe('the way of the page that calls', () => {
     expect(wayOf).toHaveBeenCalledExactlyOnceWith(event.sender, APP)
   })
 
+  it('goes with the question for this computer\'s own addresses, which a tunnel hides', async () => {
+    const { given } = await ask('net.localAddresses', undefined, () => 'socks5')
+    expect(given).toEqual([[APP, 'socks5']])
+  })
+
   it('is read when the call arrives, before it waits for anything', async () => {
     const asked: string[] = []
     const { broker, given } = recording()
     const limiter = { tryConsume: () => { asked.push('limiter'); return true }, consume: async () => { asked.push('limiter'); return true } }
-    void handleControlRequest(broker, frameFor(APP), envelope('net.lookup', { hostname: 'peer.example' }), undefined, limiter as never, undefined, undefined, undefined, undefined, () => { asked.push('way'); return 'nym' })
+    void handleControlRequest(broker, frameFor(APP), envelope('net.lookup', { hostname: 'peer.example' }), undefined, limiter as never, undefined, undefined, undefined, undefined, undefined, () => { asked.push('way'); return 'nym' })
     expect(asked[0]).toBe('way')
     expect(given).toEqual([])
   })

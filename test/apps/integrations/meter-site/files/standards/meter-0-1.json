@@ -1,0 +1,119 @@
+{
+  "format": "orivon-standard/1",
+  "code": "METER_0_1@meters.eth",
+  "kind": "network-node",
+  "title": "Metered tokens",
+  "waitWords": "Spending tokens",
+  "description": "Answers with the tokens it says it used, so a daily budget can be watched being counted and spent. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "spend": {
+      "words": "Spend tokens",
+      "risk": 2,
+      "section": "read",
+      "learns": "the numbers you pass in",
+      "privacy": "nothing leaves this computer",
+      "meter": {
+        "unit": "tokens",
+        "used": ["usage.tokens"],
+        "bound": "request.maxTokens",
+        "boundDefault": 10,
+        "input": { "arg": "request", "perBlob": 1000 }
+      }
+    }
+  },
+  "functions": {
+    "free": {
+      "group": "spend",
+      "unmetered": true,
+      "args": [],
+      "result": { "kind": "integer", "min": 0, "max": 10 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "spend": {
+      "group": "spend",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "report": { "kind": "integer", "min": 0, "max": 1000000 },
+              "maxTokens": { "kind": "integer", "min": 1, "max": 1000 }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": { "kind": "string", "maxLength": 100 },
+          "usage": { "kind": "object", "fields": { "tokens": { "kind": "integer", "min": 0, "max": 1000000 } } }
+        },
+        "optional": ["usage"]
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "silent": {
+      "group": "spend",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "maxTokens": { "kind": "integer", "min": 1, "max": 1000 }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": { "kind": "string", "maxLength": 100 },
+          "usage": { "kind": "object", "fields": { "tokens": { "kind": "integer", "min": 0, "max": 1000000 } } }
+        },
+        "optional": ["usage"]
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "stream": {
+      "group": "spend",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "report": { "kind": "integer", "min": 0, "max": 1000 },
+              "maxTokens": { "kind": "integer", "min": 1, "max": 1000 },
+              "items": { "kind": "integer", "min": 1, "max": 1000 },
+              "everyMs": { "kind": "integer", "min": 1, "max": 10000 },
+              "pad": { "kind": "string", "maxLength": 100000 }
+            },
+            "optional": ["pad"]
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": { "kind": "string", "maxLength": 100 },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "usage": { "kind": "object", "fields": { "tokens": { "kind": "integer", "min": 0, "max": 1000000 } } }
+          },
+          "optional": ["usage"]
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "free answers 1 and spends nothing; spend answers with the tokens its request says to report; silent answers without saying how many tokens it used; stream streams that many words, one every so many milliseconds, and ends with the tokens its request says to report; its request may carry a pad of text, which is only input. A call with no report counts the bound of its request and its input, a token for each byte of the request.",
+    "vectors": []
+  }
+}

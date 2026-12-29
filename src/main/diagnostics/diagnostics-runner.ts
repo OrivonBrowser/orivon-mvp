@@ -2,20 +2,31 @@
 // reporter (with uploads off), and the events that say a page or a child process died. What each of them
 // decides is in the pure modules and the service beside this file; this file only connects them to the process.
 import { randomBytes } from 'node:crypto'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { app, crashReporter } from 'electron'
+import { app, crashReporter, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
+import { devModeEnabled } from '../dev/dev-mode.js'
+import { unpackedAppRun } from '../launch/unpacked-app-image.js'
 import type { Subsystem } from '../registry.js'
+import { BUILD_COMMIT } from './build-commit.js'
 import { setCrashLookups, takeEndedOnPurpose } from './crash-lookup.js'
+import { channelOf } from './diagnostics-facts.js'
+import type { Channel } from './diagnostics-facts.js'
 import { DiagnosticsService } from './diagnostics-service.js'
 import { captureConsole } from './log-ring.js'
 import { NO_STALLS, StallMonitor, STALL_TICK_MS } from './main-stalls.js'
 import type { StallCounts } from './main-stalls.js'
-import { childProcessName, isOrdinaryEnd, processName, rendererLine, shellPageName } from './shell-console.js'
+import { registerPromptApiIpc } from './prompt-api-ipc.js'
+import { setProblemNoter } from './problem-hook.js'
+import { switchNames } from './run-facts.js'
+import type { RunFacts } from './run-facts.js'
+import { childGoneLine, childProcessName, isOrdinaryEnd, pageEnd, rendererEnd } from './shell-console.js'
+import { attachShellPageLog } from './shell-page-log.js'
 import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
-import { isShellSchemeUrl } from '../shell/shell-session.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 import { quitHeld } from '../shell/closing/quit-gate.js'
 
 let service: DiagnosticsService | undefined
@@ -33,6 +44,27 @@ export function setPageClassifier (classifier: typeof classify): void {
   classify = classifier
 }
 
+/** How this copy of Orivon was started and installed. */
+export function currentChannel (): Channel {
+  return channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' || unpackedAppRun(process.execPath) !== undefined })
+}
+
+function runFacts (isPrivate: boolean): RunFacts {
+  return {
+    version: app.getVersion(),
+    commit: BUILD_COMMIT,
+    channel: currentChannel(),
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: release(),
+    electron: process.versions.electron,
+    chromium: process.versions.chrome,
+    packaged: app.isPackaged,
+    isPrivate,
+    switches: switchNames(process.env)
+  }
+}
+
 function devOrigin (): string | undefined {
   const url = process.env['ELECTRON_RENDERER_URL']
   try {
@@ -40,17 +72,6 @@ function devOrigin (): string | undefined {
   } catch {
     return undefined
   }
-}
-
-function attachRendererLog (contents: WebContents, log: DiagnosticsService): void {
-  contents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
-    // Before anything is looked up: a website can log thousands of lines a second, and only warnings and errors are kept.
-    if (level !== 'warning' && level !== 'error') return
-    const page = shellPageName(contents.isDestroyed() ? '' : contents.getURL(), devOrigin())
-    if (page === undefined) return
-    const line = rendererLine(level, page, message, sourceId, lineNumber)
-    if (line !== undefined) log.log(line.level, line.text)
-  })
 }
 
 /**
@@ -65,41 +86,59 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
       isPrivate: runtime.isPrivate,
       now: Date.now,
       randomBytes: (count) => randomBytes(count),
-      pid: process.pid
+      pid: process.pid,
+      run: runFacts(runtime.isPrivate)
     })
     service = started
     captureConsole(console, (level, text) => { started.log(level, text) })
     started.begin()
     // The clock that does not move with the wall clock: a computer that sleeps or has its time set must not read as a stall.
-    const stallMonitor = new StallMonitor({ now: () => performance.now(), log: (line) => { console.warn(line) } })
+    const stallMonitor = new StallMonitor({
+      now: () => performance.now(),
+      spent: () => {
+        const { user, system } = process.threadCpuUsage()
+        return { ranMs: (user + system) / 1000, diskReads: process.resourceUsage().majorPageFault }
+      },
+      log: (line) => { console.warn(line) }
+    })
     stalls = stallMonitor
     exposeWindowSystemEnd(noteWindowSystemEnd)
     setInterval(() => { stallMonitor.tick() }, STALL_TICK_MS).unref()
     setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id, lastRunReason: () => started.lastRunCrash()?.reason })
+    setProblemNoter((problem) => started.noteProblem(problem)?.id)
+    registerPromptApiIpc({ ipc: { on: (channel, listener) => { ipcMain.on(channel, (event, raw) => { listener(event, raw) }) } } })
 
     app.on('before-quit', () => { if (!quitHeld()) quitting = true })
     // An orderly quit removes the marker; app.exit() and a crash do not reach will-quit, which is how the next start knows.
     app.once('will-quit', () => { started.end() })
     process.once('exit', () => { started.flush() })
 
-    app.on('web-contents-created', (_event, contents) => { attachRendererLog(contents, started) })
+    app.on('web-contents-created', (_event, contents) => { attachShellPageLog(contents, (level, text) => { started.log(level, text) }, devOrigin) })
     app.on('render-process-gone', (_event, contents, details) => {
-      if (isOrdinaryEnd('renderer', details.reason, quitting) || contents.isDestroyed() || takeEndedOnPurpose(contents.id)) return
+      const destroyed = contents.isDestroyed()
+      const integrationHost = isIntegrationHost(contents)
+      const end = rendererEnd({ reason: details.reason, quitting, destroyed, endedOnPurpose: !isOrdinaryEnd('renderer', details.reason, quitting) && !destroyed && takeEndedOnPurpose(contents.id), integrationHost })
+      if (end === 'host-end') started.noteHostEnd()
+      if (end !== 'record') return
       const url = contents.getURL()
+      const told = pageEnd({ ...classify(contents), integrationHost, url, devOrigin: devOrigin() }, details.reason, details.exitCode, runtime.isPrivate)
+      // Written before the record, which flushes the file: the line is on disk with it.
+      console.error(told.line)
       started.record({
         kind: 'renderer',
-        process: processName({ ...classify(contents), url, devOrigin: devOrigin() }),
+        process: told.name,
         reason: details.reason,
         exitCode: details.exitCode,
         message: `The page process ended: ${details.reason}.`,
         stack: '',
-        ...(url === '' || isShellSchemeUrl(url) ? {} : { page: url }),
+        ...(told.page === undefined ? {} : { page: told.page }),
         webContentsId: contents.id
       })
     })
     app.on('child-process-gone', (_event, details) => {
       if (isOrdinaryEnd(isNetworkServiceEnd(details) ? 'network-service' : 'child', details.reason, quitting)) return
       const name = childProcessName({ type: details.type, serviceName: details.serviceName, name: details.name })
+      console.error(childGoneLine({ type: details.type, serviceName: details.serviceName, name: details.name, reason: details.reason, exitCode: details.exitCode }))
       started.record({ kind: 'child-process', process: name, reason: details.reason, exitCode: details.exitCode, message: `The ${name} process ended: ${details.reason}.`, stack: '' })
     })
   } catch (error) {

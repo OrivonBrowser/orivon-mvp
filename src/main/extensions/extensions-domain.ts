@@ -6,7 +6,7 @@
 // registry entry is refused exactly like a malformed request (ADR-0041).
 import type { WebContents } from 'electron'
 import type { InternalDomain } from '../pages/internal-ipc.js'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../extension-platform/platform.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { buildExtensionDetails, buildExtensionRow, findExtension } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
@@ -21,7 +21,7 @@ export interface ExtensionsDomainDeps {
   readonly extensions: ExtensionsApi
   readonly prefs: ExtensionPrefsStore
   /** The extension library's host; undefined until the subsystem has built it. */
-  readonly host: () => ElectronChromeExtensions | undefined
+  readonly host: () => ExtensionPlatform | undefined
   readonly shell: ShellServices
   /** A private runtime: the page offers no install, removal or switch, and says why. */
   readonly isPrivate: boolean
@@ -43,17 +43,30 @@ interface ExtensionsRequest {
 
 const CANCELLED: InstallOutcome = { installed: false, reason: 'cancelled' }
 
+/** What the page is told when an install throws rather than answering with a refusal. */
+function thrownReason (error: unknown): string {
+  const { code, path, message = String(error) } = error as { code?: string, path?: string, message?: string }
+  if (code === 'ENOENT' && path?.endsWith('manifest.json') === true) return 'There is no manifest.json in that folder.'
+  if (message === 'archive has no manifest.json') return 'That file has no manifest.json, so it is not an extension.'
+  if (error instanceof SyntaxError) return `Its manifest.json could not be read: ${message}`
+  if (/\bCRX/u.test(message)) return `That file is not a .crx this browser accepts: ${message}`
+  return `That could not be installed: ${message}`
+}
+
 export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
   const entries = (): readonly InstalledExtension[] => deps.extensions.list()
 
   async function install (outcome: Promise<InstallOutcome>): Promise<InstallOutcome> {
-    const result = await outcome
+    const result = await outcome.catch((error: unknown): InstallOutcome => {
+      console.warn('[extensions] an install failed:', error)
+      return { installed: false, reason: thrownReason(error) }
+    })
     if (result.installed) deps.notify()
     return result
   }
 
   return {
-    pages: ['extensions'],
+    pages: ['settings'],
     handle: async (command, caller) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as ExtensionsRequest
       switch (request.type) {
@@ -77,6 +90,8 @@ export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
         case 'setEnabled': {
           const entry = findExtension(entries(), request.id)
           if (deps.isPrivate || entry === undefined || typeof request.enabled !== 'boolean') return undefined
+          // Switching it off stays allowed; on is refused while the revocation list names it.
+          if (request.enabled && deps.extensions.revocationOf(entry) !== undefined) return { ok: false, reason: 'turned-off' }
           await deps.extensions.setEnabled(entry.id, request.enabled)
           deps.notify()
           return { ok: true }

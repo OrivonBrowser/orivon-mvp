@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, memoryLedgerStorage, stubFs } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker } from '../broker-contracts.js'
 
@@ -83,5 +83,75 @@ describe('fs.quotaBytes counts disk usage', () => {
 
     expect((await rejection(broker.fs.writeFile(APP, 'new.db', bytes(20)))).code).toBe('limit')
     await expect(broker.fs.writeFile(APP, 'new.db', bytes(10))).resolves.toBeUndefined()
+  })
+})
+
+describe('a folder that cannot be measured', () => {
+  async function unmeasurable (quota: number | undefined): Promise<{ broker: Broker, heal: () => void }> {
+    let broken = true
+    const stub = stubFs({ files: new Map() })
+    const measure = stub.diskUsage
+    const broker = createBroker(baseDeps({
+      fs: { ...stub, diskUsage: async (path) => { if (broken) throw Object.assign(new Error('too long'), { code: 'ENAMETOOLONG' }); return await measure?.(path) ?? 0 } }
+    }))
+    await broker.registerApp(APP, manifestWith({ fs: quota === undefined ? {} : { quotaBytes: quota } }))
+    await broker.grant(APP, 'fs', [])
+    return { broker, heal: () => { broken = false } }
+  }
+
+  it('refuses growth under a quota, keeps reads and removals, and counts again once it can be measured', async () => {
+    const { broker, heal } = await unmeasurable(100)
+
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(10)))).code).toBe('limit')
+    await broker.fs.mkdir(APP, 'dir')
+    await expect(broker.fs.rm(APP, 'dir', { recursive: true })).resolves.toBeUndefined()
+
+    heal()
+    await expect(broker.fs.writeFile(APP, 'a', bytes(10))).resolves.toBeUndefined()
+  })
+
+  it('leaves an app with no quota writing', async () => {
+    const { broker } = await unmeasurable(undefined)
+
+    await expect(broker.fs.writeFile(APP, 'a', bytes(10))).resolves.toBeUndefined()
+  })
+})
+
+describe('a restored app, not registered again yet', () => {
+  it('is held to the quota its pinned manifest declares', async () => {
+    const storage = memoryLedgerStorage()
+    storage.writeGrants(APP, { fs: { patterns: [], grantedAt: 1 } })
+    const broker = createBroker(baseDeps({ fs: stubFs({}), ledgerStorage: storage }))
+    await broker.app.hydrateFromPinnedManifest(APP, manifestWith({ fs: { quotaBytes: 100 } }))
+
+    expect((await rejection(broker.fs.writeFile(APP, 'big', bytes(1000)))).code).toBe('limit')
+    await broker.fs.writeFile(APP, 'small', bytes(100))
+  })
+})
+
+describe('a later manifest that drops fs', () => {
+  it('keeps the declared size on the grant that stays, also when fs comes back without one', async () => {
+    const broker = await quotaBroker(100)
+
+    await broker.registerApp(APP, manifestWith({}))
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(200)))).code).toBe('limit')
+    await broker.registerApp(APP, manifestWith({ fs: {} }))
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(200)))).code).toBe('limit')
+    await expect(broker.fs.writeFile(APP, 'a', bytes(90))).resolves.toBeUndefined()
+
+    await broker.grant(APP, 'fs', [])
+    await expect(broker.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
+  })
+
+  it('bounds nothing that was never bounded, and follows a manifest that still declares fs', async () => {
+    const broker = createBroker(baseDeps({ fs: stubFs({ files: new Map() }) }))
+    await broker.registerApp(APP, manifestWith({ fs: {} }))
+    await broker.grant(APP, 'fs', [])
+    await broker.registerApp(APP, manifestWith({}))
+    await expect(broker.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
+
+    const raised = await quotaBroker(100)
+    await raised.registerApp(APP, manifestWith({ fs: { quotaBytes: 300 } }))
+    await expect(raised.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
   })
 })

@@ -4,10 +4,10 @@
 import type { SettingDescription } from '../../../main/settings/schema.js'
 import { internalBridge } from '../shared/bridge.js'
 import type { OrivonInternal } from '../shared/bridge.js'
-import { AppsState } from './apps-state.js'
 import { DownloadsState } from './downloads-state.js'
 import { EnginesState } from './engines-state.js'
 import { PrivacyState } from './privacy-state.js'
+import { ProfileState } from './profile-words.js'
 import { ShortcutsState } from './shortcuts-state.js'
 import { UpdatesState } from './updates-state.js'
 import { UsageState } from './usage-state.js'
@@ -46,28 +46,30 @@ export class SettingsState {
   about: AboutInfo | null = null
   readonly shortcuts: ShortcutsState
   readonly privacy: PrivacyState
-  readonly apps: AppsState
   readonly downloads: DownloadsState
   readonly engines: EnginesState
   readonly usage: UsageState
   readonly updates: UpdatesState
   readonly web3: Web3State
+  /** The names of the rows this profile holds, which the rows of Settings that name a service read. */
+  readonly profile: ProfileState
   /** This profile and the others, and whether this window is private. */
-  profiles: { readonly profiles: ReadonlyArray<{ readonly id: string, readonly name: string, readonly current: boolean }>, readonly isPrivate: boolean, readonly tunnel?: 'nym' } | null = null
+  profiles: { readonly profiles: ReadonlyArray<{ readonly id: string, readonly name: string, readonly current: boolean }>, readonly isPrivate: boolean, readonly tunnel?: string } | null = null
   private readonly listeners = new Set<() => void>()
   private readonly parts = new Map<string, SettingsPart>()
+  private shower: ((section: string, rest: string) => void) | null = null
   private readonly reloadProfilesCoalesced: () => void
 
   constructor (private readonly bridge: OrivonInternal = internalBridge(), partDefs: readonly SettingsPartDef[] = SETTINGS_PARTS) {
     this.shortcuts = new ShortcutsState(bridge, () => { this.notify() })
     this.privacy = new PrivacyState(bridge, () => { this.notify() })
-    this.apps = new AppsState(bridge, () => { this.notify() })
     this.downloads = new DownloadsState(bridge, () => { this.notify() })
     this.engines = new EnginesState(bridge, () => { this.notify() })
     this.usage = new UsageState(bridge, () => { this.notify() })
     this.updates = new UpdatesState(bridge, () => { this.notify() })
     this.web3 = new Web3State(bridge)
-    for (const def of partDefs) this.parts.set(def.name, def.create(bridge, () => { this.notify() }))
+    this.profile = new ProfileState(bridge, () => { this.notify() })
+    for (const def of partDefs) this.parts.set(def.name, def.create(bridge, () => { this.notify() }, (section, rest) => { this.showSection(section, rest) }))
     // A rename made close together with a colour change, or several profile
     // windows starting at once, can each fire `profiles.changed` -- coalesced
     // the same way `apps.changed`/`privacy.changed` already are.
@@ -91,9 +93,10 @@ export class SettingsState {
     for (const part of this.parts.values()) await part.load?.()
     this.profiles = await this.bridge.request('profiles', { type: 'list' }) as SettingsState['profiles']
     this.bridge.onEvent((topic, payload) => {
+      // The names of the rows the page holds follow the registry; the event still goes on to whoever takes it.
+      if (topic === 'integrations.changed') void this.profile.read()
       if (this.shortcuts.handle(topic, payload)) return
       if (this.web3.handle(topic, payload)) { this.notify(); return }
-      if (this.apps.handle(topic)) return
       this.downloads.handle(topic, payload)
       if (this.engines.handle(topic, payload)) return
       if (this.privacy.handle(topic)) return
@@ -106,6 +109,7 @@ export class SettingsState {
       this.values.set(change.key, change.value)
       this.notify()
     })
+    void this.profile.read()
   }
 
   private async reloadProfiles (): Promise<void> {
@@ -125,7 +129,7 @@ export class SettingsState {
     return part as P
   }
 
-  /** This window is held to the value of `key` (a private window that always goes through Nym): it cannot be changed here. */
+  /** This window is held to the value of `key` (a private window that always goes through one tunnel): it cannot be changed here. */
   isHeld (key: string): boolean {
     return this.held.has(key)
   }
@@ -171,6 +175,16 @@ export class SettingsState {
   /** Takes the person to another of the shell's own pages, in this window. */
   async openPage (page: string, path?: string): Promise<void> {
     await this.bridge.request('pages', { type: 'open', page, ...(path === undefined ? {} : { path }) })
+  }
+
+  /** Shows `rest` of the section `section` in this page, without loading it again. A page that has not said how does nothing. */
+  showSection (section: string, rest = ''): void {
+    this.shower?.(section, rest)
+  }
+
+  /** The page says how a link inside Settings moves it. */
+  onShowSection (shower: (section: string, rest: string) => void): void {
+    this.shower = shower
   }
 
   onChange (listener: () => void): () => void {

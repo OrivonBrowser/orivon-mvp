@@ -15,7 +15,7 @@ import type { Datagram, DirectoryHandle, FileHandle, FolderWatchOptions, GrantId
  * than in src/contracts/ because it is an implementation concern -- an app
  * never names a kind, it calls `orivon.net.connect` and receives a TcpSocket.
  */
-export type HandleKind = 'tcpSocket' | 'tcpServer' | 'udpSocket' | 'file' | 'identity' | 'webContext' | 'embed'
+export type HandleKind = 'tcpSocket' | 'tcpServer' | 'udpSocket' | 'file' | 'identity' | 'webContext' | 'embed' | 'fetch'
 
 /**
  * What authorises a handle to exist.
@@ -293,8 +293,10 @@ export interface FailableTcpSocket extends TcpSocket {
    * the rest, so acting immediately on a flushing reason discards whatever the
    * app had queued. Measured, not theorised -- see transport/relay/socket.ts's own note
    * and ../adapters/tests/socket-drain.test.ts's truncation case.
+   *
+   * `released` settles once that teardown has, so a consumer can leave the resource alone while it flushes.
    */
-  onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode) => void) => void
+  onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode, released?: Promise<void>) => void) => void
 }
 
 /**

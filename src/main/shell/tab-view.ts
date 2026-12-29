@@ -9,44 +9,50 @@ import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import { faviconOnCommit, faviconOnFailedLoad } from '../browsing/favicon.js'
 import { knownIcon } from '../history/favicon-host.js'
 import type { TabRecord } from './tab-types.js'
-import { ensureLocalSession } from '../local-files/local-partition.js'
-import { ensureSiteSession } from '../route/site-routes.js'
-import { isLocalPartition } from '../local-files/partition.js'
+import { offersPrivateWindow } from '../route/tab-tunnel.js'
 import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
 import { watchTouch } from './closing/page-unload.js'
+import { reportingOpens } from './popup-reports.js'
 import { windowOpenHandler } from './popups.js'
+import { ownPageOnly } from './own-page-only.js'
 import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
+import { heldBy, holdsRoute, keptRoute, routeForOpened } from './held-route.js'
+import { tunnelOfOrigin } from '../route/leaving-routes.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
 import { keepsOpenerSession, openerCutNeeded, popupTargetIsApp } from './popup-opener.js'
 import { DASHBOARD_BACKGROUND, DEFAULT_BACKGROUND, resolveThemeColor } from './theme-colors.js'
-import { isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
+import { dashboardUrlOf, isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
 import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
+import { forgetStarter, starterOf } from './page-started-load.js'
 import { repartitionView } from './tab-parking.js'
+import { noteCommittedReferrer } from './page-referrer-policy.js'
 import { settleOuterHistory } from './tab-history.js'
 import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import { canViewSource } from '../page-tools/view-source.js'
 import { sitePopups } from '../site-settings/site-popups.js'
-import { askExternalLink } from '../sessions/permission-gate.js'
+import { askExternalLink, openGuiLink } from '../sessions/permission-gate.js'
 import { refuseHeldNavigation, refuseHeldWindow } from './navigation-hold.js'
+import { openScopedLink, joinScope } from './scoped-links.js'
 import { loadServedAddresses } from './served-address.js'
-import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import { gatewayLinkTarget, loadInTab } from './load-in-tab.js'
 import { releaseOriginDocument, trackDocumentOrigin } from './tab-origin-liveness.js'
+import { giveFramesChromeObject } from './frame-chrome-object.js'
 import { watchLoadFailure } from './load-failure.js'
 import { trackInflightUrl } from './inflight-url.js'
 import { wireSignInIdentity } from './sign-in-identity-tab.js'
 import { watchAppTab } from './app-tab-watch.js'
 import { wireTabSignals } from './tab-signals.js'
 import { readableNow } from '../reader/reader-signal.js'
-import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab } from './tab-partition.js'
+import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab, prepareTabPartition } from './tab-partition.js'
 import { noteTabVisit } from './tab-tunnel-facts.js'
 import { isWebsitePageOfApp } from './app-session.js'
 import { isWebContentReady } from '../startup/web-ready.js'
@@ -55,17 +61,8 @@ export { popupTargetIsApp } from './popup-opener.js'
 export { appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionForTab, partitionForTarget } from './tab-partition.js'
 export type { PartitionSwap } from './tab-partition.js'
 
-/** tabs.ts's own tab-count ceiling: an unbounded window.open() flood (an
- * ad/popunder pattern, not hypothetical) would otherwise mint unlimited
- * WebContentsViews -- each its own renderer process -- until the machine
- * OOMs. Refusing beyond this ceiling is far cheaper than crashing the
- * whole browser; no legitimate manual use opens anywhere near 100 tabs.
- * Lives here, not in tabs.ts, only to keep that file under Rule 2's line
- * limit -- it is TabManager's own constant, used nowhere in this file. */
-export const MAX_TABS = 100
-
 /** tabs.ts's exitHtmlFullscreen(): any id but 0 (the page's own world) and
- * 999 (the preload's). Same reason as MAX_TABS for living here. */
+ * 999 (the preload's). Lives here, not in tabs.ts, only to keep that file under Rule 2's line limit. */
 export const EXIT_FULLSCREEN_WORLD_ID = 1001
 
 /** Blink features an app tab turns on, as Electron apps do in their own window's
@@ -127,13 +124,14 @@ export function tabWebPreferences (preload: string, partition: string | undefine
  * appTabOrigins below for why watchAppTab needs it. A trailing options
  * object, not two more positional strings: both are optional and hard to
  * tell apart at a call site by position alone. */
-export function makeTabView (preload: string, partition: string | undefined, additionalArguments?: string[], opts: { backgroundColor?: string, target?: string } = {}): WebContentsView {
+export function makeTabView (preload: string, partition: string | undefined, additionalArguments?: string[], opts: { backgroundColor?: string, target?: string, noDialogs?: boolean } = {}): WebContentsView {
   // Only the shell's own pages carry a backing colour (above): a view without one is for the web, and the gate in
   // ../startup/web-ready.ts must have kept every path to it shut. This is the tripwire for a path it missed.
   if (opts.backgroundColor === undefined && !isWebContentReady()) console.error('[startup] web view made before web content may load')
-  if (partition !== undefined && isLocalPartition(partition)) ensureLocalSession(partition)
-  if (partition !== undefined) ensureSiteSession(partition)
-  const view = new WebContentsView({ webPreferences: tabWebPreferences(preload, partition, additionalArguments) })
+  prepareTabPartition(partition, true)
+  // A view no one watches the dialogs of (a widget) raises none: Electron's own handling would draw a native box.
+  const preferences = tabWebPreferences(preload, partition, additionalArguments)
+  const view = new WebContentsView({ webPreferences: opts.noDialogs === true ? { ...preferences, disableDialogs: true } : preferences })
   if (opts.backgroundColor !== undefined) {
     view.setBackgroundColor(opts.backgroundColor)
     recordViewBackground(view.webContents.id, opts.backgroundColor)
@@ -166,9 +164,9 @@ function resetViewBackground (view: WebContentsView): void {
   recordViewBackground(view.webContents.id, color)
 }
 
-/** Each of a dozen subsystems watches a tab's `did-navigate` once, which is past Node's limit of ten and would print
- * a leak warning for every tab. A ceiling just above that count, not unlimited, so a listener added per navigation or per move still warns. */
-const TAB_LISTENER_ROOM = 24
+/** The subsystems that watch a tab add a little over thirty `did-navigate` and close to thirty `destroyed` listeners between them, and a load or an open question a few more while it lasts, past Node's limit of ten,
+ * which would print a leak warning for every tab. A ceiling just above that count, not unlimited, so a listener added per navigation or per move still warns. */
+const TAB_LISTENER_ROOM = 40
 
 /** Every event a tab's WebContentsView needs wired -- shared by createTab(),
  * repartitionView() and an adopted popup (Rule 3): each gets EXACTLY the
@@ -187,9 +185,10 @@ export function wireView (id: string, record: TabRecord): void {
   // it no longer shows.
   const shown = (): boolean => record.view === view
   wireSignInIdentity(wc) // ./sign-in-identity-tab.ts's own header says why this runs here.
+  giveFramesChromeObject(wc)
   trackInflightUrl(wc, record, shown)
   wc.on('page-title-updated', () => { record.host.emitState() })
-  watchLoadFailure(wc, () => { record.host.emitState() })
+  watchLoadFailure(wc, () => { record.host.emitState() }, () => record.host.services?.isPrivate === true)
   // A press in a pane is the person choosing it, in a split. Not focus, which a page loading in the other pane can take.
   wc.on('input-event', (_event, input) => { if (input.type === 'mouseDown') record.host.paneClicked(id) })
   // A page in a tab may not send it, or any of its frames, to a page of the shell. The new-tab page is loaded
@@ -211,6 +210,10 @@ export function wireView (id: string, record: TabRecord): void {
     // about:blank load is where a session teardown for the origin just left
     // actually fires.
     trackDocumentOrigin(wc, navigatedUrl, record.host.broker)
+    // Taken for every commit, so a record of one load is never read for another's.
+    const sentReferrer = noteCommittedReferrer(wc, navigatedUrl)
+    const startedBy = starterOf(wc)
+    forgetStarter(wc)
     // Ahead of the gate as well: a tab moved to another view in the background still keeps its history straight.
     if (record.view === view) settleOuterHistory(record, wc, navigatedUrl)
     if (!shown()) return
@@ -234,8 +237,9 @@ export function wireView (id: string, record: TabRecord): void {
     // become an app tab afterwards, however it was later granted.
     //
     // By address, not origin: about:blank, data: and file: pages share the dashboard's opaque origin.
-    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, record.host.dashboardUrl)) {
+    if (record.isDashboardTab && !isDashboardUrl(navigatedUrl, dashboardUrlOf(record))) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       // The dashboard's own pre-paint colour (makeTabView's own doc) must not
       // bleed through a site with no CSS background of its own -- and a
       // navigation with nothing to swap partitions over (the common case:
@@ -243,6 +247,9 @@ export function wireView (id: string, record: TabRecord): void {
       // never rebuilding it fresh.
       resetViewBackground(view)
     }
+    // The page of an integration's dashboard opened as a tab of its own (`TabFactory.integrationPage`) keeps its session while it shows that page and is a website's tab once it shows anything else.
+    const onItsOwnPage = !record.isDashboardTab && record.dashboardUrl !== undefined && isDashboardUrl(navigatedUrl, record.dashboardUrl)
+    if (!record.isDashboardTab && record.dashboardUrl !== undefined && !onItsOwnPage) delete record.dashboardUrl
     // Back to the new tab this view was made for. Only such a view: a page can steer any other view to this address
     // (TabRecord.isDashboardTab's own doc), and there it is an ordinary page with no new-tab preload.
     if (dashboardViews.has(view) && navigatedUrl === record.host.dashboardUrl) record.isDashboardTab = true
@@ -257,23 +264,25 @@ export function wireView (id: string, record: TabRecord): void {
       record.internalPage = null
       resetViewBackground(view)
     }
-    if (!record.isDashboardTab) {
-      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice)
+    if (!record.isDashboardTab && !onItsOwnPage) {
+      const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice, holdsRoute(record))
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
+      // The page has committed here: the view that loads it again sends the referrer this one's request carried, takes the cookies a load that page started does, and the tab's sessionStorage goes with it (./DESIGN.md).
+      const moveTo = (partition: string | undefined): void => { repartitionView(id, record, navigatedUrl, partition, false, sentReferrer, true, startedBy) }
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
-        repartitionView(id, record, navigatedUrl, swap.to)
+        moveTo(swap.to)
         return
       }
       // The partition can stay `undefined` on both sides while the opener still must be cut (README.md's Design notes, `openerCutNeeded`).
       if (swap === undefined && cutOpener) {
-        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice))
+        moveTo(partitionForTab(navigatedUrl, record.tunnelChoice) ?? (holdsRoute(record) ? record.partition : undefined))
         return
       }
       // No partition swap does not mean no rebuild is needed: the app-tab
       // flag follows isRegisteredSync, not cache-serving, and can flip
       // while the partition -- and so `swap` -- stays undefined.
       if (swap === undefined && appTabFlagChanged(navigatedUrl, view, record.host.broker)) {
-        repartitionView(id, record, navigatedUrl, record.partition)
+        moveTo(record.partition)
         return
       }
       // The view is staying: if it is an app tab, record which origin it
@@ -305,12 +314,16 @@ export function wireView (id: string, record: TabRecord): void {
   })
   wc.on('did-fail-load', (_event, code: number, _description: string, failedUrl: string, isMainFrame: boolean) => {
     // Only an error page that committed (the tab is at the failed address): a cancelled load (-3) leaves the page before.
-    if (!isMainFrame || code === -3 || wc.getURL() !== failedUrl || !shown()) return
+    if (!isMainFrame || code === -3 || wc.getURL() !== failedUrl) return
+    // An error page fires no did-navigate, and the document it replaced is gone all the same.
+    releaseOriginDocument(wc, record.host.broker)
+    if (!shown()) return
     // A new tab whose first address failed shows that address, not the dashboard, as did-navigate says of one that loaded:
     // left set, a tunnel switched on for the site would never move the tab, and the tab would not be restored.
-    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, record.host.dashboardUrl)
+    const leftDashboard = record.isDashboardTab && !isDashboardUrl(failedUrl, dashboardUrlOf(record))
     if (leftDashboard) {
       record.isDashboardTab = false
+      delete record.dashboardUrl
       resetViewBackground(view)
     }
     if (faviconOnFailedLoad(record, failedUrl) || leftDashboard) record.host.emitState()
@@ -345,7 +358,8 @@ export function wireView (id: string, record: TabRecord): void {
     // whatever document it held, and this is the only remaining chance to
     // release it.
     releaseOriginDocument(wc, record.host.broker)
-    if (shown()) record.host.forgetTab(id)
+    if (shown()) { record.host.forgetTab(id); return }
+    for (const [key, parked] of record.parkedViews) if (parked === view) record.parkedViews.delete(key)
   })
 
   wc.on('enter-html-full-screen', () => { record.host.htmlFullscreenChanged(id, true) })
@@ -369,24 +383,37 @@ export function wireView (id: string, record: TabRecord): void {
   loadServedAddresses(wc, () => record.internalPage !== null, {
     target: (url) => gatewayLinkTarget(record, url),
     // The address bar's own test for a load: a link inside a cache-served app's tab lands on the default session.
-    open: (url) => { if (shown()) loadInTab(id, record, url) }
-  })
+    open: (url, from) => { if (shown()) loadInTab(id, record, url, from) }
+  }, (url) => openScopedLink(wc, url))
   wc.on('context-menu', (_event, params) => {
     const { window } = record.host
     if (window === undefined) return
     const { devtools, services, runCommand } = record.host
+    // A link of the menu keeps the tab's tunnel choice and, for a tab held in a routed session, that session (./held-route.ts).
+    const openLink = (url: string, active: boolean | undefined): void => {
+      const kept = keptRoute(record, url)
+      if (kept === undefined) record.host.openTab(url, active, undefined, record.tunnelChoice)
+      else record.host.openBlobTab(kept.url, kept.route.partition, active, undefined, record.tunnelChoice, kept.route)
+    }
+    // The tunnel a private window would have to hold: the tab's choice, else the tunnel of the session that holds it.
+    const heldOrigin = heldBy(record)
+    const via = record.tunnelChoice ?? (heldOrigin === undefined ? undefined : tunnelOfOrigin(heldOrigin))
     showContextMenu(wc, params, {
       window,
       ...(services?.kiosk === true ? { kiosk: true } : {}),
       // Beside the page being read, as a middle click opens a link.
-      openInNewTab: (url) => { record.host.openTab(url, false, undefined, record.tunnelChoice) },
+      openInNewTab: (url) => { openLink(url, false) },
       ...(localFileKey(wc.getURL()) !== null ? { openLocalFile: (url: string) => { void record.host.openLocalFile(url, false).catch((error: unknown) => { console.error('[shell] open local file failed:', error) }) } } : {}),
-      openInFront: (url) => { record.host.openTab(url, undefined, undefined, record.tunnelChoice) },
+      openInFront: (url) => { openLink(url, undefined) },
       openInSplit: (url) => { record.host.openInSplit(id, url) },
-      openInWindow: (url) => { record.host.openWindow(url, undefined, record.tunnelChoice) },
+      openInWindow: (url) => {
+        const kept = keptRoute(record, url)
+        if (kept === undefined) record.host.openWindow(url, undefined, record.tunnelChoice)
+        else record.host.openWindow(kept.url, undefined, record.tunnelChoice, kept.route)
+      },
       // A private window has no way back to the profile: it offers no second private session.
-      // A private session can be held to Nym or to no tunnel, so a link from a tab set to Nym opens in one held to Nym, and a tab set to the proxy offers none.
-      ...(services === undefined || services.isPrivate || record.tunnelChoice === 'socks5' ? {} : { openInPrivate: (url: string) => { if (record.tunnelChoice === 'nym') services.profiles.openPrivateNym(url); else services.profiles.openPrivate(url) } }),
+      // A link from a tab that goes through a tunnel opens in a private window held to that tunnel; a tab on the person's own address offers none.
+      ...(services === undefined || services.isPrivate || !offersPrivateWindow(via) ? {} : { openInPrivate: (url: string) => { if (via === undefined || via === 'direct') services.profiles.openPrivate(url); else services.profiles.openPrivateTunnel(url, via) } }),
       page: {
         bare: () => record.internalPage !== null || record.isDashboardTab,
         viewSource: () => canViewSource(record, wc.getURL()),
@@ -410,14 +437,19 @@ export function wireView (id: string, record: TabRecord): void {
   // (./popups.ts); a shift-click opens a new window instead, but with a
   // fresh tab in it, partitioned exactly as an ordinary tab there would be
   // -- never the opener's own session.
-  wc.setWindowOpenHandler(windowOpenHandler({
+  wc.setWindowOpenHandler(windowOpenHandler(reportingOpens({
     atCapacity: () => record.host.atCapacity(),
-    openTab: (url, active, loadOptions) => record.host.openTab(url, active, loadOptions, record.tunnelChoice),
+    openTab: (url, active, loadOptions) => {
+      const opened = record.host.openTab(url, active, loadOptions, record.tunnelChoice)
+      joinScope(wc, opened, url)
+      return opened
+    },
     adoptPopup: (view, partition, url, active) => {
       watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-      record.host.adoptPopup(view, partition, active, record.tunnelChoice)
+      record.host.adoptPopup(view, partition, active, record.tunnelChoice, routeForOpened(record, wc.getURL()))
+      joinScope(wc, view.webContents, url)
     },
-    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice),
+    openBlobTab: (url, partition, active, loadOptions) => record.host.openBlobTab(url, partition, active, loadOptions, record.tunnelChoice, routeForOpened(record, wc.getURL())),
     openLocalFile: (url, active) => record.host.openLocalFile(url, active),
     openWindow: (url, loadOptions) => record.host.openWindow(url, loadOptions, record.tunnelChoice),
     ...(record.host.adoptWindow === undefined
@@ -425,7 +457,8 @@ export function wireView (id: string, record: TabRecord): void {
       : {
           adoptWindow: (view: WebContentsView, partition: string | undefined, url: string) => {
             watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
-            record.host.adoptWindow?.(view, partition, record.tunnelChoice)
+            record.host.adoptWindow?.(view, partition, record.tunnelChoice, routeForOpened(record, wc.getURL()))
+            joinScope(wc, view.webContents, url)
           }
         }),
     appWindow: appWindowFor(wc, record, (view, url) => { watchAppTab(view, appTabArgsFor(url, record.host.broker), url) }),
@@ -434,10 +467,18 @@ export function wireView (id: string, record: TabRecord): void {
     isApp: (url) => popupTargetIsApp(url, record.host.broker),
     gatewayTarget,
     popupBlocked: (details, from) => refuseHeldWindow(wc, details.url) || sitePopups.check(wc, from.url, details.url),
-    openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
+    personInput: () => sitePopups.personInput(wc),
+    spendInput: () => { sitePopups.spendInput(wc) },
+    ownPageOnly: () => ownPageOnly(wc),
+    openExternal: (url, byPerson, referrer) => { void askExternalLink(wc, url, byPerson, referrer).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
+    openGuiLink: (url, ownPage) => { openGuiLink(wc, url, ownPage) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
-  }, () => { const url = wc.getURL(); return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)) } }))
+  }, (target, url) => { record.host.tabLifecycle?.pageOpened(wc, target, url) }), () => {
+    const url = wc.getURL()
+    const route = routeForOpened(record, url)
+    return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)), ...(route === undefined ? {} : { route }) }
+  }))
   wireTabSignals(id, record)
 }
 

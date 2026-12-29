@@ -3,6 +3,7 @@ import type { SendRefusal } from '../../contracts/handles.js'
 import type { BrokerToRendererMessage } from '../../contracts/ipc.js'
 import { DATAGRAM_CREDIT_COALESCE, WRITE_SILENCE_TIMEOUT_MS } from '../../contracts/ipc.js'
 import { LIMITS } from '../../contracts/limits.js'
+import type { DatagramsMessage, SendManyMessage } from '../../shared/datagram-batch.js'
 import type { PortLike } from './socket.js'
 import { toOrivonError } from '../orivon-error.js'
 
@@ -37,6 +38,8 @@ export interface DatagramPortOptions {
 
 export interface DatagramPort {
   onDatagram: (cb: (datagram: WireDatagram) => void) => void
+  /** Several at once, still packed: the page's end takes them apart, so that they cross the bridge as one buffer (../../shared/datagram-batch.ts). */
+  onDatagrams: (cb: (data: Uint8Array, peers: readonly string[]) => void) => void
   /** Fires once when the read side reaches a terminal state. */
   onReadEnd: (cb: (code: OrivonErrorCode | undefined) => void) => void
   /** Fires once per refused outbound datagram (A87), alongside `onDropped`'s running count. */
@@ -51,6 +54,10 @@ export interface DatagramPort {
    * 'invalid' only for a datagram that cannot be posted to the port at all.
    */
   send: (datagram: WireDatagram) => Promise<void>
+  /** Posts `count` packed datagrams. The caller keeps to the outbound window, which `onSettled` tells it of; `send` counts in the same one. */
+  sendMany: (data: Uint8Array, peers: readonly string[], count: number) => void
+  /** Fires with how many sends were answered: that much of the outbound window is free again. The whole window once the port is over. */
+  onSettled: (cb: (count: number) => void) => void
   /** Fires whenever either loss counter moves. Push-based so the main world never has to call back synchronously. */
   onDropped: (cb: (inbound: number, outbound: number) => void) => void
   /** Fires once if the port goes silent with sends outstanding. */
@@ -70,6 +77,8 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
   let droppedCb: ((inbound: number, outbound: number) => void) | undefined
   let refusalCb: ((refusal: SendRefusal) => void) | undefined
   let fatalCb: ((code: OrivonErrorCode) => void) | undefined
+  let datagramsCb: ((data: Uint8Array, peers: readonly string[]) => void) | undefined
+  let settledCb: ((count: number) => void) | undefined
 
   let disposed = false
   let droppedInbound = 0
@@ -151,17 +160,21 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
   function releaseAll (): void {
     outstanding = 0
     while (waiting.length > 0) waiting.shift()?.()
+    settledCb?.(windowDatagrams)
   }
 
   function settleOutstanding (count: number): void {
     outstanding = Math.max(0, outstanding - count)
-    if (outstanding === 0) disarmSilence()
+    // Any answer ends a silence: a steady sender always has something outstanding.
+    disarmSilence()
+    if (outstanding > 0) armSilence()
     drainWaiting()
+    settledCb?.(count)
   }
 
   port.onMessage((raw) => {
     if (disposed) return
-    const message = raw as BrokerToRendererMessage
+    const message = raw as BrokerToRendererMessage | DatagramsMessage
     // Same guard socket.ts/server.ts's own onMessage already applies: a
     // malformed message, or one carrying a different handle's id, is
     // ignored rather than acted on or thrown at.
@@ -172,6 +185,10 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
         datagramCb?.({
           data: message.data, address: message.address, port: message.port, family: message.family
         })
+        break
+      case 'datagrams':
+        if (message.dropped > droppedInbound) { droppedInbound = message.dropped; noteDrops() }
+        datagramsCb?.(message.data, message.peers)
         break
       case 'datagram-dropped':
         if (message.dropped > droppedInbound) { droppedInbound = message.dropped; noteDrops() }
@@ -223,6 +240,8 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
 
   return {
     onDatagram (cb) { datagramCb = cb },
+    onDatagrams (cb) { datagramsCb = cb },
+    onSettled (cb) { settledCb = cb },
     onReadEnd (cb) { readEndCb = cb },
     onDropped (cb) { droppedCb = cb },
     onRefusal (cb) { refusalCb = cb },
@@ -244,14 +263,17 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
       queueMicrotask(flushCredit)
     },
     async send (datagram) {
-      if (terminated) return
+      // Over: nothing goes and nothing will answer, so the room it was counted against is given back here.
+      if (terminated) { settledCb?.(1); return }
       if (outstanding >= windowDatagrams) {
         await new Promise<void>((resolve) => { waiting.push(resolve) })
-        if (terminated) return
+        if (terminated) { settledCb?.(1); return }
       }
+      // Structured clone carries a view's whole buffer, which may hold much more than this datagram.
+      const data = datagram.data.byteLength < datagram.data.buffer.byteLength ? datagram.data.slice() : datagram.data
       try {
         port.postMessage({
-          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port,
+          kind: 'send', handleId, data, address: datagram.address, port: datagram.port,
           ...(datagram.ttl === undefined ? {} : { ttl: datagram.ttl })
         })
       } catch {
@@ -261,6 +283,12 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
         throw toOrivonError('invalid', { message: 'the datagram could not be handed to the broker' })
       }
       outstanding += 1
+      armSilence()
+    },
+    sendMany (data, peers, count) {
+      if (terminated) { settledCb?.(count); return }
+      port.postMessage({ kind: 'send-many', handleId, data, peers } satisfies SendManyMessage)
+      outstanding += count
       armSilence()
     },
     dispose () {

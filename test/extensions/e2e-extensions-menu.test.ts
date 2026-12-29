@@ -1,23 +1,27 @@
 // The Extensions button and its menu end to end: the button shows by setting, the menu lists every enabled
 // extension, pinning moves an extension on and off the toolbar (and what chrome.action.getUserSettings
 // answers), a row runs the extension from the menu, the keyboard operates all of it, the right-click menu of
-// a toolbar icon is Orivon's, and the choice survives a restart.
+// a toolbar icon is Orivon's, an extension a site carries has Remove in both menus as any other has, and the choice survives a restart.
 //
 // Set ORIVON_SHOTS_DIR to also write screenshots of each surface in both colour schemes.
 import { afterAll, expect, it } from 'vitest'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
+import type { InstalledExtension } from '../../src/main/extensions/registry.js'
+import { serializeRegistry } from '../../src/main/extensions/registry.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { closePopup, openExtensionPage, popupView, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { closePopup, openExtensionPage, popupView, rpc, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
 const TEST_TIMEOUT_MS = 240_000
 const POPUP_NAME = 'Orivon E2E Action Popup'
 const SWEEP_NAME = 'Orivon E2E API Sweep'
+const CARRIER_ORIGIN = 'https://carrier.example'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -34,6 +38,16 @@ async function shoot (pages: Page[], name: string, clip?: { x: number, y: number
 
 const overlayOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('overlay=extensions-menu'))
 const menuShown = async (app: ElectronApplication): Promise<boolean> => await popoverShown(app, 'overlay=extensions-menu')
+
+/** Seeds the fixture `slot` as a profile holds an extension a Web3site carried to it: the same files, recorded with the site that carries it and its way of updating. Returns the extension's id. */
+function seedCarried (userDataDir: string, slot: string): string {
+  const id = seedFixture(userDataDir, slot)
+  const entries = readRegistry(userDataDir).map((entry): InstalledExtension => entry.id !== id
+    ? entry
+    : { ...entry, source: { kind: 'site', origin: CARRIER_ORIGIN, declarationId: slot, crxPath: `${slot}.crx`, hash: 'c'.repeat(64) }, updater: { kind: 'site' } })
+  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry(entries))
+  return id
+}
 
 async function launched (options: { seed?: (dir: string) => void | Promise<void>, args?: string[], reuseProfile?: string }): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
@@ -170,7 +184,7 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
     const labels = await app.evaluate(() => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string, enabled: boolean }> }> }).__menus ?? [])[0]?.items.map((item) => (item.type === 'separator' ? '-' : `${item.label}${item.enabled ? '' : ' (off)'}`)))
     expect(labels).toEqual([`${POPUP_NAME} (off)`, '-', 'Options', 'Unpin from Toolbar', 'Manage Extension', 'Remove from Orivon…'])
     await app.evaluate(() => { const menus = (globalThis as { __menus?: Array<{ items: Array<{ label: string, click: () => void }> }> }).__menus ?? []; menus[0]?.items.find((item) => item.label === 'Manage Extension')?.click() })
-    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://extensions/details?id=${popupId}`)))).toBe(true)
+    expect(await waitFor(() => app.windows().some((w) => w.url().includes(`orivon://settings/integrations/type/extension/details?id=${popupId}`)))).toBe(true)
 
     // The pins are on disk before the next launch.
     const prefsFile = join(dir, 'extensions', 'prefs.json')
@@ -192,6 +206,49 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
   }
 }, TEST_TIMEOUT_MS)
 
+it('draws Remove for an extension a site carries, as for any other extension, in the menu and in the right-click menu of its icon', async () => {
+  let popupId = ''
+  let carriedId = ''
+  const { app, chrome } = await launched({ seed: (dir) => { popupId = seedFixture(dir, 'action-popup'); carriedId = seedCarried(dir, 'api-sweep') } })
+  try {
+    expect(await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 2)).toBe(true)
+    expect(await waitFor(async () => (await toolbarIds(chrome)).length === 2)).toBe(true)
+
+    // The menu lists both; More has a Remove for each, and Manage.
+    const menu = await openMenu(app, chrome)
+    expect(await menu.locator('.em-row').count()).toBe(2)
+    await menu.click(`[data-key="more:${popupId}"]`)
+    expect(await menu.locator('.em-more-item .item-title').allTextContents()).toContain('Remove from Orivon')
+    await menu.keyboard.press('Escape')
+    await menu.click(`[data-key="more:${carriedId}"]`)
+    const carried = await menu.locator('.em-more-item .item-title').allTextContents()
+    expect(carried).toContain('Manage extension')
+    expect(carried).toContain('Remove from Orivon')
+    expect(await menu.locator('.em-more-item.danger').count()).toBe(1)
+    await shoot([menu], 'menu-more-carried')
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.menu') })
+    expect(await waitFor(async () => !(await menuShown(app)))).toBe(true)
+
+    // The right-click menu of each icon is a native menu: its popup is replaced, never shown.
+    await app.evaluate(({ Menu }) => {
+      const g = globalThis as { __menus?: unknown[] }
+      g.__menus = []
+      Menu.prototype.popup = function (this: Electron.Menu) { g.__menus?.push(this) }
+    })
+    const labelsOfIcon = async (id: string, nth: number): Promise<string[]> => {
+      await chrome.click(`#${id}`, { button: 'right' })
+      expect(await waitFor(async () => await app.evaluate((_electron, count) => ((globalThis as { __menus?: unknown[] }).__menus ?? []).length > count, nth))).toBe(true)
+      return await app.evaluate((_electron, index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
+    }
+    expect(await labelsOfIcon(popupId, 0)).toContain('Remove from Orivon…')
+    const carriedIcon = await labelsOfIcon(carriedId, 1)
+    expect(carriedIcon).toContain('Manage Extension')
+    expect(carriedIcon).toContain('Remove from Orivon…')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('shows an empty menu with only the way to manage extensions when the button is always shown and nothing is installed', async () => {
   const { app, chrome } = await launched({ seed: async (dir) => { await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'toolbar.extensions': 'always' } })) } })
   try {
@@ -205,7 +262,7 @@ it('shows an empty menu with only the way to manage extensions when the button i
     await menu.keyboard.press('ArrowDown')
     expect(await menu.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['key'])).toBe('manage')
     await menu.click('.em-manage')
-    expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
+    await waitForExtensionsPage(app)
   } finally {
     await closeElectron(app)
   }

@@ -21,11 +21,12 @@ import { serializeRegistry } from '../../src/main/extensions/registry.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway } from '../support/ipfs-gateway-names.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'
 import { pageAt, pinPath, savedGrants, withDeclaredTree } from '../web3/first-visit-support.js'
+import { loadedExtensionCount } from '../support/preinstalled-packets.js'
 
 type App = ElectronApplication
 
@@ -282,11 +283,11 @@ afterAll(async () => {
 
 it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app\'s cookies, local storage and databases from its old partition into the session websites run in, before its first page loads, and keeps the old data', async () => {
   await runPhase('app storage carried into the website session', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Carried app', 'carried.app')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Carried app', 'carried.app')) })
     const root = gateway.roots['allowed']!
     const origin = `https://${root}.ipfs.orivon`
     const partition = partitionFor(origin)
-    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
+    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
     let first: App | undefined
     let second: App | undefined
     let profile = ''
@@ -295,7 +296,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app
       const one = first
       await stubNativeDialogs(one)
       check('the verifier host listens', await waitListening(one))
-      await waitFor(() => one.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(one) >= 2)
       const chrome = findChrome(one)
       await waitForAddressBarStable(chrome)
       const userData = await one.evaluate(({ app }) => app.getPath('userData'))
@@ -320,7 +321,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app
       const two = second
       await stubNativeDialogs(two)
       check('the verifier host listens again', await waitListening(two))
-      await waitFor(() => two.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(two) >= 2)
       const chromeTwo = findChrome(two)
       await waitForAddressBarStable(chromeTwo)
       const recordPath = join(profile, 'carried-app-storage.json')
@@ -370,12 +371,12 @@ it('[app:storage-follows-an-app-into-the-website-session] carries an allowed app
 
 it('[app:storage-follows-an-app-into-the-website-session] carries the storage with an extension\'s content script running in the hidden pages, which the nonce of the page still tells from any other', async () => {
   await runPhase('app storage carried with a content script in the hidden pages', async (check) => {
-    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Carried app with an extension', 'carried.app.extension')) })
+    const gateway = await startNamedGateway({ allowed: await withDeclaredTree(files('Carried app with an extension', 'carried.app.extension')) })
     const root = gateway.roots['allowed']!
     const origin = `https://${root}.ipfs.orivon`
     const partition = partitionFor(origin)
-    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
-    const extensionsLoaded = async (app: App): Promise<boolean> => await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 1, 20_000)
+    const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ...ipfsGatewayEnv(gateway), ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
+    const extensionsLoaded = async (app: App): Promise<boolean> => await waitFor(async () => (await loadedExtensionCount(app)) === 1, 20_000)
     let first: App | undefined
     let second: App | undefined
     let profile = ''
@@ -385,7 +386,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries the storage wi
       await stubNativeDialogs(one)
       check('the verifier host listens', await waitListening(one))
       check('the extension is loaded', await extensionsLoaded(one))
-      await waitFor(() => one.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(one) >= 2)
       const chrome = findChrome(one)
       await waitForAddressBarStable(chrome)
       const userData = await one.evaluate(({ app }) => app.getPath('userData'))
@@ -407,7 +408,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries the storage wi
       await stubNativeDialogs(two)
       check('the verifier host listens again', await waitListening(two))
       check('the extension is loaded again', await extensionsLoaded(two))
-      await waitFor(() => two.windows().length >= 2)
+      await waitFor(async () => await shellWindowCount(two) >= 2)
       const chromeTwo = findChrome(two)
       await waitForAddressBarStable(chromeTwo)
       const recordPath = join(profile, 'carried-app-storage.json')

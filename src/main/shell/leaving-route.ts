@@ -3,14 +3,19 @@
 // decision itself is `../route/leave-decision.ts`; this file asks, and moves the tab (or opens one) as the answer says.
 // Tied to Electron through the events of the `WebContents` it guards.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isRoutedPage, leaveFor, openTemporaryRoute, routeAppToo } from '../route/leaving-routes.js'
 import type { Leave } from '../route/leave-decision.js'
-import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
+import { heldBy } from './held-route.js'
+import { submitsForm, topInitiatorUrl } from './initiator-referrer.js'
+import type { InitiatorFrame } from './initiator-referrer.js'
 import { loadInTab } from './load-in-tab.js'
+import { loadForPage, starterOf } from './page-started-load.js'
 import { askToLeaveRoute } from './leaving-route-prompt.js'
 import { holdNavigation, isNavigationHeld } from './navigation-hold.js'
 import { repartitionView } from './tab-parking.js'
+import { partitionForTab } from './tab-partition.js'
 import type { TabRecord } from './tab-types.js'
 
 /** What the person chose, with the partition a "through my tunnel" website opens in. */
@@ -54,7 +59,7 @@ export async function chooseLeave (contents: WebContents, leave: Leave): Promise
 
 /** The address a page's link to `url` loads at, which is the one whose session counts. */
 function loadedAt (record: TabRecord, url: string): string {
-  return BUILTIN_ADDRESSES.servedUrl(url) ?? gatewayRedirectFor(record.host.services?.settings, url) ?? url
+  return ADDRESSES.servedUrl(url) ?? gatewayRedirectFor(record.host.services?.settings, url) ?? url
 }
 
 /**
@@ -64,16 +69,25 @@ function loadedAt (record: TabRecord, url: string): string {
  * fetch it and a proxy has no say in that.
  */
 export function leaveForOpen (record: TabRecord, from: string, url: string, partition: string | undefined): Leave | undefined {
-  // Most pages are no routed app's: that is settled before any address is mapped.
-  if (!isRoutedPage(from, partition)) return undefined
+  // Most pages are no routed app's and held in none's session: that is settled before any address is mapped.
+  const holder = heldBy(record)
+  if (!isRoutedPage(from, partition) && holder === undefined) return undefined
   const target = loadedAt(record, url)
-  return leaveFor(from, target, partition)
+  if (holder === undefined) return leaveFor(from, target, partition)
+  const stays = (address: string): boolean => {
+    const next = partitionForTab(address, record.tunnelChoice)
+    return next === undefined || next === partition
+  }
+  // A popup with nothing in it yet is not the app's own blank document: its open was judged as it was made, so its first address is held to the same rule as the next.
+  return leaveFor(from, target, from === '' ? undefined : partition, { origin: holder, stays })
 }
 
 interface NavigationEvent {
   readonly url: string
   readonly isMainFrame: boolean
   readonly defaultPrevented: boolean
+  /** The frame that started the navigation: absent on a redirect. */
+  readonly initiator?: InitiatorFrame | null | undefined
   preventDefault: () => void
 }
 
@@ -84,7 +98,7 @@ interface NavigationEvent {
  */
 export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabRecord, shown: () => boolean): void {
   const view = record.view
-  const handle = (event: NavigationEvent): void => {
+  const handle = (event: NavigationEvent, redirect: boolean): void => {
     if (!event.isMainFrame || event.defaultPrevented || !shown() || record.isDashboardTab || record.internalPage !== null) return
     // A question about this page is already open: the hold drops this navigation.
     if (isNavigationHeld(wc)) return
@@ -92,18 +106,23 @@ export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabR
     const leave = leaveForOpen(record, from, event.url, record.partition)
     if (leave === undefined) return
     const url = loadedAt(record, event.url)
+    const posts = submitsForm(wc, topInitiatorUrl(event.initiator), event.url)
+    // The load that follows the answer stands in for the page's own; an address the browser itself was loading is no page's when it redirects.
+    const startedBy = redirect ? starterOf(wc) : topInitiatorUrl(event.initiator) ?? from
     event.preventDefault()
     void chooseLeave(wc, leave).then((choice) => {
       // The tab moved, closed or went to another page while the question was open: the answer was about a page that is gone.
       if (choice.kind === 'cancel' || record.view !== view || wc.isDestroyed() || !shown()) return
+      // Only the address is loaded in the other session, never a form's fields.
+      if (posts) record.host.formNotSent?.()
       if (choice.kind === 'website') {
         record.routedAway = choice.partition
-        repartitionView(id, record, url, choice.partition)
+        repartitionView(id, record, url, choice.partition, false, undefined, false, startedBy)
         return
       }
-      loadInTab(id, record, url)
+      loadInTab(id, record, url, startedBy)
     }).catch((error: unknown) => { console.error('[route] leaving a routed app failed:', error) })
   }
-  wc.on('will-navigate', handle)
-  wc.on('will-redirect', handle)
+  wc.on('will-navigate', (event) => { handle(event, false) })
+  wc.on('will-redirect', (event) => { handle(event, true) })
 }

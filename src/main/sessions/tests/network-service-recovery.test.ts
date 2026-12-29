@@ -118,6 +118,42 @@ describe('a network-service restart', () => {
     expect(sent.sort()).toEqual(['check:default', 'check:tunnel', 'dns'])
   })
 
+  it('gives a session its route when its own context answers, ahead of the padding, and the rest of its settings after it', async () => {
+    let release: () => void = () => {}
+    const { recovery, restart, sent } = build({
+      session: [
+        { name: 'certificate check', reapply: (target: Target) => { sent.push(`check:${target}`) } },
+        { name: 'proxy', early: true, reapply: (target: Target) => { sent.push(`proxy:${target}`) } }
+      ],
+      beforeSending: async () => { await new Promise<void>((resolve) => { release = resolve }) }
+    })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent.sort()).toEqual(['proxy:default', 'proxy:tunnel'])
+    expect(restart.isHolding()).toBe(true)
+    release()
+    await done
+    expect(sent.sort()).toEqual(['check:default', 'check:tunnel', 'dns', 'proxy:default', 'proxy:tunnel'])
+  })
+
+  it('gives a session that answers only after the padding both its route and its other settings, each once', async () => {
+    let release: () => void = () => {}
+    const { recovery, sent, answer } = build({
+      answering: ['default'],
+      session: [
+        { name: 'certificate check', reapply: (target: Target) => { sent.push(`check:${target}`) } },
+        { name: 'proxy', early: true, reapply: (target: Target) => { sent.push(`proxy:${target}`) } }
+      ],
+      beforeSending: async () => { await new Promise<void>((resolve) => { release = resolve }) }
+    })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(500)
+    release()
+    await answer('tunnel')
+    await done
+    expect(sent.filter((one) => one.endsWith(':tunnel')).sort()).toEqual(['check:tunnel', 'proxy:tunnel'])
+  })
+
   it('still sends the settings of the service when the primary session never answers, and says it could not tell', async () => {
     const { recovery, sent, log, pending } = build({ answering: ['tunnel'] })
     const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
@@ -126,6 +162,22 @@ describe('a network-service restart', () => {
     expect(await done).toBe(true)
     expect(sent.sort()).toEqual(['check:tunnel', 'dns'])
     expect(log.some((line) => line.includes('could not tell when the new service was up (Error: no answer after 20 tries)'))).toBe(true)
+  })
+
+  it('waits for a setting that answers a promise before it lets the requests go, and names one that rejects', async () => {
+    let finish: () => void = () => {}
+    const { recovery, restart, sent, log } = build({ targets: ['default'], session: [
+      { name: 'proxy', reapply: async () => { await new Promise<void>((resolve) => { finish = resolve }); sent.push('proxy:default') } },
+      { name: 'refused', reapply: async () => { await Promise.reject(new Error('no')) } }
+    ] })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(restart.isHolding()).toBe(true)
+    finish()
+    await done
+    expect(restart.isHolding()).toBe(false)
+    expect(sent).toContain('proxy:default')
+    expect(log.some((line) => line.includes('could not send the refused again to a session'))).toBe(true)
   })
 
   it('goes on to the other settings when one throws, and names the one that was not sent', async () => {

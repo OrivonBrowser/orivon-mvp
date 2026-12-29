@@ -4,26 +4,24 @@
 // ./index.ts's header for what createBroker actually does, why its
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
-import type { DnsResolveOptions } from './dns/options.js'
+import type { BrokerUseMethods } from './use-contracts.js'
+import type { CreateBrokerOptions } from './broker-options.js'
+import type { GrantsChangeScope, GrantsListenerKind } from './grants/grant-events.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
-import type { PortRange } from './policy/bind.js'
-import type { Resolver } from './policy/connect.js'
-import type { CallWay, RouteBrokerOptions } from './route/provider.js'
-import type { BrokerFs, BrokerFsMethods, PickPath } from './fs-contracts.js'
-import type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
+import type { BrokerFsMethods } from './fs-contracts.js'
+import type { BrokerWebMethods } from './web-context-contracts.js'
+import type { CallWay } from './route/provider.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
-import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
+import type { BrokerSecretsMethods } from './secrets-contracts.js'
+import type { BrokerPresenceGrants } from './presence-grant-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
-import type { Listen } from './listen-contracts.js'
-import type { InterfaceTable } from './policy/local-addresses.js'
-import type { FailableSecureTcpServer, ListenSecure, TlsListenerReport } from './secure-listen-contracts.js'
+import type { FailableSecureTcpServer, TlsListenerReport } from './secure-listen-contracts.js'
 import type {
   BindScope, IpFamily,
   CapabilityKind,
   ConnectOptions,
-  Datagram,
   Grant,
   GrantId,
   Handle,
@@ -31,7 +29,6 @@ import type {
   DnsRecord,
   ResolveOptions,
   Manifest,
-  OrivonErrorCode,
   Pattern,
   SecureConnectOptions,
   SecureListenOptions,
@@ -44,10 +41,11 @@ import type {
 export type { BrokerFs, BrokerFsMethods, BrokerFsSync, BrokerFsSyncMethods, FileTimes, OpenedFile, PickPath, PickPathResult, RawDirEntry, RawFileStat } from './fs-contracts.js'
 export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.js'
 export type { BrokerEmbedMethods } from './embed-contracts.js'
+export type { CreateBrokerOptions } from './broker-options.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
+export type { BrokerFetchMethods, BrokerPresenceGrants, FetchSlot } from './presence-grant-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
-import type { BoundMulticast } from './multicast-contracts.js'
-export type { BoundMulticast }
+export type { BoundMulticast } from './multicast-contracts.js'
 
 /**
  * What `orivon.net.connect` needs from a live TCP connection, minus the
@@ -78,6 +76,8 @@ export interface DialedSocket extends Omit<TcpSocket, keyof Handle> {
  * revoked while the dial is still in flight. A `dial` that ignores it leaves
  * a socket connecting for a capability the app no longer holds -- see
  * `HandleTable.run`'s own note, in ./handles/handles.ts, to whoever writes this path.
+ *
+ * `localPort` is the port to leave from, on the wildcard address, when the caller chose one (`OutgoingPort`, contracts/net-options.ts).
  */
 export type Dial = (addresses: readonly string[], port: number, signal: AbortSignal, localPort?: number) => Promise<DialedSocket>
 
@@ -85,65 +85,8 @@ export type Dial = (addresses: readonly string[], port: number, signal: AbortSig
 // ./secure-dial-contracts.js, re-exported here like ./fs-contracts.js's.
 export type { DialedSecureSocket, DialSecure, FailableSecureTcpSocket, SecureDialOptions, SecureDialTarget } from './secure-dial-contracts.js'
 
-/**
- * One outbound datagram's fate.
- *
- * NEVER A REJECTION, and that is the point of it being a value. A caller's
- * only way to report a rejected send is to error the app's
- * `WritableStream<Datagram>`, which errors it PERMANENTLY -- and a denied
- * destination is ordinary traffic for a P2P app, so the first DHT peer outside
- * the granted patterns would tear down a working swarm
- * (docs/open-questions.md A87). The send is absorbed, the datagram is
- * discarded, and the caller counts it.
- */
-export type SendOutcome =
-  | { readonly sent: true }
-  | { readonly sent: false, readonly code: OrivonErrorCode, readonly platformCode?: string }
-
-/**
- * What `orivon.net.udpBind` needs from a bound UDP socket, minus the handle
- * bookkeeping (`id`/`closed`/`close()`) `createBroker` supplies.
- *
- * NOT `Omit<UdpSocket, keyof Handle>`, unlike DialedSocket above, and the
- * difference is deliberate rather than an oversight: the contract's
- * `writable: WritableStream<Datagram>` CANNOT express the specified behaviour
- * on this side of the boundary, because a WritableStream sink reports a single
- * failed write only by rejecting, and that errors the stream. `send` returning
- * a SendOutcome is what lets a refusal be counted instead. The app still gets
- * a real `WritableStream<Datagram>`; it is built in the main world over the
- * port (src/preload/), the same way its TCP counterpart is.
- */
-export interface BoundUdpSocket {
-  readonly readable: ReadableStream<Datagram>
-  readonly send: (datagram: Datagram) => Promise<SendOutcome>
-  readonly localAddress: string
-  /** Resolved BEFORE this object exists -- handle-contracts.md SSUdpSocket. */
-  readonly localPort: number
-  /** Live, not a snapshot: implementations expose it as a getter. */
-  readonly droppedInbound: number
-  readonly destroy: DestroyResource
-  /** Absent on a socket that cannot take part in multicast, as one of Orivon's own tunnels cannot. */
-  readonly multicast?: BoundMulticast
-}
-
-/**
- * Binds a UDP socket to a free port inside `ranges` -- every range already
- * returned by `checkBind` (policy/bind.ts), which is what makes "an ephemeral
- * port still lands inside what the user approved" structural rather than
- * remembered. An implementation MUST NOT bind outside them, and MUST fail with
- * 'limit' rather than widening when every port in them is taken.
- *
- * `scope` is the interface: `'local'` binds loopback only, `'network'` every
- * interface (ADR-0034). `family` is `IpFamily`, `'ipv4'` when omitted.
- * `localAddress` reports what was actually bound. `reuseAddress` shares the
- * port with sockets that allow it, and only the broker's own check decides
- * which port may be shared.
- *
- * `signal` fires the instant the grant authorising this bind is revoked while
- * the bind is still in flight, exactly as `Dial`'s does.
- */
-/** `ownsIpv4` answers the scope at which the binding origin itself holds a port on IPv4; a bind of an IPv6 address takes a port anyone else holds on 127.0.0.1 as taken. */
-export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string, reuseAddress?: boolean) => Promise<BoundUdpSocket>
+// `SendOutcome`, `BoundUdpSocket` and `Bind` live in ./udp-contracts.js, re-exported like ./fs-contracts.js's.
+export type { Bind, BoundUdpSocket, SendOutcome } from './udp-contracts.js'
 
 // `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
 export type { Listen, ListenedServer } from './listen-contracts.js'
@@ -156,47 +99,10 @@ export type {
  * rather than go around it with Node's own sockets. Never rejects: an
  * implementation that cannot tell answers true (./transport/proxy-probe.ts).
  */
-export type ProxyProbe = (url: string) => Promise<boolean>
-
-export interface CreateBrokerOptions extends RouteBrokerOptions {
-  readonly dial: Dial
-  readonly dialSecure: DialSecure
-  readonly bind: Bind
-  readonly listen: Listen
-  /** `orivon.net.listenSecure`'s real TLS listener (ADR-0120) -- ../adapters/tls-listen-adapter.ts's `listenSecureTcp`. */
-  readonly listenSecure: ListenSecure
-  readonly resolve: Resolver
-  readonly proxyConfigured: ProxyProbe
-  /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
-  readonly ownLoopbackPort?: (port: number) => boolean
-  /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
-  readonly interfaces?: () => InterfaceTable
-  /** Whether a tab with a tunnel choice shows or is loading `origin`, which `routeFor` does not say. Omitted, none does. */
-  readonly tunnelledByTab?: (origin: string) => boolean
-  /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
-  /** How `orivon.net.resolve` asks DNS; absent, it is refused (./dns/options.ts). */
-  readonly dns?: DnsResolveOptions
-  /** Clock, read once per grant -- `Grant.grantedAt`. Injected so a test can freeze it. */
-  readonly now: () => number
-  readonly fs: BrokerFs
-  readonly keychain: Keychain
-  /** `orivon.fs.userSelected`'s real OS picker (see `PickPath`'s own doc). */
-  readonly pickPath: PickPath
-  /**
-   * Where `GrantLedger`'s version floor survives a restart (A57,
-   * `docs/open-questions.md`). Optional so every existing caller of this
-   * function -- every test in this codebase constructs `createBroker`
-   * with no persistence in mind -- keeps working unchanged: omitting it is
-   * exactly today's in-memory-only behaviour, not a degraded mode.
-   */
-  readonly ledgerStorage?: LedgerStorage
-  readonly webContextHost?: WebContextHost
-  /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
-  readonly additionalProtectedRoots?: () => readonly string[]
-  readonly privateSessionGuard?: () => { readonly tempDir: string, readonly isPrivateDirName: (name: string) => boolean }
-  /** Tells the person why their pick was refused, injected like `webContextHost` so the picker guard never imports `electron` itself. Omitted, the refusal stays silent to the person; the app-facing outcome (a plain cancellation, never a distinguishable error) is identical either way. */
-  readonly notifyPickRefused?: (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }) => void
+export interface ProxyProbe {
+  (url: string): Promise<boolean>
+  /** The answer the call would give from what it holds now, or `undefined` when it would have to ask. */
+  readonly known?: (url: string) => boolean | undefined
 }
 
 /**
@@ -212,7 +118,7 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
  * build steps) call. An app can reach `app`/`net`/`fs`; it can never reach
  * these three, because nothing wires `orivon.*` to them.
  */
-export interface Broker {
+export interface Broker extends BrokerPresenceGrants {
   readonly app: {
     manifest(origin: string): Promise<Manifest>
     /** What was ACTUALLY granted -- read from the ledger, never the manifest. */
@@ -230,7 +136,11 @@ export interface Broker {
      * reason `isRegisteredSync` is, and used for the same kind of decision
      * that cannot wait: which Electron session a tab is built in.
      *
-     * Apart from `isRegisteredSync`: grants restored from disk exist before anything registers a manifest (A158).
+     * Separate from `isRegisteredSync` because installing and consenting are
+     * different things (owner, 2026-09-16). An app can be loaded this session
+     * with nothing granted to it, and an origin can hold grants restored from
+     * disk before anything registers a manifest for it this run -- A158's
+     * hydration seam exists precisely to make that second case true.
      */
     hasGrantsSync(origin: string): boolean
     /**
@@ -247,6 +157,12 @@ export interface Broker {
      * for the same reason `isRegisteredSync` is: it reads the in-memory ledger
      * and cannot fail. */
     registeredOriginsSync(): readonly string[]
+    /**
+     * Every site the browser's grants name, each once: the origins of the persisted apps, the origins registered this session, and the sites that hold a code grant (one that holds nothing else, such
+     * as a site that only publishes through an integration, is named by that alone). For a one-time move of what an earlier version kept for a site, which must reach every site that may own it.
+     * Synchronous and never throws, as `registeredOriginsSync` is; no integration is named.
+     */
+    grantedSitesSync(): readonly string[]
     /**
      * The settings permissions list for apps NOT loaded this session, read off
      * disk. DISPLAY ONLY -- nothing here is a live grant, and no capability
@@ -280,12 +196,38 @@ export interface Broker {
     socketUsageSync(origin: string): SocketUsage
     /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app, or a page whose `way` is routed. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
     reachBypassesProxy(origin: string, host: string, port: number, way?: CallWay): Promise<boolean>
+    /** `ownLoopbackPort`, for the loader's reach, which dials for itself. With no `caller`, a port only one integration may dial is held too. */
+    ownsLoopbackPort(port: number, caller?: string): boolean
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
+    /**
+     * The TCP ports the listeners of integration principals hold now, at either scope, for the gate that keeps every page away from them: a listener of one principal is reached by another
+     * only through a grant. Read at each request a page makes, so it allocates a set and nothing else. Never throws.
+     */
+    integrationListenPortsSync(): ReadonlySet<number>
+    /** The TCP ports `principal`'s listeners hold now, at either scope: what a declared range that is too wide to hold whole is narrowed to. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenPortsSync(principal: string): ReadonlySet<number>
+    /** The port the listener of `principal`'s package on its declared `port` really holds, when another program held `port` and it took another; `listenPortsSync` names that one. Never throws. */
+    movedPortSync(principal: string, port: number): number | undefined
+    /** The TCP ports held now by any principal, a site's as an integration's: who holds a port a page is to take. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenedPortsSync(): ReadonlySet<number>
+    /** The TCP ports the listeners of every principal but `principal` and the integrations of its package (same origin) hold now: where a dial of `principal` to a port its declaration lists would reach a listener that is not its own. Read at each ask, allocates a set and nothing else. Never throws. */
+    listenedByOthersSync(principal: string): ReadonlySet<number>
+    /** The UDP ports the sockets of every principal but `principal` and the integrations of its package (same origin) hold now: `listenedByOthersSync` for datagrams, kept apart from it because the system keeps a TCP port and a UDP port of one number apart. Read at each ask, allocates a set and nothing else. Never throws. */
+    boundByOthersSync(principal: string): ReadonlySet<number>
+    /** Calls `listener` whenever a port starts being listened on or stops being listened on by every principal, so a reading of the above can be drawn again. Returns the unsubscribe. */
+    onListenersChanged(listener: () => void): () => void
   }
-  /** `way`, on each: how the calling page leaves (`RouteFor`), kept by what it opens for its life; absent for a call no page made. */
+  /**
+   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`, `checkResolvedAnswers`, `ownAddress`, `answerRefused`): the same grants,
+   * handles, socket allowance and listeners as `net`, so the instance is the integration it runs for, and only where its connections leave, which local ports it may
+   * reach and whether a name's answers are held to the grant differ. A field left out is the broker's own.
+   */
+  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net']
+  /** `way`, on each: how the page that calls leaves (`RouteFor`), which what it opens keeps for its life; left out for a call no page made. */
   readonly net: {
-    /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal escape hatch, see handle-contracts.ts. */
+    /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
+     * escape hatch, see handle-contracts.ts. */
     connect(origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket>
     /**
      * TLS terminated on the trusted side (ADR-0017) -- checked against
@@ -306,8 +248,9 @@ export interface Broker {
      * other value is 'invalid'.
      *
      * The returned socket's `send` is ALREADY AUTHORISED PER DATAGRAM against
-     * this origin's live `udp.send` grant -- the caller cannot reach an
-     * unchecked send path, because there is not one. Re-read live rather than
+     * this origin's live `udp.send` grant, or `udp.send.lan` for a device on
+     * the person's own network -- the caller cannot reach an unchecked send
+     * path, because there is not one. Both are re-read live rather than
      * captured at bind, so a revoke stops the next datagram rather than the
      * next bind (the lesson A70 recorded for `net.close`).
      */
@@ -345,10 +288,8 @@ export interface Broker {
    * per-origin, silent, checked against a live `id` grant whose `patterns`
    * are the curves that grant actually names (manifest.ts's
    * `IdCapability.curves`). NOT `requestIdentity` (the NAMED IDENTITIES
-   * half): that one needs the connect-prompt UI, which does not exist yet,
-   * and has no `Broker` entry point here for the same reason
-   * `preload/README.md` gives for leaving a method off `window.orivon`
-   * entirely rather than wiring one that can only ever fail.
+   * half): that one is an alias of the wallet code `NOSTR_0_1` asked
+   * through `use`, so it has no `Broker` entry point here.
    */
   readonly id: {
     /** Silent, no prompt -- checked against the `id` grant only. 'invalid' for an unrecognised curve, 'internal' for a recognised one this policy layer cannot serve yet (capabilities/id.ts, policy/derive-p256.ts). */
@@ -362,8 +303,8 @@ export interface Broker {
   readonly embed: BrokerEmbedMethods
   /** `BrokerSecretsMethods` -- ./secrets-contracts.js, alongside `Keychain`. ADR-0033. */
   readonly secrets: BrokerSecretsMethods
-  /** ADR-0058, `orivon.trust`'s broker half: only the grant check. The lookup runs in `src/main/`, which the broker never imports. */
-  readonly trust: { requireScoreGrant(origin: string): void }
+  /** `orivon.use`: the plan, the grants and the call checks of standard codes (./use-contracts.ts). */
+  readonly use: BrokerUseMethods
   /**
    * Registers -- or replaces -- an origin's manifest. Called once per app
    * session, before any capability call for that origin. Existing grants are
@@ -382,7 +323,7 @@ export interface Broker {
   registerApp(origin: string, manifest: Manifest): Promise<void>
   /**
    * Takes an app away as if the broker had never been asked: every grant revoked (and its handles closed), the
-   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked.
+   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked or a stored record could not be deleted.
    */
   forgetOrigin(origin: string): Promise<void>
   /**
@@ -426,8 +367,8 @@ export interface Broker {
   declinedCapabilitiesFor(origin: string): Promise<readonly CapabilityKind[] | undefined>
   /**
    * Remembers that `origin`'s install-consent dialog was just declined for
-   * exactly `capabilities` -- `requestInstallConsent`'s own decline branch
-   * is the only caller. Never rejects on a failed persist: this value can
+   * exactly `capabilities`. The writers are the install question's decline
+   * branch, the site-info switches and a pressed Deny on `app.requestGrant`. Never rejects on a failed persist: this value can
    * never become or imply a grant, so the worst a lost write costs is one
    * avoidable re-prompt next restart, never a security regression.
    */
@@ -486,15 +427,45 @@ export interface Broker {
    * Fires after `grant`/`revoke`/`revokePersisted`/`revokeUserSelectedPath`
    * change what `origin` holds -- the one place a live view of grants (the
    * Settings Apps list) listens, rather than each caller of those four
-   * pushing its own event. Returns the unsubscribe.
+   * pushing its own event. A change to a standard-code grant says `'code'`, by the origin
+   * that holds the grant or offers the integration that does. Returns the unsubscribe. `kind` says what the listener is: the line logged when one throws names it.
    */
-  onGrantsChanged(listener: (origin: string) => void): () => void
+  onGrantsChanged(listener: (origin: string, scope?: GrantsChangeScope) => void, kind?: GrantsListenerKind): () => void
   /**
    * Session teardown, not revocation (handle-contracts.md): closes every
    * live handle of `origin` gracefully, `fs.userSelected` ones included.
-   * Idempotent; an origin with no handles is the common case.
+   * Idempotent; an origin with no handles is the common case. It touches no
+   * grant: a route change of an app calls it too, and the page stays open.
    */
   dropOrigin(origin: string): Promise<void>
-  /** Closes every socket opened on a route its call would no longer take (`CreateBrokerOptions.routeFor`). Grants stand. */
+  /** Closes every socket and web context opened on a route its call would no longer take (`CreateBrokerOptions.routeFor`). Grants stand. What moves an integration's route ends its sockets by `revokeIntegrations`. */
   dropRerouted(): Promise<void>
+  /**
+   * Ends every socket, listener and call in flight that the integrations `match` accepts opened under a network grant (all
+   * of them when omitted), `revoked`, and leaves their grants as they are: the next connect is served. For a change under a live
+   * socket that no grant made: the route of the site that offers the integration or of the whole browser moved, or the integration
+   * was turned off. For a route that moved (`cause`), what is held under `tcp.listen.local` stays. Resolves once they are told, as `revoke` does.
+   */
+  revokeIntegrations(match?: (principal: string) => boolean, cause?: 'route-moved'): Promise<void>
+  /**
+   * The origin's last document closed: what its site was given for this visit only (a code grant answered
+   * Only this time, a Not now) ends. A remembered grant stays, and so does everything of an integration the
+   * site offers.
+   */
+  endVisit(origin: string): Promise<void>
+  /**
+   * Takes away every standard-code grant the site itself holds, remembered ones and the stored file included,
+   * and never an integration's. Rejects `internal`, with nothing forgotten, when the stored file cannot be
+   * removed. `forgetOrigin` does this as part of taking an app away; call it alone for an origin that is not
+   * an app, such as a local file.
+   */
+  forgetCodeGrants(origin: string): Promise<void>
+  /**
+   * Takes away the standard-code grants of every site, remembered ones and the stored files included, and never an
+   * integration's: Clear browsing data's site settings call this. Every site is tried; rejects `internal` after the last
+   * when a stored file could not be removed, and the sites whose file was refused keep their grants.
+   */
+  forgetAllSiteCodeGrants(): Promise<void>
+  /** The principals of the integrations the grant ledger holds a capability kind for, stored or live, never a site's or an extension's. Main's alone, for the start pass that takes back what no installed integration lists: it lists and grants nothing. */
+  integrationPrincipalsWithKinds(): Promise<readonly string[]>
 }

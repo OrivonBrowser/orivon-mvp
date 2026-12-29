@@ -15,6 +15,7 @@ export function fakeDeps (chosen: string | null = '/out/file'): PageToolDeps & {
     files,
     pickSave: vi.fn(async () => chosen ?? undefined),
     downloadsDir: () => '/home/me/Downloads',
+    exists: (path) => files.has(path),
     writeFile: async (path, data) => { files.set(path, data) },
     rename: async (from, to) => { const data = files.get(from); if (data !== undefined) { files.set(to, data); files.delete(from) } },
     remove: async (path) => { files.delete(path) },

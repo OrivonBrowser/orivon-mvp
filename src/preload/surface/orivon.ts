@@ -4,14 +4,17 @@ import { installOrivon } from './main-world-socket.js'
 import { releaseSurfaceBuilders, SURFACE_BUILDERS } from './main-world-install.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
+import { fetchOpen } from './fetch.js'
 import { watchFolder } from './folder-watch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLocalAddressesBridge, netLookupBridge, netResolveBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
+import { payRequestBridge } from './pay.js'
+import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { appOpenDevTools, appSetProgress } from './tab-marks.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, DirectoryEntry, FileStat, Grant, Manifest, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, DirectoryEntry, FileStat, Grant, InstallOutcome, InstallRequest, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -50,6 +53,15 @@ async function appRequestGrant (request: CapabilityRequest): Promise<boolean> {
     ? { capability: request.capability }
     : { capability: request.capability, patterns: request.patterns }
   return await call('app.requestGrant', payload, TIMEOUT_MS.grant)
+}
+/** The clientId lookup can read the machine's identifier on its first call, so it has `secrets`' budget, not `metadata`'s. */
+async function appClientId (): Promise<string> { return await call('app.clientId', undefined, TIMEOUT_MS.secrets) }
+async function integrationsInstalled (): Promise<readonly InstalledPackage[]> { return await call('integrations.installed', undefined, TIMEOUT_MS.metadata) }
+async function integrationsInstall (request: InstallRequest): Promise<InstallOutcome> {
+  if (typeof request !== 'object' || request === null) throw toOrivonError('invalid', { message: 'orivon.integrations.install requires { address, sha256, package? }' })
+  // Each field read once into a plain object, so a getter or a Proxy the page passed in runs here and never in the browser.
+  const { address, sha256, package: name } = request
+  return await call('integrations.install', { request: name === undefined ? { address, sha256 } : { address, sha256, package: name } }, TIMEOUT_MS.integrationsInstall)
 }
 async function fsReadFile (path: string): Promise<Uint8Array> { return await call('fs.readFile', { path }, TIMEOUT_MS.fs) }
 async function fsWriteFile (path: string, data: Uint8Array): Promise<void> {
@@ -249,6 +261,10 @@ async function trustWebsiteScore (address: string): Promise<WebsiteScore> {
   return await call('trust.websiteScore', { address }, TIMEOUT_MS.trust)
 }
 
+async function trustMark (of: string): Promise<MarkResult> {
+  return await call('trust.mark', { of }, TIMEOUT_MS.trust)
+}
+
 /**
  * web.context: `OrivonWeb.openContext(origin, options?)` (capability-api.ts)
  * takes `origin` as its own argument -- unlike every other method on this
@@ -302,9 +318,11 @@ function deniedThrow (): never {
  */
 function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
+  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources }
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
-    app: { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources },
+    app,
+    site: app,
     fs: {
       readFile: deniedRejection,
       writeFile: deniedRejection,
@@ -320,10 +338,14 @@ function exposeFallback (): void {
       open: deniedRejection,
       userSelected: deniedRejection
     },
-    id: { publicKey: deniedRejection, sign: deniedRejection },
+    id: { publicKey: deniedRejection, sign: deniedRejection, requestIdentity: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
-    trust: { websiteScore: deniedRejection },
+    trust: { websiteScore: deniedRejection, mark: deniedRejection },
+    integrations: { installed: deniedRejection, install: deniedRejection },
     net: { lookup: deniedRejection, resolve: deniedRejection, localAddresses: deniedRejection },
+    use: deniedRejection,
+    pay: deniedRejection,
+    fetch: deniedRejection,
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -365,6 +387,9 @@ export function buildOrivonBridge (): MainWorldBridge {
     appOnOpenUrl,
     appRequestSchemeHandler,
     appIsSchemeHandler,
+    appClientId,
+    integrationsInstalled,
+    integrationsInstall,
     appSetProgress,
     appOpenDevTools,
     fsReadFile,
@@ -387,6 +412,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     secretsEncrypt,
     secretsDecrypt,
     trustWebsiteScore,
+    trustMark,
     webOpenContext: webOpenContextBridge,
     webSetEmbedScript,
     netConnect: netConnectBridge,
@@ -396,7 +422,12 @@ export function buildOrivonBridge (): MainWorldBridge {
     netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
     netResolve: netResolveBridge,
-    netLocalAddresses: netLocalAddressesBridge
+    netLocalAddresses: netLocalAddressesBridge,
+    useRequest: useRequestBridge,
+    useCall: useCallBridge,
+    useStream: useStreamBridge,
+    payRequest: payRequestBridge,
+    fetchOpen
   }
 }
 

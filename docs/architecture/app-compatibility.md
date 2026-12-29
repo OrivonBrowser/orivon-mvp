@@ -30,9 +30,9 @@ Element, AirGap Vault, ASGARDEX), each its own unmodified frontend plus one brid
 `orivon-ports`. Tier 2 is where the platform is most literal: software that had to be a desktop app
 because a web page could not reach the network or the disk.
 
-**Nostr would be tier 1, at ~1 day.** Orivon would inject `window.nostr` (NIP-07) backed by
-`orivon.id`, and every existing Nostr web client would work unmodified with no extension
-installed. It is an idea, not a build step (`../roadmap.md`).
+**Nostr is tier 1.** Orivon injects `window.nostr` (NIP-07) over the wallet's `NOSTR_0_1`, so a Nostr
+web client that offers a browser-extension login finds a signer with no extension installed. Whether
+each real client accepts it unmodified is not yet measured (`../open-questions.md` C4).
 
 **Mastodon was considered and rejected** (ADR-0001). Its *client* is tier 1, but the system
 is not trustless: identity is `@user@instance`, owned by the instance admin, and the feed

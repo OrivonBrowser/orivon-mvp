@@ -1,0 +1,48 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "bzz",
+  "name": "Swarm",
+  "textKey": "content.bzz",
+  "readerChecks": true,
+  "readsFromNodeOnly": true,
+  "addressWords": {
+    "refusal": "a Swarm record is a reference of 64 hexadecimal characters or a Swarm content id"
+  },
+  "identifierForms": [
+    {
+      "prefix": "cid",
+      "pattern": "^bah5acgza[a-z2-7]{52}$",
+      "fixedByRecord": true
+    }
+  ],
+  "content": {
+    "spelling": "digest",
+    "hash": 27,
+    "bytes": 32,
+    "codec": 250,
+    "withheld": [
+      {
+        "hex": 128,
+        "word": "swarm (encrypted)"
+      }
+    ]
+  },
+  "contenthash": [
+    {
+      "code": 228,
+      "reads": "content",
+      "word": "swarm"
+    }
+  ],
+  "text": [
+    {
+      "protocol": "bzz",
+      "prefixes": [
+        "bzz://"
+      ],
+      "reads": "content",
+      "bare": true,
+      "asDefault": true
+    }
+  ]
+}

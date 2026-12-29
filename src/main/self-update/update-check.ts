@@ -171,3 +171,13 @@ export async function checkForUpdate (input: CheckForUpdateInput): Promise<Check
 
   return { checkedNow: true, reached, shouldNotify: final.shouldNotify, notifyVersion: final.notifyVersion, release, ...(failure !== undefined ? { failure } : {}) }
 }
+
+/** A short machine reason for a look that did not reach the release list, from the reason it kept: the network's own error (`ERR_NAME_NOT_RESOLVED`), the answer's status (`http-403`), `timeout`, or `failed`. */
+export function failureCode (failure: string | undefined): string {
+  const text = failure ?? ''
+  const network = /\bnet::(ERR_[A-Z0-9_]+)/.exec(text)
+  if (network?.[1] !== undefined) return network[1]
+  const status = /\banswered (\d{3})\b/.exec(text)
+  if (status?.[1] !== undefined) return `http-${status[1]}`
+  return /timeout|timed out|aborted/i.test(text) ? 'timeout' : 'failed'
+}

@@ -1,23 +1,22 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setLookupSessionSource, lookupSessionFor, lookupSessionsOver } from '../lookup-session.js'
 import { keepingAs, readingAs, wayOfRead } from '../read-way.js'
-import type { ReadWay } from '../read-way.js'
-import { setTabTunnelSource, tabKindShowing } from '../tab-tunnel.js'
+import { setTabTunnelSource, tabChoiceShowing, tabKindShowing } from '../tab-tunnel.js'
 import type { TabTunnelChoice } from '../tab-tunnel.js'
 
 const SITE = 'https://shop.example'
 const OTHER = 'https://other.example'
-const T = 'nym'
+const T = 't-0123456789abcdef'
 const later = async (ms = 5): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, ms)) }
 const tabsShow = (choice: TabTunnelChoice | undefined): void => {
-  setTabTunnelSource({ choiceOfContents: () => undefined, kindShowing: () => choice === 'direct' ? undefined : choice })
+  setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => false, kindShowing: () => choice === 'direct' ? undefined : choice, choiceShowing: () => choice })
 }
 afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the way of a read', () => {
   it('is kept through what the read waits for, each its own when two run at once', async () => {
     const seen: Array<readonly [string, string | undefined]> = []
-    const read = async (way: ReadWay): Promise<void> => {
+    const read = async (way: string): Promise<void> => {
       await readingAs(way, async () => {
         await later(1)
         seen.push([way, wayOfRead(SITE)])
@@ -32,7 +31,7 @@ describe('the way of a read', () => {
   })
 
   it('ends with the call, except that what it left running about its site stays in the tunnel', async () => {
-    const left = async (way: ReadWay): Promise<Array<string | undefined>> => {
+    const left = async (way: string): Promise<Array<string | undefined>> => {
       let after: Promise<Array<string | undefined>> | undefined
       await readingAs(way, async () => { after = later(10).then(() => [wayOfRead(SITE), wayOfRead(OTHER)]) }, SITE)
       return await after!
@@ -58,11 +57,11 @@ describe('the way of a read', () => {
 describe('what the tabs show, asked inside a read made for a page', () => {
   it('is that page\'s tunnel though a direct tab shows the site, and none for a direct page though a tab in a tunnel shows it', async () => {
     tabsShow('direct')
-    expect(await readingAs(T, async () => tabKindShowing(SITE))).toBe(T)
-    expect(await readingAs('own', async () => tabKindShowing(SITE))).toBeUndefined()
+    expect(await readingAs(T, async () => [tabKindShowing(SITE), tabChoiceShowing(SITE)])).toEqual([T, T])
+    expect(await readingAs('own', async () => [tabKindShowing(SITE), tabChoiceShowing(SITE)])).toEqual([undefined, 'direct'])
     tabsShow('socks5')
-    expect(await readingAs(T, async () => tabKindShowing(SITE))).toBe(T)
-    expect(await readingAs('own', async () => tabKindShowing(SITE))).toBeUndefined()
+    expect(await readingAs(T, async () => [tabKindShowing(SITE), tabChoiceShowing(SITE)])).toEqual([T, T])
+    expect(await readingAs('own', async () => [tabKindShowing(SITE), tabChoiceShowing(SITE)])).toEqual([undefined, undefined])
   })
 })
 

@@ -208,3 +208,36 @@ it('serves the store page its own API in a private window, and refuses the insta
     }
   })
 }, TEST_TIMEOUT_MS)
+
+it('serves the store page its own API in a session of its own, and says why it takes no install', async () => {
+  const crx = buildFolderCrx(FIXTURE('store-page'), makeRsaKeyPair(), makeRsaKeyPair())
+  const manifest = readFileSync(join(FIXTURE('store-page'), 'manifest.json'), 'utf8')
+  const item: Store = { id: crx.id, manifest, name: 'Orivon E2E Store Page' }
+
+  await runPhase('chrome web store page in a session of its own', async (check) => {
+    let app: Launched | undefined
+    try {
+      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], sandbox: true })
+      const liveApp = app
+      await stubNativeDialogs(liveApp)
+      const url = `${STORE_ORIGIN}/detail/fixture/${item.id}`
+      const answers = await liveApp.evaluate(async ({ BrowserWindow, session }, [page, address, details]: [string, string, Record<string, unknown>]) => {
+        const own = session.fromPartition('persist:store-elsewhere')
+        own.protocol.handle('https', () => new Response(page, { headers: { 'content-type': 'text/html' } }))
+        const window = new BrowserWindow({ show: false, webPreferences: { session: own, sandbox: true, contextIsolation: true } })
+        await window.loadURL(address)
+        return await window.webContents.executeJavaScript(`(async () => [
+          window.__owns(),
+          await window.__status(${JSON.stringify(details['id'])}, ${JSON.stringify(details['manifest'])}),
+          await window.__install(${JSON.stringify(details)})
+        ])()`) as unknown[]
+      }, [STORE_PAGE, url, storeDetails(item)] as [string, string, Record<string, unknown>])
+      check('the page owns chrome.webstorePrivate', answers[0] === true, JSON.stringify(answers))
+      check('a status poll answers', answers[1] === 'installable', JSON.stringify(answers))
+      check('the install is refused', answers[2] === 'install_error', JSON.stringify(answers))
+      check('the browser is up', liveApp.process().exitCode === null)
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+    }
+  })
+}, TEST_TIMEOUT_MS)

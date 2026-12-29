@@ -1,21 +1,25 @@
-// One declared asset, fetched straight into the origin's staging area and
+// One declared asset, fetched straight into its fetch's staging area and
 // hashed from there -- never held whole in memory -- plus the bounded pool
 // fetch/bundle.ts runs every asset through. Split out of fetch/bundle.ts
 // (Rule 2): that file owns the bundle, this one owns a single leaf.
 
+import { createHash } from 'node:crypto'
+import type { Hash } from 'node:crypto'
 import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { fetchWithBudget, rejected } from './budget.js'
+import { fetchWithBudget, rejected, tooLargeRejected } from './budget.js'
 import type { ByteBudget, Fetch, FetchBundleRejected } from './budget.js'
+import { inputOrder, mapBounded } from './bounded.js'
+import type { WiderLanes } from './bounded.js'
 import { retryTransient } from './retry.js'
 import { leafOf } from '../leaf-hash.js'
-import type { LoaderStorage } from '../cache/storage.js'
+import type { LoaderStorage, StagingWriter } from '../cache/storage.js'
 
 /** Assets fetched at once, sharing one byte budget and one deadline. AI-recommended: a browser's own per-host connection limit is six. */
 export const FETCH_CONCURRENCY = 4
 
 /**
- * One leaf of a fetched bundle, waiting in the origin's staging area:
+ * One leaf of a fetched bundle, waiting in its fetch's staging area:
  * `staged` names its bytes to `LoaderStorage.readStaged`/`commitStaged`.
  * The bytes themselves are never carried in memory.
  */
@@ -30,6 +34,8 @@ export interface StagedAsset {
 export interface AssetFetchContext {
   readonly fetchFn: Fetch
   readonly canonicalOrigin: string
+  /** The fetch's own staging area (`LoaderStorage.beginStaging`). */
+  readonly area: string
   readonly pinnedAddresses: readonly string[]
   readonly storage: LoaderStorage
   readonly budget: ByteBudget
@@ -37,6 +43,15 @@ export interface AssetFetchContext {
   readonly bundleSignal: AbortSignal
   /** Pauses between attempts at one asset. */
   readonly retryBackoffMs: readonly number[]
+  /** The library modules of this bundle the computer may already hold: staged from the held copy when it is, fetched when it is not. */
+  readonly shared?: SharedModules
+}
+
+/** The declared SHA-256 of each library module in a bundle, by canonical path, and where a held copy of one is. */
+export interface SharedModules {
+  readonly hashes: ReadonlyMap<string, string>
+  /** The file of the copy held for this hash, or undefined when none is. */
+  readonly pathOf: (sha256: string) => string | undefined
 }
 
 /**
@@ -53,12 +68,24 @@ export function resolveUrl (path: string, base: string): string | null {
 }
 
 /**
+ * Resolves the app's entry point (or any declared path) to the canonical path bundleTree()'s
+ * output must be checked against -- exact-string against `tree.assets`, never a second, looser
+ * notion of "matches". Guarded via resolveUrl: validateEntry's own encoding walks `entry` one
+ * segment at a time, a different algorithm from resolving the whole string here, so a string
+ * that survives one is not proven to survive the other.
+ */
+export function entryCanonicalPath (canonicalOrigin: string, entry: string): string | null {
+  const resolved = resolveUrl(entry, `${canonicalOrigin}/`)
+  return resolved === null ? null : canonicalAssetPath(resolved)
+}
+
+/**
  * Streams `bytes` (already in hand, e.g. the manifest) into a staged file
  * and returns it as a StagedAsset -- the one place a leaf digest is paired
  * with a staged file, whichever way its bytes arrived.
  */
-export async function stageBytes (storage: LoaderStorage, origin: string, path: string, bytes: Uint8Array): Promise<StagedAsset> {
-  const writer = await storage.openStaged(origin)
+export async function stageBytes (storage: LoaderStorage, origin: string, area: string, path: string, bytes: Uint8Array): Promise<StagedAsset> {
+  const writer = await storage.openStaged(origin, area)
   await writer.write(bytes)
   await writer.close()
   return { path, byteLength: bytes.length, leaf: await leafOf(path, bytes.length, [bytes]), staged: writer.id }
@@ -104,14 +131,29 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
   }
   const canonicalPath = canonicalAssetPath(assetUrl)
   if (canonicalPath === null) return rejected(`asset ${assetPath} resolved to a URL with no canonical path: ${assetUrl}`)
+  const held = await stageHeldModule(ctx, canonicalPath)
+  if (held !== undefined) return held
 
   let writer
   try {
-    writer = await ctx.storage.openStaged(ctx.canonicalOrigin)
+    writer = await ctx.storage.openStaged(ctx.canonicalOrigin, ctx.area)
   } catch (error) {
     console.error('[loader] could not open a staging file', ctx.canonicalOrigin, error)
     return rejected(`asset ${assetPath} could not be written to local storage`)
   }
+  const staged = await stageAsset(ctx, assetPath, assetUrl, canonicalPath, writer)
+  if ('ok' in staged) await discard(ctx, writer.id)
+  return staged
+}
+
+/** Removes a staged file that is not kept: its bytes are back in the budget, so they may not stay on the disk. */
+async function discard (ctx: AssetFetchContext, staged: string): Promise<void> {
+  await ctx.storage.discardStaged(ctx.canonicalOrigin, staged).catch((error: unknown) => {
+    console.error('[loader] could not remove an abandoned staged file', ctx.canonicalOrigin, error)
+  })
+}
+
+async function stageAsset (ctx: AssetFetchContext, assetPath: string, assetUrl: string, canonicalPath: string, writer: StagingWriter): Promise<StagedAsset | FetchBundleRejected> {
   const label = `asset ${assetPath}`
   let head: Uint8Array | undefined
   const fetched = await fetchWithBudget(ctx.fetchFn, assetUrl, ctx.pinnedAddresses, ctx.assetCap, ctx.budget, label, ctx.bundleSignal,
@@ -137,6 +179,52 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
   }
 }
 
+async function * hashing (chunks: AsyncIterable<Uint8Array>, hash: Hash): AsyncGenerator<Uint8Array> {
+  for await (const chunk of chunks) {
+    hash.update(chunk)
+    yield chunk
+  }
+}
+
+/**
+ * A declared library module the computer holds, staged as a link to the held copy instead of being asked of the site.
+ * It counts against the bundle's size as a downloaded file does, and nothing is staged once the fetch has ended.
+ * Its bytes are read back from the staged file and must hash to the hash the manifest declares, in the one pass that
+ * also gives its leaf; anything else (no copy, a copy that is not those bytes, a storage that cannot link) is
+ * `undefined`, and the module is fetched as any other file.
+ */
+async function stageHeldModule (ctx: AssetFetchContext, canonicalPath: string): Promise<StagedAsset | FetchBundleRejected | undefined> {
+  const declared = ctx.shared?.hashes.get(canonicalPath)
+  const from = declared === undefined ? undefined : ctx.shared?.pathOf(declared)
+  if (declared === undefined || from === undefined || ctx.storage.stageCopy === undefined || ctx.bundleSignal.aborted) return undefined
+  let taken = 0
+  let staged: string | undefined
+  let kept = false
+  try {
+    const copy = await ctx.storage.stageCopy(ctx.canonicalOrigin, ctx.area, from)
+    staged = copy.id
+    const stream = await ctx.storage.readStaged(ctx.canonicalOrigin, copy.id)
+    if (stream === undefined || stream.byteLength > ctx.assetCap) return undefined
+    // Before it is read: a bundle with no room left for it reads nothing of it.
+    if (!ctx.budget.take(stream.byteLength)) return tooLargeRejected(`asset ${canonicalPath} does not fit in the bundle's remaining byte budget`)
+    taken = stream.byteLength
+    const digest = createHash('sha256')
+    const leaf = await leafOf(canonicalPath, stream.byteLength, hashing(stream.chunks, digest))
+    if (digest.digest('hex') === declared) {
+      kept = true
+      return { path: canonicalPath, byteLength: stream.byteLength, leaf, staged: copy.id }
+    }
+    ctx.budget.give(taken)
+    return undefined
+  } catch (error) {
+    ctx.budget.give(taken)
+    console.warn('[loader] a held library module could not be staged; it is fetched instead', ctx.canonicalOrigin, error)
+    return undefined
+  } finally {
+    if (staged !== undefined && !kept) await discard(ctx, staged)
+  }
+}
+
 /**
  * Runs `work` over `items`, at most `limit` at once (`more.lanes` above it
  * once `more.when` settles), each starting in the
@@ -151,33 +239,19 @@ export async function forEachBounded<T, R> (
   work: (item: T, index: number) => Promise<R | FetchBundleRejected>,
   onFailure: () => void,
   nextIndex: () => number | undefined = inputOrder(items.length),
-  more?: { readonly lanes: number, readonly when: Promise<unknown> }
+  more?: WiderLanes
 ): Promise<R[] | FetchBundleRejected> {
-  const results: R[] = new Array<R>(items.length)
   let failure: FetchBundleRejected | undefined
-  const lane = async (): Promise<void> => {
-    while (failure === undefined) {
-      const index = nextIndex()
-      if (index === undefined) return
-      const outcome = await work(items[index] as T, index)
-      if (typeof outcome === 'object' && outcome !== null && 'ok' in outcome && outcome.ok === false) {
-        if (failure === undefined) {
-          failure = outcome
-          onFailure()
-        }
-        return
+  const results = await mapBounded<T, R>(items, limit, async (item, index) => {
+    const outcome = await work(item, index)
+    if (typeof outcome === 'object' && outcome !== null && 'ok' in outcome && outcome.ok === false) {
+      if (failure === undefined) {
+        failure = outcome
+        onFailure()
       }
-      results[index] = outcome as R
+      return undefined as R
     }
-  }
-  const first = Array.from({ length: Math.min(limit, items.length) }, lane)
-  // The extra lanes start when `more.when` settles, or find nothing left once the first ones are through.
-  const extra = more === undefined ? [] : Array.from({ length: more.lanes }, async () => { await Promise.race([more.when, Promise.all(first)]); await lane() })
-  await Promise.all([...first, ...extra])
+    return outcome as R
+  }, () => failure === undefined ? nextIndex() : undefined, more)
   return failure ?? results
-}
-
-function inputOrder (length: number): () => number | undefined {
-  let next = 0
-  return () => next < length ? next++ : undefined
 }

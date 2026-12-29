@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MAX_FAVICON_HOSTS, MAX_HISTORY_FAVICON_CHARS, faviconsForHosts, prepareFaviconStatements, pruneHostFavicons, setHostFavicon, withFavicons } from '../history-favicons.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { ADDRESSES } from '../../../protocols/address.js'
+import { MAX_FAVICON_HOSTS, MAX_HISTORY_FAVICON_CHARS, faviconsForHosts, pageOfHost, prepareFaviconStatements, pruneHostFavicons, setHostFavicon, withFavicons } from '../history-favicons.js'
 import { migrate } from '../history-schema.js'
 import { NullHistoryStore } from '../history-store.js'
 import type { HistoryStore } from '../history-store.js'
@@ -11,6 +13,10 @@ const GIF = 'data:image/gif;base64,R0lGODlhAQAB'
 
 /** A distinct icon per `n`: the PNG signature followed by one more byte. */
 const icon = (n: number): string => `data:image/png;base64,${Buffer.concat([Buffer.from('iVBORw0KGgo=', 'base64'), Buffer.from([n % 256, Math.floor(n / 256)])]).toString('base64')}`
+
+// A dweb page keeps its site's icon only while an integration serves its scheme: the IPFS package's claim here.
+beforeEach(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 function database (): DatabaseSync {
   const db = new DatabaseSync(':memory:')
@@ -92,6 +98,63 @@ describe('the favicons table', () => {
     for (const host of ['a.example', 'b.example', 'bafy', 'gone.example']) setHostFavicon(db, host, PNG)
     pruneHostFavicons(db)
     expect(hosts(db)).toEqual(['a.example', 'b.example', 'bafy'])
+  })
+
+  it('keeps the icon of a site of any scheme an integration serves, and forgets it once none does', () => {
+    const db = database()
+    page(db, 'mynet://hello/x')
+    page(db, 'ipns://docs.eth/')
+    setHostFavicon(db, 'hello', PNG)
+    setHostFavicon(db, 'docs.eth', GIF)
+    pruneHostFavicons(db)
+    expect(hosts(db)).toEqual(['docs.eth'])
+    ADDRESSES.claimSchemes([...ipfsClaims(), { scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    setHostFavicon(db, 'hello', PNG)
+    pruneHostFavicons(db)
+    expect(hosts(db)).toEqual(['docs.eth', 'hello'])
+    ADDRESSES.claimSchemes([])
+    pruneHostFavicons(db)
+    expect(hosts(db)).toEqual([])
+  })
+
+  it('prepares the statement that forgets icons again only when the schemes an integration serves change', () => {
+    const db = database()
+    const prepare = vi.spyOn(db, 'prepare')
+    pruneHostFavicons(db)
+    const made = prepare.mock.calls.length
+    expect(made).toBe(1)
+    pruneHostFavicons(db)
+    expect(prepare).toHaveBeenCalledTimes(made)
+    ADDRESSES.claimSchemes([])
+    pruneHostFavicons(db)
+    expect(prepare).toHaveBeenCalledTimes(made + 1)
+  })
+
+  it('does not look at the schemes an integration serves when an icon is written, trimmed or read', () => {
+    const db = database()
+    prepareFaviconStatements(db)
+    const prepare = vi.spyOn(db, 'prepare')
+    const claimed = vi.spyOn(ADDRESSES, 'claimedSchemes')
+    setHostFavicon(db, 'docs.eth', GIF)
+    faviconsForHosts(db, ['docs.eth'])
+    expect(prepare).not.toHaveBeenCalled()
+    expect(claimed).not.toHaveBeenCalled()
+    claimed.mockRestore()
+  })
+
+  it('searches the pages by their url index for every scheme, so its cost follows the icons and never the pages', () => {
+    const db = database()
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT 1 FROM favicons AS f WHERE NOT EXISTS (SELECT 1 FROM pages WHERE ${pageOfHost(['ipfs', 'ipns', 'mynet'])})`).all() as Array<{ detail: string }>
+    const details = plan.map((row) => row.detail)
+    // One search of the index for each of the web's four ranges and one for each scheme an integration serves.
+    expect(details.filter((detail) => /SEARCH pages USING (COVERING )?INDEX sqlite_autoindex_pages_1/.test(detail)), details.join('\n')).toHaveLength(7)
+    expect(details.some((detail) => /SCAN pages/.test(detail)), details.join('\n')).toBe(false)
+  })
+
+  it('writes a range for the web\'s schemes, with and without a port, and one for each scheme an integration serves, never twice for one', () => {
+    const text = pageOfHost(['ipfs', 'https', 'mynet', 'ipfs', 'Bad;--'])
+    expect(text.match(/url >= '[a-z]+:\/\//g)?.map((range) => range.slice(8)).sort()).toEqual(['http://', 'http://', 'https://', 'https://', 'ipfs://', 'mynet://'])
+    expect(text).not.toMatch(/Bad|;--/)
   })
 
   it('keeps two servers on one machine apart, each icon under its host and port, and forgets one with no page left', () => {

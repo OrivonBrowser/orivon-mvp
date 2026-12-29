@@ -1,0 +1,56 @@
+/* The rows of grant-rows.ts: one permission, one group of a code, one choice made for the holder. The site-info popup and an integration's page
+   load this sheet, so a grant is drawn by the same rules in both. It reads the popup's palette names (--wsurface, --wink-dim, --wlink,
+   --wwarn-bg, the --wrisk-* pairs); a page that does not define one gives it in its own scope. A row is written under `.row-list`, so the
+   rows of Settings, which are also `.row`, keep theirs. */
+@import './switch.css';
+
+.row-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.row-list > .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--wsurface);
+  flex-wrap: wrap;
+}
+.row-list > .row.warning { background: var(--wwarn-bg); border: 1px solid color-mix(in srgb, var(--wwarn) 40%, transparent); }
+/* The permission this row grants, at a glance. */
+.grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
+.row-message { flex: 1; min-width: 0; }
+.row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; white-space: pre-line; }
+.row-note { flex-basis: 100%; color: var(--wwarn); font-size: 11px; }
+/* What stands where the switch would, for a state the person cannot change. */
+.grant-state { flex: none; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--wink-dim); background: color-mix(in srgb, var(--wink) 8%, transparent); }
+
+/* A group of a code. */
+.row-list > .use-row { align-items: flex-start; }
+.use-row .grant-icon { margin-top: 2px; }
+.use-row .switch, .use-row .grant-state { margin-top: 1px; }
+.use-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.use-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.use-words { font-weight: 500; }
+.use-once, .use-optional, .risk-chip { padding: 0 6px; border-radius: 4px; font-size: 10px; line-height: 16px; white-space: nowrap; }
+.use-once { color: var(--wlink); background: color-mix(in srgb, var(--waccent) 14%, transparent); }
+.use-optional { color: var(--wink-dim); background: color-mix(in srgb, var(--wink) 8%, transparent); }
+/* High and severe only, in the colours the install question draws them in. Severe is solid with a stop icon, so it is never taken for high by colour alone. */
+.risk-chip { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.risk-chip .icon { width: 10px; height: 10px; flex: none; }
+.risk-chip[data-risk='high'] { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+.risk-chip[data-risk='severe'] { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+.use-meta, .use-note { color: var(--wink-dim); font-size: 11px; }
+.use-row.off .use-words, .use-row.off .grant-icon { color: var(--wink-dim); }
+.use-row.off .use-words { font-weight: 400; }
+/* The day's use of a metered group, and its limit, on a line of their own under the row's words, aligned with them (the 16px icon and the row's 12px gap). */
+.use-budget { flex: 1 0 100%; padding-left: 28px; }
+.use-budget .budget { padding: 0; gap: 6px 12px; }
+.use-budget .budget-text { flex: 1 1 100%; }
+
+/* A choice made for the holder. */
+.row-list > .chosen-row { align-items: baseline; }
+.chosen-label { color: var(--wink-dim); }
+.chosen-value { font-weight: 500; }
+.link-button { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--waccent); font-size: 12px; cursor: pointer; text-decoration: underline; }
+.chosen-row .link-button { color: var(--wlink); flex: none; }

@@ -1,0 +1,86 @@
+// Visual QA of what the person is shown while the AI agent that comes with the browser takes a site it built to the network: the plan card for publishing
+// the folder it kept, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The question every marked call raises after the plan has its own visual
+// spec in the IPFS package; here it is only read, to show the plan is followed by it.
+//
+// Run: npm run qa:visual      First run on a machine records baselines;
+//      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication } from 'playwright'
+import { AGENT_NAME } from '../../src/packages/agent/integration/declaration.js'
+import { TITLE } from '../../src/main/standards/confirm-each-call/confirm-sheet.js'
+import { runPhase } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { noNativeDialogs, panelFits, stubNativeDialogs } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
+import { callStep } from '../../src/packages/agent/e2e/builtin-agent-codes-support.js'
+import { finalStep, startAgent } from '../../src/packages/agent/e2e/builtin-agent-task-support.js'
+import {
+  CONFIG, CONFIG_PATH, IPFS_WHY, builtFiles, describedSite, keepAndPreview, keptAs, launchJourney, planOf, sendTask, PUBLISH_PLAN, NAME_WHY
+} from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+import type { Journey } from '../../src/packages/agent/e2e/builtin-agent-journey-support.js'
+
+const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
+const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
+if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
+  throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
+}
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
+  await prepareWindow(app)
+  checkState(check, await captureState(app, name, spec))
+}
+
+for (const scheme of SCHEMES) {
+  it(`the plan card for publishing a site the agent kept shows what the person must read (${scheme})`, async () => {
+    let journey: Journey | undefined
+    try {
+      journey = await launchJourney({ scheme })
+      const { run } = journey
+      const app = run.app
+      await stubNativeDialogs(app)
+      await runPhase('visual states of the AI agent publishing a site it built', async (check) => {
+        const panel = await startAgent(run)
+        const files = builtFiles({ [CONFIG_PATH]: CONFIG })
+        const kept = await keptAs(files)
+        await sendTask(journey!, panel, describedSite({ [CONFIG_PATH]: CONFIG }), 'Make me a small site about my garden, with a config file')
+        await sendTask(journey!, panel, keepAndPreview(kept), 'Keep the site here and let me look at it', [
+          { kind: 'question', press: 'Go ahead' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }, { kind: 'confirm', press: 'Confirm' }
+        ])
+
+        await sendTask(journey!, panel, [
+          planOf('p2', [{ code: 'IPFS_0_2', function: 'provide', why: IPFS_WHY }, ...PUBLISH_PLAN, { code: 'NAMES_0_2', function: 'setRecord', why: NAME_WHY }]),
+          callStep('i1', 'IPFS_0_2__provide', { cid: kept.cid }, 'Announcing it.'),
+          finalStep('I did not publish it: you said not now.')
+        ], 'Publish it and point site.eth at it', [
+          {
+            kind: 'question',
+            press: 'Go ahead',
+            meanwhile: async (sheet) => {
+              check(`the plan card names ${AGENT_NAME}`, sheet.kind === 'question' && sheet.said.title === `${AGENT_NAME} plans these steps`)
+              const fit = await panelFits(sheet.page)
+              check('the plan card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+              await state(check, app, `agent-site-plan-${scheme}`, {
+                expected: `Two tabs: "New Tab", and the active one titled "Integrations", whose address reads orivon://settings/integrations/type/ai-agent; the page is Settings on the AI agent type of Integrations, with the agent's own card ("Orivon AI agent", "Built in") on it. At the right is the side panel of the agent: the header "AI agent", the strip "Orivon AI agent Built in" with the mode button "Manual", the Full view icon button and the button "Stop", the heading "Ask the agent" and the buttons "Record", "Files", "Conversations" and "New", and the conversation scrolling inside it: the card of the earlier task ends with "IPFS_0_2 previewOpen: done" and, under "Step 4", the words "The site is kept here and its preview is open.", which stand again in a shaded bubble labelled "Agent". No tab shows a preview. A question card hangs under the address pill at the left, over the page, titled "${AGENT_NAME} plans these steps". Under the title a bold warning in the warning colour (orange-red in light, orange in dark) that begins "These are the steps it plans." and says the person is asked again before each step that changes something and that the agent's reasons are its own words, not the browser's; then "Agent: ${AGENT_NAME} from agent.orivon.eth" and "Steps: 5, and all of them ask you each time", then five numbered steps in the group's own words, each with "asks you each time" and the agent's reason as "The agent says": 1 "Publish files from this computer to the IPFS network (provide)" with "Publish the site you looked at to IPFS.", 2 to 4 "Publish files to Swarm (uploadBegin)", "Publish files to Swarm (uploadChunk)" and "Publish files to Swarm (upload)", each with "Publish the same site to Swarm.", 5 "Change where your names point (setRecord)" with "Point your name at the site.". The buttons "Not now" (outlined, with the focus ring) and "Go ahead" (filled) end the card. Nothing in the card is cut or scrolled. In the panel, under the person's message "Publish it and point site.eth at it", a card with a blue bar at its left edge reads "Working: 1 step so far" with "110 tokens" dimmer, "Step 1", "Planning the steps." and the line "plan: running"; under it the shaded line "Waiting for your AI model...", and at the bottom the box with the hint "Add words for the next step" above "Add to the task", "Pause" and "Stop".`,
+                action: 'Sent a message to a scripted task that declares a plan to announce the site, upload it to Swarm and change where a name points, and waited for the plan card.',
+                pointer: 'keep'
+              })
+            }
+          },
+          { kind: 'confirm', press: 'Confirm' },
+          {
+            kind: 'question',
+            press: 'Not now',
+            meanwhile: (sheet) => { check('the plan is followed by the sheet of the call and then by the question every marked call raises', sheet.kind === 'question' && sheet.said.title === TITLE) }
+          }
+        ])
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await journey?.close()
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+}

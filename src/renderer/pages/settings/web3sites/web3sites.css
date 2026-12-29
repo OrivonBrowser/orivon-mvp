@@ -1,0 +1,77 @@
+/* The Web3sites lists: one row for each site, with its icon, name, address and a line of what it holds, opening onto
+   its permissions. The switches and the tunnel row keep the page's own `.perm` and `.app-route` looks. */
+
+.w3s-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  display: grid;
+  /* A single column that may be narrower than its widest row, so a long name is cut inside the row instead of widening it. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  width: 100%;
+  border: 1px solid var(--wborder);
+  border-radius: 8px;
+  background: var(--wsurface);
+}
+.w3s-list[aria-busy="true"] { min-height: 92px; }
+.w3s-list .empty-state { padding: 20px 12px; }
+
+.w3s-site { border-radius: 8px; }
+.w3s-toggle {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.w3s-toggle:hover { background: var(--whover); }
+.w3s-toggle:focus-visible { outline-offset: -2px; }
+.w3s-icon { width: 28px; height: 28px; flex: none; border-radius: 50%; font-size: 12px; object-fit: contain; }
+img.w3s-icon { border-radius: 6px; }
+.w3s-text { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }
+.w3s-name { color: var(--wink-strong); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w3s-domain { color: var(--wink-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w3s-summary { flex: 0 1 auto; min-width: 0; max-width: 40%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; color: var(--wink-dim); font-size: 12.5px; white-space: nowrap; }
+.w3s-chevron { flex: none; width: 16px; height: 16px; color: var(--wink-dim); transition: transform 0.12s; }
+.w3s-site.open .w3s-chevron { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .w3s-chevron { transition: none; } }
+
+.w3s-panel { margin: 0 8px 8px 48px; padding: 6px 0 0; border-top: 1px solid var(--wborder); }
+.w3s-heading { margin: 4px 0 8px; font-size: 13px; font-weight: 600; color: var(--wink-strong); }
+.w3s-panel .app-route .select { width: 150px; flex: none; }
+.w3s-limits { margin-top: 12px; }
+.w3s-stored, .w3s-kept, .w3s-links { margin: 6px 0 0; font-size: 12.5px; }
+.w3s-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.w3s-actions-start { display: flex; flex-wrap: wrap; gap: 8px; }
+/* The folders a site published: the short content id, whether it is announced, and what the pinning service holds. */
+p.w3s-status { margin: 8px 0 0; font-size: 12.5px; }
+.w3s-status-block { display: flex; flex-direction: column; align-items: flex-start; }
+.w3s-status-block p.w3s-status { margin-top: 4px; }
+.w3s-status-block p.w3s-status:first-child { margin-top: 8px; }
+.w3s-status-block .btn { margin-top: 8px; }
+/* The rows of an armed Delete: one box for each integration or extension the site added. */
+.w3s-remove-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.w3s-remove-list .check { color: var(--wink-strong); }
+.w3s-remove-kind { color: var(--wink-dim); }
+li.w3s-status { padding: 6px 8px; color: var(--wink-dim); font-size: 12.5px; }
+
+.w3s-skeleton-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
+.w3s-skeleton-icon { width: 28px; height: 28px; border-radius: 50%; flex: none; }
+.w3s-skeleton-line { width: 45%; }
+
+@media (max-width: 760px) {
+  .w3s-panel { margin-left: 8px; }
+}
+
+/* A list with no site in it is the empty state alone, not a bordered box around one. */
+.w3s-list:has(> .empty-state) { padding: 0; border: 0; background: none; }

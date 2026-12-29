@@ -69,6 +69,8 @@ export class SessionRecorder {
   /** What each window last held when the file asked: a window destroyed with no `close` can no longer be read, and is kept as this. */
   private readonly lastSeen = new WeakMap<ShellWindow, SavedWindow>()
   private quitting = false
+  /** The hold of a window that closed before its saved tabs opened, released once another window is there to describe. */
+  private waitingHold: (() => void) | undefined
 
   constructor (private readonly deps: RecorderDeps, private readonly snapshot: (shell: ShellWindow) => SavedWindow | null = snapshotWindow) {
     deps.session.attach(() => this.current())
@@ -82,6 +84,8 @@ export class SessionRecorder {
     this.frozen = null
     for (const other of this.windows) if (other.window.isDestroyed()) this.windows.delete(other)
     this.windows.add(shell)
+    this.waitingHold?.()
+    this.waitingHold = undefined
     const changed = (): void => { this.deps.session.changed() }
     shell.window.on('resize', changed)
     shell.window.on('move', changed)
@@ -95,7 +99,7 @@ export class SessionRecorder {
       // Loading progress and favicons push state too, and none of it is in the file. Titles are: the first one a
       // page takes at an address is written promptly (the address was written before the page had named itself),
       // while later ones there wait, so a page retitling itself twice a second does not rewrite the file as often.
-      const seen = JSON.stringify([activeTabId, tabs.map((tab) => [tab.url, tab.pinned, tab.group ?? null]), groupsFor(shell.tabs).list()])
+      const seen = JSON.stringify([activeTabId, tabs.map((tab) => [tab.url, tab.pinned, tab.group ?? null, tab.tunnelChoice ?? null]), groupsFor(shell.tabs).list()])
       const titles = JSON.stringify(tabs.map((tab) => tab.title))
       if (seen !== last) {
         last = seen
@@ -116,6 +120,16 @@ export class SessionRecorder {
       else this.deps.session.titlesChanged()
     })
     changed()
+  }
+
+  /**
+   * A window closed before what was planned for it opened, still holding the session file. Where the browser ends there,
+   * the hold stays and the previous session is kept; a window that is open, or opens later, is written again.
+   */
+  unfilled (release: () => void): void {
+    if (this.quitting) return
+    if ([...this.windows].some((shell) => !shell.window.isDestroyed())) release()
+    else this.waitingHold = release
   }
 
   /** In the window's `close`, with its tabs still alive. */

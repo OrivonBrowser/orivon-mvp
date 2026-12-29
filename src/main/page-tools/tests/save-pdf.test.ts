@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { savePdf } from '../save-pdf.js'
 import type { PdfContents } from '../save-pdf.js'
 import { fakeDeps, fakeWindow } from './support.js'
@@ -33,6 +35,26 @@ describe('savePdf', () => {
     const { wc, title } = page()
     await savePdf(window, { wc, title }, deps)
     expect([...deps.files.keys()]).toEqual(['/out/report.pdf'])
+  })
+
+  it('keeps a file already there when adding .pdf lands on its name, and writes beside it', async () => {
+    const { window } = fakeWindow()
+    const deps = fakeDeps('/out/report')
+    deps.files.set('/out/report.pdf', new Uint8Array([1]))
+    const { wc, title } = page()
+    await savePdf(window, { wc, title }, deps)
+    expect(deps.files.get('/out/report.pdf')).toEqual(new Uint8Array([1]))
+    expect(deps.files.get('/out/report (1).pdf')).toEqual(pdf)
+  })
+
+  it('writes over a file the dialog itself asked about', async () => {
+    const { window } = fakeWindow()
+    const deps = fakeDeps('/out/report.pdf')
+    deps.files.set('/out/report.pdf', new Uint8Array([1]))
+    const { wc, title } = page()
+    await savePdf(window, { wc, title }, deps)
+    expect([...deps.files.keys()]).toEqual(['/out/report.pdf'])
+    expect(deps.files.get('/out/report.pdf')).toEqual(pdf)
   })
 
   it('says the PDF failed when the tab closed while the dialog was open', async () => {
@@ -85,5 +107,26 @@ describe('savePdf', () => {
     await savePdf(window, { wc, title }, fakeDeps())
     expect(wc.printToPDF).not.toHaveBeenCalled()
     expect(toasts()).toEqual(['pdfFailed'])
+  })
+
+  describe('a failure', () => {
+    afterEach(() => { setProblemNoter(() => undefined) })
+
+    it('is noted with the error as detail, whichever step failed', async () => {
+      const noted: NewProblem[] = []
+      setProblemNoter((problem) => { noted.push(problem); return '0123456789abcdef' })
+      const { window, show } = fakeWindow()
+      const { wc, title } = page({ printToPDF: async () => { throw new Error('render') } })
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+      await savePdf(window, { wc, title }, fakeDeps('/out/report.pdf'))
+      await savePdf(window, page({ isCrashed: () => true }), fakeDeps('/out/report.pdf'))
+      expect(noted.map((problem) => [problem.area, problem.summary, problem.code])).toEqual([
+        ['page-tools', 'Could not save the PDF', 'pdfFailed'],
+        ['page-tools', 'Could not save the PDF', 'pdfFailed']
+      ])
+      expect(noted[0]?.detail).toContain('render')
+      expect(noted[1]?.detail).toBe('the page was gone or crashed')
+      expect(show).toHaveBeenLastCalledWith('toast', undefined, { code: 'pdfFailed', problemId: '0123456789abcdef' })
+    })
   })
 })

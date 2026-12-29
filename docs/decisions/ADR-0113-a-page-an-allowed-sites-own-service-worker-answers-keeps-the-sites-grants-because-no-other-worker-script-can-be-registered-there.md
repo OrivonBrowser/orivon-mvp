@@ -138,9 +138,11 @@ was seen (*provisional*: noting each website document that commits while an orig
   site that imports a script from the origin is not, when Electron names the initiator.
 - The report is one IPC message per document that a worker controls, and nothing for any other. Electron 44 builds a new
   document for a history navigation (it has no back-forward cache), so Back to a page the worker answered reports again.
-- The marks that say an origin's website workers were removed live in a directory named for this rule (`website-workers-cleared-v2`).
-  A mark of an earlier rule is not read, so a pinned app whose workers were let in without the guard has its origin cleared once
-  more, with the guard armed, the next time it is served.
+- The marks that say an origin's website workers were removed live in a directory named for the rule they were written under
+  (`website-workers-cleared-v3`, each naming the build it was removed for:
+  [`ADR-0250`](ADR-0250-an-accepted-update-removes-the-earlier-builds-service-workers-and-cache-storage.md)). A mark of an earlier
+  rule is not read, so a pinned app whose workers were let in without the guard has its origin cleared once more, with the guard
+  armed, the next time it is served.
 - **A content script of an extension can still get the app's worker to serve a page the shell never checked.** A content script
   runs in the app tab's origin and can write Cache Storage for it (`caches.put` of a page with an inline script); the app's own
   worker may answer a navigation from that entry, and the document runs without the shell's content-security policy and holds

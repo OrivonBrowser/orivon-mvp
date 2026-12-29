@@ -52,6 +52,18 @@ export const MIN_WINDOW_HEIGHT = 400
 // launch it makes -- docs/development/setup.md.
 const NO_FOCUS = process.env['ORIVON_WINDOW_NO_FOCUS'] === '1'
 
+declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
+const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
+
+/** Whether a window may be made taller than the screen it is on. macOS keeps a window's height inside the screen's
+ * visible frame, so a window asked to be 800 high on a display 768 high is cut to about 737 there, where Windows and
+ * Linux hold the 800. Electron takes the choice only at construction (`enableLargerThanScreen`, macOS only; the other
+ * systems ignore it), so a test build reads ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN=1 here, and an ordinary build,
+ * which holds none of this, always keeps the window on the screen. */
+export function windowMayExceedScreen (env: NodeJS.ProcessEnv = process.env): boolean {
+  return SEAM_ENABLED && env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === '1'
+}
+
 export interface WindowFrame {
   readonly win: BaseWindow
   /** Where the window was asked to open, re-asserted by `showWhenReady`. */
@@ -126,6 +138,7 @@ export function createWindowFrame (dirname: string, place: Placement = {}, isPri
     minWidth: smallest.width,
     minHeight: smallest.height,
     kiosk,
+    ...(windowMayExceedScreen() ? { enableLargerThanScreen: true } : {}),
     icon: iconPath,
     backgroundColor: background(),
     titleBarStyle: 'hidden',

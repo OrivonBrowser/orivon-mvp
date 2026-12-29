@@ -10,6 +10,57 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed for apps
+
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.
+
+- **`orivon-shim`** 0.14.1, programs with threads: they no longer end by themselves on ARM computers, Macs with Apple's processors among them. An app that ships its own copy of the shim is built again to have it. Recheck: ports whose programs start threads.
+- **`orivon-shim`** 0.14.0, stricter answers: a path that ends in `/` is `ENOTDIR` for a file, two picks of one folder are one place, a socket's `blockList` is honoured, malformed HTTP and TLS answers end in an error, and a page of another site sends and sets `SameSite=None` cookies alone. Recheck: every port that bundles the shim.
+- **`orivon-shim`** 0.14.0, `inPage.sockets`, `inPage.devices` and `inPage.files` with a `size`: a page can serve a program's Unix sockets, feed its input devices and hand it files when it opens them. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.13.0, programs: a WASIX program may install WebAssembly it wrote while it runs, and the files a site ships are read at their paths, whatever the app has there itself. Recheck: apps that start programs with `inPage`.
+- **`allowed-app-worker-keeps-grants`**: reworded, from "with the gateway gone" to "with its content source gone". Apps change nothing. Recheck: none.
+- **`declined-capability-is-refused`**: `requestGrant` for a capability the person turned off resolves `false` with no question, also after a Deny, and resolves `true` with no question once it is switched on again. It still resolves `true` for what the site holds. Apps change nothing. Recheck: ASGARDEX.
+- **`local-node-port-closed-to-pages-at-every-spelling`**: covers every port a local node's declaration lists, where it named the ports of the IPFS and Swarm nodes, and a request is cancelled whatever its method and path. Apps change nothing. Recheck: none.
+- **`udp-burst-waits-for-a-busy-browser`**: up to 1,024 datagrams wait for a busy browser, where it was 256; the 1 MiB bound stays. Apps change nothing. Recheck: none.
+- **`routed-app-asks-before-opening-a-website`**: now also says that a window of its own that a routed app opens stays in the app's session, wherever its page goes and whatever it opens. Apps change nothing. Recheck: none.
+- **`routed-app-on-nym-sends-nothing-direct`**, **`routed-app-on-nym-fails-closed`**: no longer promise that Settings says whether Nym is ready or not answering, or that a Test of it succeeds. What goes through the tunnel is the same. Apps change nothing. Recheck: none.
+- **`nym-privacy-level-applies`**: the privacy level is set on the Nym package's page, where it was in Settings. Apps change nothing. Recheck: none.
+- **`nym-settings-test-answers`**: removed. A Settings test of Nym is no longer promised, and no row replaces it. Apps change nothing. Recheck: none.
+- **`nym-tunnel-tries-another-gateway`**: no longer names the Settings test among what a second gateway answers. Apps change nothing. Recheck: none.
+- **`onion-site-through-own-proxy`**, **`onion-address-typed-without-a-scheme`**, **`onion-name-never-resolved`**: removed. `found-domain-site-through-own-proxy`, `found-domain-address-typed-without-a-scheme` and `found-domain-opens-only-through-its-proxy` replace them: they hold for any top-level domain the person's own proxy is found to resolve, not for `.onion` alone. Apps change nothing. Recheck: ports that open onion addresses.
+- **`tunnel-on-a-failed-page`**: the example is a name only the person's proxy resolves, where it was an onion address, and the page loads even though the launch refused the name's lookup. Apps change nothing. Recheck: none.
+- **`serve-retries-a-file-before-it-fails`**: holds for every page served by name, where it named `.eth` and `ipfs://` pages. Apps change nothing. Recheck: none.
+- **`tunnel-everywhere-app-follows-the-default`**: the app's tunnel switch is shown under Settings, Web3sites, where it was on its Apps card. Apps change nothing. Recheck: none.
+- **`tunnelled-website-children-leave-through-the-tunnel`**: a child process reaches a host the website holds no grant for by no way, a redirect included, and follows a redirect inside the website. Apps change nothing. Recheck: ports whose child processes follow redirects to other hosts.
+- **`browser-wide-tunnel-sets-the-whole-browser`**: turning a tunnel on browser-wide asks about tabs only while a tab keeps its own tunnel, and an installed tunnel, Nym among them, first says what Orivon's own requests then depend on. Apps change nothing. Recheck: none.
+- **`file-calls-have-no-rate`**: whole-file writes are now sent as they are asked, within a bound on what is unanswered, so several large ones that a page waits for without giving a turn all arrive. Apps change nothing. Recheck: none.
+- **`app-media-declared-is-asked-once`**: a Deny now holds after a reload too, until the person turns the camera or microphone on in the site's permissions, where it held for that page load. Apps with calls or recording must not count on a reload to be asked again. Recheck: apps that use the camera or microphone.
+- **`published-website-popup-keeps-opener`**: holds for a site opened by its name, where it named `ipfs://` addresses. Apps change nothing. Recheck: none.
+- **`eth-name-shown-by-network`**: the network shown is the one the name was loaded from, not the one its records point to, and a name loaded from a server record is shown as its plain origin. Apps change nothing. Recheck: none.
+- **`score-lookup-answers-the-chosen-provider`**: also answers for `bzz://` addresses and for names of any name resolver the person has on. A name counts when the evaluation lists it, or lists none and the content's manifest names the host. Apps change nothing. Recheck: Orivon Explore.
+- **`eth-page-opens-by-itself`**: the waiting page asks again by itself, and Try again ends the wait after a failed checkpoint fetch. The row no longer promises that a load cut by a restart of the verifier is made again. Apps change nothing. Recheck: none.
+- **`scheme-link-always-skips-the-question`**: the default is listed in the site's permissions panel under Settings, Web3sites, where it was on the app's card. Apps change nothing. Recheck: none.
+- **`scheme-link-malformed-is-refused`**: also refuses a `bitcoin:` link with a bad checksum, a `req-` parameter or more than 8 decimals, and a `nostr:` link that is an `nsec` or has text after the identifier. Apps change nothing. Recheck: none.
+- **`contracts/app.ts`**: `orivon.site` is a second name for `orivon.app`, and `clientId()` answers this computer's id for this site, under the `install.id` grant. A browser without it has no `clientId`: look for it before calling. Recheck: none.
+- **`contracts/capability-api.ts`**: `orivon` has `site`, `integrations`, `use`, `pay` and `fetch`. `id.requestIdentity` knows the kind `nostr` alone and resolves `null` for any other; its key and grant are those of `orivon.use('NOSTR_0_1')`, not ones derived from the app's keys. Recheck: apps that call `requestIdentity`.
+- **`contracts/manifest.ts`**, **`contracts/embed.ts`** (`EmbedCapability`, moved out of `manifest.ts`): `id` is now the package name, and one that is not usable is replaced by the origin's host, reversed. New and optional: `integrations`, `package`, `standards`, `widgets`, and the capabilities `fetch`, `integrations`, `install` and `native` (integrations only). Apps change nothing. Recheck: none.
+- **`contracts/manifest-net.ts`** (the network types, moved out of `manifest.ts`): new `tcp.askConnect` and `tcp.router`, both for integrations only; a site that declares `tcp.router` is refused. Apps change nothing. Recheck: none.
+- **`contracts/datagram.ts`**, **`contracts/lan.ts`**: the types of `net.udp.sendLan`, described under 0.2.0. It reaches private addresses of the person's own network alone, never loopback or multicast, and `udp.send` does not include it. Recheck: none.
+- **`contracts/limits.ts`**: one file read answers at most 64 MiB, so read on from where it ended; `readFile` rejects `limit` past 512 MiB; a UDP socket holds 1,024 datagrams, where it held 256; new bounds for `orivon.fetch`: 16 reads at once, 90 s for the head, 300 s of silence in the body. Recheck: apps that read files over 64 MiB.
+- **`contracts/trust.ts`**, **`contracts/mark.ts`**: `websiteScore` asks every Web3 Score provider the person has on, reads names of any name resolver and addresses such as `bzz://`, and counts a level 3 or 4 at the names the evaluation lists. New: `orivon.trust.mark` and the `<orivon-mark>` element, under the `trust.score` grant; look for `mark` before calling it. Recheck: Orivon Explore.
+- **`contracts/fetch.ts`**, **`contracts/installed.ts`**, **`contracts/pay.ts`**, **`contracts/standards.ts`**: the types of `orivon.fetch`, `orivon.integrations`, `orivon.pay` and `orivon.use`, described under 0.2.0. Recheck: none.
+- **`contracts/integrations.ts`**, **`contracts/account-descriptors.ts`**, **`contracts/crypto-integration.ts`**, **`contracts/wallet-integrations.ts`**, **`contracts/integration-protocols.ts`**, **`contracts/integration-search.ts`**, **`contracts/name-calls.ts`**, **`contracts/name-gateways.ts`**: the types of what a manifest declares under `integrations`. Apps that declare none change nothing. Recheck: none.
+- **`contracts/integration-host.ts`**, **`contracts/integration-host-native.ts`**, **`contracts/integration-host-tunnel.ts`**: the types of `window.orivonIntegration`, which only an integration's own page has. Apps change nothing. Recheck: none.
+- **`contracts/index.ts`**: exports the types and values of the files above. Apps change nothing. Recheck: none.
+
+### Added
+
+- **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
+
+### Fixed
+
+- **An address with very many dots is read at once**, where it could keep the browser waiting.
+
 ## [0.2.1] - 2026-12-28
 
 Release, published 2026-12-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.1).
@@ -46,7 +97,7 @@ One line per behaviour, naming its id from [`test/app-behaviours/catalogue.md`](
 ## [0.2.0] - 2026-12-26
 
 Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
-From this version on Orivon's source is not published. The package carries its licence, the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
+The source of this version was published two days later, on 2026-12-28. It and the package are under the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
 
 ### Changed for apps
 

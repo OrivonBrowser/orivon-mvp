@@ -107,6 +107,18 @@ export function instanceMatches (instance: string, vendorId: number, productId: 
   return new RegExp(`^0003:${hex(vendorId)}:${hex(productId)}\\.[0-9A-F]+$`).test(instance)
 }
 
+/**
+ * True unless the text of a `/proc/self/uid_map` shows a user namespace other than the initial one. The kernel sends a device's
+ * hotplug event only to sockets of the initial user namespace, so a process in another one (a run in a private network namespace,
+ * made with `unshare --user`) lists the devices that were there when it started and never hears of one plugged in later. Text that
+ * is not a map says nothing, and is taken for the initial namespace.
+ */
+export function inInitialUserNamespace (uidMap: string): boolean {
+  const lines = uidMap.split('\n').map((line) => line.trim().replace(/\s+/g, ' ')).filter((line) => line !== '')
+  if (!lines.every((line) => /^\d+ \d+ \d+$/.test(line))) return true
+  return lines.length === 0 || (lines.length === 1 && lines[0] === '0 0 4294967295')
+}
+
 export function hexToBytes (hex: string): Uint8Array {
   const clean = hex.replace(/\s+/g, '')
   if (clean.length % 2 !== 0 || /[^0-9a-fA-F]/.test(clean)) throw new RangeError('not a hex string')

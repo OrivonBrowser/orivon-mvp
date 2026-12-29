@@ -36,6 +36,14 @@ export function fail (code: OrivonErrorCode, message: string, handleId?: string,
 }
 
 /**
+ * What a listen or a bind answers when every port its grant covers is taken (`limit`): a program on this machine holds it, and `platformCode` is the system's own word for that, or a
+ * port is held for another principal (`EADDRINUSE`, ./capabilities/net-bind-grant.ts). The two share these words and this code, so a caller cannot tell them apart.
+ */
+export function noFreePort (platformCode?: string): OrivonError {
+  return fail('limit', 'no free port in the granted range', undefined, platformCode)
+}
+
+/**
  * Every value OrivonErrorCode actually has -- see contracts/errors.ts. Built
  * from a `Record` rather than typed as a bare list, so a code
  * contracts/errors.ts adds and this file forgets is a TYPE ERROR

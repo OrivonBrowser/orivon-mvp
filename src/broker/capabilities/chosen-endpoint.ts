@@ -8,7 +8,7 @@ import type { CreateBrokerOptions } from '../broker-contracts.js'
 import { fail } from '../errors.js'
 import { chosenBindAddress, literalFamily, LOOPBACK_ADDRESS } from '../policy/bind-scope.js'
 import { reachableAddresses } from '../policy/local-addresses.js'
-import { requestedFamily } from './net-bind-grant.js'
+import { landedOnTaken, requestedFamily } from './net-bind-grant.js'
 import type { ListenerRegistry } from './listener-registry.js'
 
 /**
@@ -53,25 +53,31 @@ export function requestedLocalPort (value: unknown, method: string): number | un
   return value
 }
 
-/** 'limit' for a port Orivon itself listens on, or another site holds: a listener, or a connection from a port it chose. */
-export function assertPortFree (tcpPorts: ListenerRegistry, origin: string, port: number, deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>): void {
-  if (deps.ownLoopbackPort?.(port) === true || tcpPorts.heldByOther(origin, port)) throw fail('limit', 'the chosen port is in use', undefined, 'EADDRINUSE')
+/** The refusal of a chosen port for a connection that a proxy or a tunnel carries, which leaves from a port of its own. */
+export const noPortOfItsOwn = (): Error => fail('denied', 'a connection through a proxy or tunnel has no port of the app\'s choosing')
+
+/** What tells which TCP ports are held: the listeners, and the ports connections were made to leave from. */
+export interface HeldTcpPorts {
+  readonly listeners: ListenerRegistry
+  readonly leaving: ListenerRegistry
 }
 
 /**
  * Runs `dial` from the chosen port, recording the port as `origin`'s until the
- * connection is destroyed. Without one, it is `dial` alone.
+ * connection is destroyed. Without one, it is `dial` alone. 'limit' for a port
+ * Orivon itself listens on, or another principal holds: a listener, or a
+ * connection from a port it chose.
  */
 export async function dialFromPort<T extends { readonly destroy: DestroyResource }> (
-  tcpPorts: ListenerRegistry,
+  { listeners, leaving }: HeldTcpPorts,
   origin: string,
   localPort: number | undefined,
   deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>,
   dial: () => Promise<T>
 ): Promise<T> {
   if (localPort === undefined) return await dial()
-  assertPortFree(tcpPorts, origin, localPort, deps)
-  const release = tcpPorts.add(origin, localPort)
+  if (landedOnTaken(deps, listeners, localPort, origin, leaving)) throw fail('limit', 'the chosen port is in use', undefined, 'EADDRINUSE')
+  const release = leaving.add(origin, localPort)
   try {
     const dialed = await dial()
     return { ...dialed, destroy: async (reason) => { release(); await dialed.destroy(reason) } }

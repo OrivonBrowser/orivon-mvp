@@ -14,7 +14,7 @@ import type { MemoryStorage } from './test-helpers.js'
 const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const NEXT_CID = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
-const CONTENT: ContentAddress = { cid: CID, via: 'ipfs', block: 20_000_000, pointersVerified: true }
+const CONTENT: ContentAddress = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 20_000_000, pointersVerified: true }
 
 function recording (html: string): { fetch: Fetch, seen: Array<{ url: string, root: string | undefined }> } {
   const inner = stubFetch({ [MANIFEST_URL]: { body: utf8(manifestJson()) }, [`${ORIGIN}/index.html`]: { body: utf8(html) } })
@@ -55,7 +55,7 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     const storage = memoryStorage()
     await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
     const next = recording('<!doctype html>v2')
-    const result = await loader(storage, next.fetch, async () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loader(storage, next.fetch, async () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', fromCid: CID, toCid: NEXT_CID })
     expect(next.seen.every((request) => request.root === NEXT_CID)).toBe(true)
   })
@@ -64,7 +64,7 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     const storage = memoryStorage()
     await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
     const pinnedAt = (await loader(storage, recording('').fetch, async () => CONTENT).pinFor(ORIGIN))?.pinnedAt
-    const moved = { ...CONTENT, cid: NEXT_CID, block: 20_000_100 }
+    const moved: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, block: 20_000_100 }
     await loader(storage, recording('<!doctype html>v1').fetch, async () => moved).load(ORIGIN, NO_GRANTS)
     const pin = await loader(storage, recording('').fetch, async () => moved).pinFor(ORIGIN)
     expect(pin?.content).toEqual(moved)
@@ -72,6 +72,33 @@ describe('createLoader: a bundle from a content-addressed origin', () => {
     const third = recording('<!doctype html>v1')
     expect(await loader(storage, third.fetch, async () => moved).load(ORIGIN, NO_GRANTS)).toEqual({ outcome: 'up-to-date', canonicalOrigin: ORIGIN, atPinnedContent: true })
     expect(third.seen).toEqual([])
+  })
+
+  it('moves the pin to a new root that holds the same bundle together with the mark that its content was followed, and keeps the time it was pinned', async () => {
+    const storage = memoryStorage()
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => CONTENT).load(ORIGIN, NO_GRANTS)
+    const pinnedAt = (await loader(storage, recording('').fetch, async () => CONTENT).pinFor(ORIGIN))?.pinnedAt
+    const followed: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => followed).load(ORIGIN, NO_GRANTS)
+    const pin = await loader(storage, recording('').fetch, async () => followed).pinFor(ORIGIN)
+    expect(pin?.content).toEqual(followed)
+    expect(pin?.pinnedAt).toBe(pinnedAt)
+  })
+
+  it('marks the pin as the install finds, whatever mark the pin it replaces carries: the weaker mark a rewrite gave an earlier pin goes when the install finds fixed content', async () => {
+    const storage = memoryStorage()
+    const rewritten: ContentAddress = { ...CONTENT, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => rewritten).load(ORIGIN, NO_GRANTS)
+    expect((await loader(storage, recording('').fetch, async () => rewritten).pinFor(ORIGIN))?.content).toEqual(rewritten)
+    const fixed: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}` }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => fixed).load(ORIGIN, NO_GRANTS)
+    const pin = await loader(storage, recording('').fetch, async () => fixed).pinFor(ORIGIN)
+    expect(pin?.content).toEqual(fixed)
+    expect(pin?.content).not.toHaveProperty('followed')
+    // And an install that finds the content followed marks it so, whatever the pin it replaces said.
+    const found: ContentAddress = { ...CONTENT, identity: `cid:${CID}`, followed: true }
+    await loader(storage, recording('<!doctype html>v1').fetch, async () => found).load(ORIGIN, NO_GRANTS)
+    expect((await loader(storage, recording('').fetch, async () => found).pinFor(ORIGIN))?.content).toEqual(found)
   })
 
   it('is rejected, before any request, when the name cannot be verified', async () => {

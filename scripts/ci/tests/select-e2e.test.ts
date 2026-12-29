@@ -1,3 +1,4 @@
+// test:changed reads test/impact-map.json
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,6 +43,16 @@ describe('areas', () => {
     expect(areaOf('test/e2e-loose.test.ts')).toBe('')
     expect(areasOf(SPECS)).toContain('library')
   })
+
+  it('gives a spec in the e2e folder of a package the area of that package, which a rule that names it selects', () => {
+    const own = 'src/packages/ipfs/e2e/e2e-node.test.ts'
+    expect(areaOf(own)).toBe('packages/ipfs')
+    expect(areaOf('src/packages/ipfs/e2e/nested/e2e-deep.test.ts')).toBe('packages/ipfs')
+    const map = { ...MAP, rules: [...MAP.rules, { prefix: 'src/packages/ipfs', run: ['packages/ipfs'] }] }
+    const picked = selectImpacted({ map, changed: ['src/packages/ipfs/main/index.ts'], specs: [...SPECS, own], catalogue: [] })
+    expect(picked.files).toEqual([own])
+    expect(picked.areas).toEqual(['packages/ipfs'])
+  })
 })
 
 describe('tokensFor', () => {
@@ -60,7 +71,22 @@ describe('the committed map', () => {
   it('sends a change under the name relay to the specs of the route folder and the web3 specs', () => {
     const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
     expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(tokensFor(committed, 'src/main/route/proxy-mirror/pac-fetch.ts'))
-    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3'])
+    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3', 'packages/helios', 'packages/ipfs', 'packages/og', 'packages/wei', 'packages/swarm', 'packages/wallet', 'packages/search', 'packages/extensions', 'packages/ens'])
+  })
+
+  it('keeps a change under a core prefix running the specs that moved from the areas it selected into a package\'s own e2e folder', () => {
+    const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
+    // The wallet's specs lived in integrations, qa and shell-pages: every core prefix that selected one of them selects the package area too.
+    expect(tokensFor(committed, 'src/packages/coin-lib/eth/eth-decoder.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/wallet', 'packages/ens', 'packages/nodes']))
+    expect(tokensFor(committed, 'src/trust/score-reader.ts')).toEqual(expect.arrayContaining(['web3', 'shell-pages', 'packages/wallet', 'packages/ipfs', 'packages/swarm', 'packages/og', 'packages/helios']))
+    // The ENS, EthFS and og specs: the library of each, and the verifier that serves a name, reach them as they did from integrations and web3.
+    expect(tokensFor(committed, 'src/standards/record-writing.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ens', 'packages/og']))
+    expect(tokensFor(committed, 'src/packages/ethfs/integration/library/file-store.ts')).toEqual(expect.arrayContaining(['integrations', 'packages/ethfs']))
+    expect(tokensFor(committed, 'src/main/verifier/serve.ts')).toEqual(expect.arrayContaining(['web3', 'packages/og', 'packages/swarm', 'packages/ipfs', 'packages/helios']))
+    // A fixture a moved spec serves keeps selecting it.
+    expect(tokensFor(committed, 'test/apps/integrations/ethfs-site/site.mjs')).toEqual(expect.arrayContaining(['integrations', 'packages/ethfs']))
+    // A package's own prefix runs its own area and no other package's.
+    expect(tokensFor(committed, 'src/packages/swarm/main/index.ts')).toEqual(['integrations', 'web3', 'shell-pages', 'qa', 'packages/swarm'])
   })
 })
 
@@ -223,10 +249,10 @@ describe('shards', () => {
     expect(packShards(files.slice(0, 2), { [files[0] as string]: 5, [files[1] as string]: 5 })).toHaveLength(1)
   })
 
-  it('splits the full load into at most ten shards, each file once, evenly', () => {
+  it('splits the full load into at most sixteen shards, each file once, evenly', () => {
     const weights = Object.fromEntries(files.map((file, i) => [file, 20 + (i % 7) * 10]))
     const shards = packShards(files, weights)
-    expect(shards.length).toBeLessThanOrEqual(10)
+    expect(shards.length).toBeLessThanOrEqual(16)
     expect(shards.flatMap((shard) => shard.files).sort()).toEqual([...files].sort())
     const seconds = shards.map((shard) => shard.seconds)
     expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(70)

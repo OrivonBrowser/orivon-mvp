@@ -60,7 +60,7 @@ vi.mock('../../site-settings/ask-site.js', () => ({ askSite: shell.askSite }))
 vi.mock('../../shell/showing-window.js', () => ({ windowShowing: shell.windowShowing }))
 vi.mock('../../shell/exclusive-access-notice.js', () => ({ noteExclusiveAccess: shell.noteExclusiveAccess }))
 
-const { permissionGateSubsystem, setNotificationsBlockedCheck } = await import('../permission-gate.js')
+const { askExternalLink, permissionGateSubsystem, setNotificationsBlockedCheck } = await import('../permission-gate.js')
 const { ALLOWED_PERMISSIONS } = await import('../allowed-permissions.js')
 const { siteAsks } = await import('../site-asks.js')
 const { bindDisplayMediaHandler } = await import('../display-media-handler.js')
@@ -147,7 +147,7 @@ function installedHandlers (target: FakeSession): {
       requestHandler(fakeTab(), permission, (result: boolean) => { granted = result }, details)
       return granted === true
     },
-    check: (permission, details = {}) => checkHandler({}, permission, 'https://example.com', details) === true,
+    check: (permission, details = {}) => checkHandler(fakeTab(), permission, 'https://example.com', details) === true,
     device: () => deviceHandler({}) === true,
     ask: async (contents, permission, details) => await new Promise<boolean>((resolve) => {
       requestHandler(contents, permission, resolve, details)
@@ -342,6 +342,39 @@ describe('permissionGateSubsystem', () => {
     shell.confirmExternalLink.mockResolvedValue(false)
   })
 
+  it('never names the site in the address bar for a window a page embedded in it opened', async () => {
+    const asked = async (frames: string[], referrer: string): Promise<object> => {
+      const tab = Object.assign(fakeTab('https://shop.example/'), { mainFrame: { framesInSubtree: frames.map((origin) => ({ origin })) } })
+      shell.confirmExternalLink.mockClear()
+      await askExternalLink(tab as never, 'mailto:a@example.com', false, referrer)
+      const [, question] = shell.confirmExternalLink.mock.calls[0] as unknown as [unknown, object]
+      return question
+    }
+    const own = { scheme: 'mailto', url: 'mailto:a@example.com', origin: 'https://shop.example' }
+    expect(await asked(['https://shop.example'], '')).toEqual(own)
+    expect(await asked(['https://shop.example', 'https://ads.example'], 'https://shop.example/')).toEqual(own)
+    expect(await asked(['https://shop.example', 'https://ads.example'], 'https://ads.example/')).toEqual({ ...own, origin: 'https://ads.example', frame: 'embedded' })
+    expect(await asked(['https://shop.example', 'https://ads.example'], '')).toEqual({ ...own, frame: 'either' })
+  })
+
+  it('never lends a site\'s stored notification answer to a page an app shows in a webview', async () => {
+    const handlers = defaultSessionHandlers()
+    const details = { requestingUrl: `${REMEMBERED_SITE}/`, isMainFrame: true }
+    expect(await handlers.ask(fakeTab(`${REMEMBERED_SITE}/`, 'webview'), 'notifications', details)).toBe(false)
+    const checkHandler = fakeDefaultSession.setPermissionCheckHandler.mock.calls.at(-1)?.[0] as (...args: unknown[]) => boolean
+    expect(checkHandler(fakeTab(`${REMEMBERED_SITE}/`, 'webview'), 'notifications', REMEMBERED_SITE, {})).toBe(false)
+    expect(checkHandler(fakeTab(`${REMEMBERED_SITE}/`), 'notifications', REMEMBERED_SITE, {})).toBe(true)
+  })
+
+  it('watches every page\'s presses from the start, so the first one counts', async () => {
+    permissionGateSubsystem.beforeReady?.()
+    const tab = fakeTab()
+    fakeApp.emit('web-contents-created', {}, tab)
+    tab.touch('mouseDown')
+    const { tabPromptState } = await import('../tab-prompts.js')
+    expect(tabPromptState(tab).pressedAt).toEqual(expect.any(Number))
+  })
+
   // The check handler is synchronous and cannot ask, so it never allows.
   it('never allows an external link from the check handler', () => {
     expect(defaultSessionHandlers().checkFrom('openExternal', 'https://shop.example/')).toBe(false)
@@ -416,7 +449,7 @@ describe('permissionGateSubsystem', () => {
         expect(await handlers.ask(contents, 'geolocation', { requestingUrl: 'https://a.example/' })).toBe(true)
         expect(request).toHaveBeenCalledWith(contents, 'geolocation', { requestingUrl: 'https://a.example/' })
         expect(handlers.check('geolocation')).toBe(true)
-        expect(check).toHaveBeenCalledWith({}, 'geolocation', 'https://example.com', {})
+        expect(check).toHaveBeenCalledWith(expect.anything(), 'geolocation', 'https://example.com', {})
       } finally {
         request.mockRestore()
         check.mockRestore()

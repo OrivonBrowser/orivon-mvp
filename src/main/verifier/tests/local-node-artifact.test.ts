@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import shipped from '../../../../resources/swarm-node/swarm-node.json'
-import { SWARM_NODE_IDENTITY as KIND } from '../../../protocols/swarm-node/protocol.js'
-import { artifactDirectory, locateArtifact, verifyArtifact } from '../local-node-artifact.js'
+import { SWARM_NODE_IDENTITY as KIND } from '../../../packages/swarm/node-protocol/protocol.js'
+import { verifyArtifact } from '../local-node-artifact.js'
 import type { LocalNodeManifest } from '../local-node-artifact.js'
 
 const GLUE = Buffer.from('glue bytes')
@@ -41,32 +41,6 @@ describe('verifyArtifact', () => {
     await writeFile(join(dir, 'swarm-node.js'), GLUE)
     await writeFile(join(dir, 'swarm-node.core.wasm'), Buffer.concat([CORE, Buffer.from('!')]))
     expect(await verifyArtifact(dir, MANIFEST, KIND)).toEqual({ ok: false, reason: expect.stringContaining('swarm-node.core.wasm is not the one') as string })
-  })
-})
-
-describe('artifactDirectory', () => {
-  const where = { env: {}, packaged: false, resourcesPath: '/opt/orivon/resources', sourceRoot: '/home/me/orivon' }
-
-  it('is the checkout\'s resources from source, the package\'s resources when packaged', () => {
-    expect(artifactDirectory(where, KIND)).toBe(join('/home/me/orivon', 'resources', 'swarm-node'))
-    expect(artifactDirectory({ ...where, packaged: true }, KIND)).toBe(join('/opt/orivon/resources', 'swarm-node'))
-  })
-
-  it('is the directory ORIVON_SWARM_NODE_DIR names, in either', () => {
-    expect(artifactDirectory({ ...where, env: { ORIVON_SWARM_NODE_DIR: '/elsewhere' } }, KIND)).toBe('/elsewhere')
-    expect(artifactDirectory({ ...where, packaged: true, env: { ORIVON_SWARM_NODE_DIR: '/elsewhere' } }, KIND)).toBe('/elsewhere')
-    expect(artifactDirectory({ ...where, env: { ORIVON_SWARM_NODE_DIR: '' } }, KIND)).toBe(join('/home/me/orivon', 'resources', 'swarm-node'))
-  })
-})
-
-describe('locateArtifact', () => {
-  it('verifies the directory the variable names, and says how to fetch the files when the ordinary one lacks them', async () => {
-    const where = { env: { ORIVON_SWARM_NODE_DIR: dir }, packaged: false, resourcesPath: '/none', sourceRoot: '/none' }
-    expect(await locateArtifact(where, MANIFEST, KIND)).toEqual({ ok: true, directory: dir })
-    const missing = await locateArtifact({ ...where, env: {} }, MANIFEST, KIND)
-    expect(missing).toEqual({ ok: false, reason: expect.stringContaining('fetch-local-nodes.mjs') as string })
-    const packaged = await locateArtifact({ ...where, env: {}, packaged: true, resourcesPath: dir.replace(/\/[^/]*$/, '/no-such-resources') }, MANIFEST, KIND)
-    expect(packaged).toEqual({ ok: false, reason: expect.stringContaining('made without the Swarm node') as string })
   })
 })
 

@@ -104,6 +104,62 @@ async function burstReceived (): Promise<UdpBurst> {
   return { received }
 }
 
+export interface TtlSends {
+  readonly refusal?: { readonly address: string, readonly port: number, readonly code: string }
+  readonly replies?: readonly string[]
+  readonly error?: string
+}
+
+interface RawUdp {
+  readonly writable: WritableStream<unknown>
+  readonly readable: ReadableStream<{ data: Uint8Array }>
+  readonly refusals: ReadableStream<{ address: string, port: number, code: string }>
+  readonly close: () => Promise<void>
+}
+
+interface RawNet {
+  readonly udpBind: (o: { port: number, scope: 'local' }) => Promise<RawUdp>
+  readonly localAddresses: () => Promise<readonly object[]>
+}
+
+const rawNet = (): RawNet => (globalThis as unknown as { orivon: { net: RawNet } }).orivon.net
+
+/** A datagram with a TTL outside 1 to 255, then one with a low TTL and one with none, to the same echo peer. */
+async function ttlSends (port: number): Promise<TtlSends> {
+  try {
+    const socket = await rawNet().udpBind({ port: 0, scope: 'local' })
+    const writer = socket.writable.getWriter()
+    const send = async (text: string, extra: object): Promise<void> => {
+      await writer.write({ data: new TextEncoder().encode(text), address: '127.0.0.1', port, family: 'IPv4', ...extra })
+    }
+    await send('refused', { ttl: 0 })
+    const refused = await socket.refusals.getReader().read()
+    await send('low', { ttl: 5 })
+    await send('plain', {})
+    const reader = socket.readable.getReader()
+    const replies: string[] = []
+    while (replies.length < 2) replies.push(new TextDecoder().decode((await reader.read()).value?.data))
+    await socket.close()
+    return { ...(refused.value === undefined ? {} : { refusal: refused.value }), replies }
+  } catch (error) {
+    return { error: String((error as Error)?.message ?? error) }
+  }
+}
+
+export interface LocalAddresses {
+  readonly addresses?: readonly object[]
+  readonly code?: string
+}
+
+/** What the page is told of this computer's addresses, or the code it is refused with. */
+async function localAddresses (): Promise<LocalAddresses> {
+  try {
+    return { addresses: await rawNet().localAddresses() }
+  } catch (error) {
+    return { code: String((error as { code?: unknown }).code) }
+  }
+}
+
 let server: net.Server | undefined
 
 /** Listens with no host and port 0, and greets each connection. */
@@ -119,11 +175,45 @@ async function listenAnywhere (): Promise<TcpListen> {
   }
 }
 
+/** Past the 15 s of silence after which the page's side of a datagram port gives up. */
+const STEADY_MS = 19_000
+
+/** Writes as fast as the socket takes it, so that something is always on its way, then says how the socket stands. */
+async function steadySends (port: number): Promise<{ sent?: boolean, error?: string }> {
+  try {
+    const socket = await rawNet().udpBind({ port: 0, scope: 'local' })
+    const writer = socket.writable.getWriter()
+    void socket.readable.pipeTo(new WritableStream()).catch(() => {})
+    const datagram = { data: new Uint8Array(16), address: '127.0.0.1', port, family: 'IPv4' }
+    const until = performance.now() + STEADY_MS
+    while (performance.now() < until) await writer.write(datagram)
+    await writer.write(datagram)
+    await socket.close()
+    return { sent: true }
+  } catch (error) {
+    return { error: String((error as Error)?.message ?? error) }
+  }
+}
+
+/** Binds `port` and keeps the socket, as an app that stays on one port does: 'bound', or why it could not. */
+async function bindFixed (port: number): Promise<string> {
+  const socket = dgram.createSocket('udp4')
+  return await new Promise((resolve) => {
+    socket.once('error', (error: Error) => { resolve(error.message) })
+    socket.once('listening', () => { resolve('bound') })
+    socket.bind(port)
+  })
+}
+
 ;(globalThis as unknown as { networkSocketsE2e: unknown }).networkSocketsE2e = {
   roundTrip,
   refusal,
   bindForBurst,
   burstReceived,
+  ttlSends,
+  localAddresses,
+  steadySends,
+  bindFixed,
   listenAnywhere,
   close: async () => { const current = server; if (current !== undefined) await new Promise<void>((resolve) => { current.close(() => { resolve() }) }) }
 }

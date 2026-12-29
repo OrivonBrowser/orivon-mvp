@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from '../rpc-checks.js'
 import { SETTINGS, validateSetting } from '../schema.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const A = 'https://mainnet.infura.io/v3/FAKE-KEY-0123456789'
 const B = 'https://lb.drpc.org/ogrpc?network=ethereum&dkey=FAKE-KEY'
@@ -64,6 +68,19 @@ describe('the settings that hold Ethereum servers', () => {
     expect(validateSetting(SETTINGS['web3.ethRpcs'], 'http://rpc.example.com/')).toBeUndefined()
     expect(validateSetting(SETTINGS['web3.ethBeacon'], 'https://beacon.example.com/?x=1')).toBeUndefined()
     expect(validateSetting(SETTINGS['web3.ethBeacon'], 'https://beacon.example.com')).toBe('https://beacon.example.com')
+  })
+
+  it('has the same three for Gnosis Chain, chosen and checked as the Ethereum ones are', () => {
+    expect(SETTINGS['web3.gnosisServers']).toMatchObject({ kind: 'enum', default: 'orivon', options: ['orivon', 'custom'], labels: { orivon: "Orivon's servers", custom: 'Your own servers' } })
+    expect(SETTINGS['web3.gnosisRpcs']).toMatchObject({ kind: 'text', default: '' })
+    expect(SETTINGS['web3.gnosisBeacon']).toMatchObject({ kind: 'text', default: '' })
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], [A, B, C, D].join('\n'))).toBe([A, B, C, D].join('\n'))
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], [A, B, C, D, E].join('\n'))).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], 'http://rpc.example.com/')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisRpcs'], 'https://rpc.example.com:8545')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisBeacon'], 'https://beacon.example.com/?x=1')).toBeUndefined()
+    expect(validateSetting(SETTINGS['web3.gnosisBeacon'], 'https://beacon.example.com')).toBe('https://beacon.example.com')
+    expect(validateSetting(SETTINGS['web3.gnosisServers'], 'custom')).toBe('custom')
   })
 
   it('has room for four addresses at their longest', () => {

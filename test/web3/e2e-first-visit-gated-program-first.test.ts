@@ -1,16 +1,20 @@
 // An app whose first page does not start its main program: a bridge script writes the main script only once the tab is an
 // app tab, so the main file is first needed on the reload after Allow. The download that runs beside the question reads
-// that file before the many files nothing names, so Allow does not wait for it. Read from the gateway's own record of
-// the blocks it was asked for, in the order it was asked, never from a clock.
+// that file before the many files nothing names, so Allow does not wait for it. Read from the content store's own record of
+// the blocks it was asked for, in the order it was asked, never from a clock. The app is published under a name in the web3 update rig and visited by it.
 import { randomBytes } from 'node:crypto'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import type { ElectronApplication } from 'playwright'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, withDeclaredTree } from './first-visit-support.js'
+
+/** The name the app is published under, and the origin its page runs at. */
+const NAME = 'gated-program-app.eth'
 
 /** Named so they sort, and are listed, before the bridge and the main file, as a bundler's output is. */
 const FILLERS = Array.from({ length: 40 }, (_, i) => `${String(1001 + i * 16)}.chunk.js`)
@@ -39,29 +43,21 @@ afterAll(async () => {
 
 it('[app:first-visit-reads-the-gated-program-first] reads the main file a bridge script starts only once the tab is an app before the files nothing names, and runs it on Allow', async () => {
   await runPhase('first-visit-gated-program-first', async (check) => {
-    const gateway = await startFixtureGateway({ gated: await withDeclaredTree(files()) }, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ gated: await withDeclaredTree(files()) }, {}, {}, undefined, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
+    const store = rig.gateway
+    let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-      })
+      app = await launchPhase(rig, { names: { [NAME]: 'gated' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
-      const root = gateway.roots['gated']!
-      const origin = `https://${root}.ipfs.orivon`
-      /** Where in the gateway's record the first request for this file's block stands, or -1 while it has not been asked for. */
-      const askedAt = (path: string): number => gateway.requests.findIndex((request) => request.split('?')[0] === `/ipfs/${gateway.blockOf('gated', path)}`)
+      const origin = `https://${NAME}`
+      /** Where in the content store's record the first request for this file's block stands, or -1 while it has not been asked for. */
+      const askedAt = (path: string): number => store.requests.findIndex((request) => request.split('?')[0] === `/ipfs/${store.blockOf('gated', path)}`)
 
       // Nothing is pressed: the question stays open while the download goes on.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, NAME)
       await waitQuestion(running, 60_000)
       const mainAsked = await waitFor(() => askedAt('main.bundle.js') >= 0, 60_000)
       check('the main file is asked for while the question is open', mainAsked)
@@ -77,7 +73,7 @@ it('[app:first-visit-reads-the-gated-program-first] reads the main file a bridge
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

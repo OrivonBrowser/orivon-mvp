@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callerKeyFromSenderFrame, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
+import { callerKeyFromSenderFrame, extensionPrincipalOf, isLocalFileKey, isLocalhostName, isLoopbackHost, isolationKeyFromUrl, isPersistableOrigin, isReservedPrincipalKey, isSecurePageOrigin, localFileKey, originFromSenderFrame, originFromUrl, type SenderFrameLike } from '../origin.js'
 
 // Origin derivation is the first of the six security-critical areas in
 // docs/development/testing.md, and it has the property that qualifies an area
@@ -613,6 +613,19 @@ describe('a local file is an origin of its own', () => {
       expect(callerKeyFromSenderFrame({ url: 'https://x.example/', origin: 'file://' })).toBeNull()
     })
 
+    it('spells a reserved principal key as one, and no site or local file key', () => {
+      for (const key of ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:https://bisq.eth#node', 'internal:', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop']) expect(isReservedPrincipalKey(key)).toBe(true)
+      for (const key of ['https://bisq.eth', 'http://127.0.0.1:8080', 'file:///home/u/a.html', 'Internal:browser', ' internal:browser']) expect(isReservedPrincipalKey(key)).toBe(false)
+    })
+
+    it('never speaks for an internal or integration principal, whatever the frame claims', () => {
+      for (const key of ['internal:browser', 'internal:verifier', 'internal:passwords', 'internal:wallet', 'internal:payments', 'internal:ethfs', 'integration:https://bisq.eth#node']) {
+        expect(callerKeyFromSenderFrame({ url: key, origin: key })).toBeNull()
+        expect(callerKeyFromSenderFrame({ url: `https://x.example/${key}`, origin: key })).toBeNull()
+        expect(callerKeyFromSenderFrame({ url: key, origin: 'file://' })).toBeNull()
+      }
+    })
+
     it('denies a host, an over-long path, a missing field and a disposed frame', () => {
       expect(callerKeyFromSenderFrame({ url: 'file://server/a.html', origin: 'file://' })).toBeNull()
       expect(callerKeyFromSenderFrame({ url: `file:///${'a'.repeat(2100)}`, origin: 'file://' })).toBeNull()
@@ -625,5 +638,82 @@ describe('a local file is an origin of its own', () => {
     it('leaves originFromSenderFrame refusing a file frame', () => {
       expect(originFromSenderFrame(file)).toBeNull()
     })
+  })
+})
+
+describe('extensionPrincipalOf', () => {
+  const ID = 'abcdefghijklmnopabcdefghijklmnop'
+  const popup: SenderFrameLike = { url: `chrome-extension://${ID}/popup.html`, origin: `chrome-extension://${ID}` }
+  const running = (id: string): boolean => id === ID
+
+  it('names the extension for the top frame of its own page while it runs', () => {
+    expect(extensionPrincipalOf(popup, { mainFrame: popup }, running)).toBe(`chrome-extension://${ID}`)
+    const withQuery = { url: `chrome-extension://${ID}/options.html?tab=1#top`, origin: `chrome-extension://${ID}` }
+    expect(extensionPrincipalOf(withQuery, { mainFrame: withQuery }, running)).toBe(`chrome-extension://${ID}`)
+  })
+
+  it('refuses a frame that is not the top frame of its WebContents', () => {
+    expect(extensionPrincipalOf(popup, { mainFrame: {} }, running)).toBeNull()
+    expect(extensionPrincipalOf(popup, undefined, running)).toBeNull()
+    expect(extensionPrincipalOf(null, { mainFrame: null }, running)).toBeNull()
+  })
+
+  it('refuses an extension that is not running, and one the browser does not know', () => {
+    expect(extensionPrincipalOf(popup, { mainFrame: popup }, () => false)).toBeNull()
+    const other = { url: 'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba/p.html', origin: 'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba' }
+    expect(extensionPrincipalOf(other, { mainFrame: other }, running)).toBeNull()
+  })
+
+  it('refuses a page whose origin Chromium reports as opaque, or as another one', () => {
+    for (const origin of ['null', 'https://x.example', 'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba', `chrome-extension://${ID}/`, '']) {
+      const frame = { url: popup.url, origin }
+      expect(extensionPrincipalOf(frame, { mainFrame: frame }, running)).toBeNull()
+    }
+    const unreported = { url: popup.url }
+    expect(extensionPrincipalOf(unreported, { mainFrame: unreported }, running)).toBeNull()
+  })
+
+  it('refuses a web page that claims the extension origin, and a url that only looks like one', () => {
+    const claims = { url: 'https://evil.example/', origin: `chrome-extension://${ID}` }
+    expect(extensionPrincipalOf(claims, { mainFrame: claims }, running)).toBeNull()
+    for (const url of [`https://evil.example/chrome-extension://${ID}/p.html`, `chrome-extension://${ID}@evil.example/p.html`, `chrome-extension://user:pw@${ID}/p.html`, `chrome-extension://${ID}:81/p.html`, `chrome-extension://${ID.toUpperCase()}/p.html`, `blob:chrome-extension://${ID}/uuid`, `chrome-extension://${ID}.evil.example/p.html`, 'chrome-extension://', 'not a url']) {
+      const frame = { url, origin: `chrome-extension://${ID}` }
+      expect(extensionPrincipalOf(frame, { mainFrame: frame }, running)).toBeNull()
+    }
+  })
+
+  it('refuses a disposed frame instead of throwing', () => {
+    const disposed = { get url (): string { throw new Error('disposed') }, origin: `chrome-extension://${ID}` }
+    expect(extensionPrincipalOf(disposed, { mainFrame: disposed }, running)).toBeNull()
+  })
+
+  it('is never what callerKeyFromSenderFrame answers: a frame of an extension speaks for no site', () => {
+    expect(callerKeyFromSenderFrame(popup)).toBeNull()
+  })
+})
+
+// A page nothing on the network can rewrite: the line orivon.pay draws, as a browser draws the line of a secure context.
+describe('isSecurePageOrigin', () => {
+  it.each([
+    'https://x.example', 'https://x.example:8443', 'https://93.184.216.34', 'https://127.0.0.1:8443',
+    'http://127.0.0.1:3000', 'http://127.1.2.3', 'http://[::1]:9000', 'http://localhost:3000', 'http://app.localhost', 'http://app.localhost.:80',
+    'file:///home/person/page.html'
+  ])('%s is secure', (origin) => {
+    const canonical = originFromUrl(origin) ?? localFileKey(origin)
+    expect(canonical).not.toBeNull()
+    expect(isSecurePageOrigin(canonical as string)).toBe(true)
+  })
+
+  it.each([
+    'http://shop.example', 'http://shop.example:8080', 'http://93.184.216.34', 'http://192.168.1.5', 'http://0.0.0.0:3000', 'http://[::]',
+    'http://localhost.example', 'http://mylocalhost', 'http://uses.test:4000'
+  ])('%s is not', (origin) => {
+    const canonical = originFromUrl(origin)
+    expect(canonical).not.toBeNull()
+    expect(isSecurePageOrigin(canonical as string)).toBe(false)
+  })
+
+  it('refuses a string that is no origin, and any other scheme', () => {
+    for (const origin of ['not a url', '', 'ftp://x.example', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'file://host/share/x.html', 'null']) expect(isSecurePageOrigin(origin), origin).toBe(false)
   })
 })

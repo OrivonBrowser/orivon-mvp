@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareVersions, decideUpdate, patternSetFromGrants } from '../update.js'
+import { compareVersions, covers, decideUpdate, patternSetFromGrants } from '../update.js'
 import type { PatternSet, UpdateDecision, UpdateInput } from '../update.js'
 import type { Grant } from '../../../contracts/index.js'
 
@@ -534,12 +534,19 @@ describe('compareVersions', () => {
     ['1.2.0-rc.2', '1.2.0-rc.10', -1],
     ['1.2.0-alpha', '1.2.0-beta', -1],
     ['1.2.0-rc.1', '1.2.0-rc', 1],
-    ['1.2.0+meta', '1.2.0', 0]
+    ['1.2.0+meta', '1.2.0', 0],
+    ['1.2.0+build.7', '1.2.0+build.8', 0],
+    ['1.2.0-rc.1+sha.abc-1', '1.2.0-rc.1', 0],
+    ['1.2.0+001', '1.2.0', 0]
   ])('%s vs %s -> %s', (left, right, expected) => {
     expect(compareVersions(left, right)).toBe(expected)
   })
 
-  it.each(['', '1.x.0', 'latest', '1..2', '1.2.0-', '1.2.0-rc 1', '1.2.0-!'])(
+  it.each([
+    '', '1.x.0', 'latest', '1..2', '1.2.0-', '1.2.0-rc 1', '1.2.0-!',
+    // A build part that is not dot-separated [0-9A-Za-z-] identifiers is free text, not build metadata.
+    '1+ · No permissions', `1+${'⠀'.repeat(40)}`, '1.2.0+', '1.2.0+a..b', '1.2.0+a b', '1.2.0+a+b', '1.2.0-rc.1+sha_abc'
+  ])(
     'refuses to order %s',
     (version) => {
       expect(compareVersions(version, '1.2.0')).toBeNull()
@@ -585,5 +592,13 @@ describe('patternSetFromGrants', () => {
     // executable form of that invariant, not a redundant restatement of it.
     const result = patternSetFromGrants([grant('tcp.connect', ['*:*'])])
     expect(Object.keys(result)).toEqual(['tcp.connect'])
+  })
+})
+
+describe('covers: a program name', () => {
+  it('covers itself and no other name', () => {
+    expect(covers('claude-code', 'claude-code')).toBe(true)
+    expect(covers('claude-code', 'other')).toBe(false)
+    expect(covers('claude-code', 'claude-code-2')).toBe(false)
   })
 })

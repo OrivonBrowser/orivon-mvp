@@ -44,7 +44,7 @@ describe('HandleTable.onUnlink', () => {
 
     void handles.release(APP, id)
 
-    expect(listener).toHaveBeenCalledWith('closed', undefined)
+    expect(listener).toHaveBeenCalledWith('closed', undefined, expect.any(Promise))
   })
 
   it('fires with the reason and the real code when the grant is withdrawn', async () => {
@@ -54,7 +54,7 @@ describe('HandleTable.onUnlink', () => {
 
     await handles.revoke(APP, TCP_GRANT)
 
-    expect(listener).toHaveBeenCalledWith('revoked', 'revoked')
+    expect(listener).toHaveBeenCalledWith('revoked', 'revoked', expect.any(Promise))
   })
 
   it('fires before the destroy callback is awaited, not after', () => {
@@ -94,7 +94,7 @@ describe('HandleTable.onUnlink', () => {
 
     void handles.dropOrigin(APP)
 
-    expect(listener).toHaveBeenCalledWith('sessionEnded', 'revoked')
+    expect(listener).toHaveBeenCalledWith('sessionEnded', 'revoked', expect.any(Promise))
   })
 
   it('reports a throwing listener through onFault and still tears the handle down', () => {

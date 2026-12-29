@@ -3,19 +3,23 @@
 // where a spec's point is the entry, and press the row alone (`openTunnelList` then a click) where its point is what the tab does.
 import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { delay, waitFor } from './smoke-helpers.mjs'
+import { delay, popoverShown, waitFor } from './smoke-helpers.mjs'
 
 export type TunnelRow = 'nym' | 'socks5'
 
 /** Where the website's page must be once the tab has moved into the tunnel's session. */
 export interface Arrival { readonly inProfile: () => Promise<boolean> }
 
+/** The list's page, which exists before the list is on screen: it is built while the pointer rests on the button. */
 export const findTunnelList = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
+
+/** Whether the list is on screen. */
+export const tunnelListShown = async (app: ElectronApplication): Promise<boolean> => await popoverShown(app, '/site-info/')
 
 /** The list of the front tab, opened with the real button unless it is open already, waited for until its `row` switch is drawn. */
 export async function openTunnelList (app: ElectronApplication, chrome: Page, row: TunnelRow = 'nym'): Promise<Page> {
-  if (findTunnelList(app) === undefined) await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findTunnelList(app) !== undefined), 'the tunnels list opened').toBe(true)
+  if (!await tunnelListShown(app)) await chrome.click('#tunnel-btn')
+  expect(await waitFor(async () => await tunnelListShown(app)), 'the tunnels list opened').toBe(true)
   const list = findTunnelList(app) as Page
   await list.waitForSelector(`#tunnel-switch-${row}`)
   return list
@@ -23,9 +27,9 @@ export async function openTunnelList (app: ElectronApplication, chrome: Page, ro
 
 /** The list closed with the button that opened it, and settled: a view that closes under a click is not a state to read. */
 export async function closeTunnelList (app: ElectronApplication, chrome: Page): Promise<void> {
-  if (findTunnelList(app) === undefined) return
+  if (!await tunnelListShown(app)) return
   await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findTunnelList(app) === undefined), 'the tunnels list closed').toBe(true)
+  expect(await waitFor(async () => !await tunnelListShown(app)), 'the tunnels list closed').toBe(true)
   await delay(300)
 }
 

@@ -10,9 +10,9 @@
 import { fail } from '../../errors.js'
 import type { Broker, FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { FailableTcpSocket } from '../../handles/handle-contracts.js'
+import type { CallWay } from '../../route/provider.js'
 import type { BindScope, IpFamily, SecureHandshake, UdpMulticast } from '../../../contracts/index.js'
 import { parseGroupParams, parseMulticastInterfaceParams, parseMulticastLoopbackParams } from '../multicast-params.js'
-import type { CallWay } from '../../route/provider.js'
 import { parseSecureConnectParams } from '../secure-connect-params.js'
 import { parseSecureListenParams } from '../secure-listen-params.js'
 import { createSocketRelay } from '../relay/socket.js'
@@ -91,7 +91,7 @@ async function deliverTcpSocket (
     throw fail('internal', reason)
   }
 
-  await deliverPort({
+  await (transport.deliver ?? deliverPort)({
     origin,
     handleId: socket.id,
     frame: event.senderFrame,
@@ -168,7 +168,7 @@ async function dispatchMulticast (origin: string, method: MulticastMethod, paylo
 
 /** `net.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. */
 export async function dispatchNet (
-  broker: Broker,
+  broker: Pick<Broker, 'net'>,
   origin: string,
   method: NetControlMethod,
   payload: unknown,
@@ -228,7 +228,7 @@ export async function dispatchNet (
         throw fail('internal', reason)
       }
 
-      await deliverPort({
+      await (transport.deliver ?? deliverPort)({
         origin,
         handleId: socket.id,
         frame: event.senderFrame,

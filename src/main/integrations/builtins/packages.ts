@@ -1,0 +1,82 @@
+// The packages this build ships: which built-in rows make up each package that core still describes. A
+// package is the name (`orivon.<x>`, which only a built-in may take: `RESERVED_PACKAGE_PREFIX`), a title, the mark its card shows, and its members.
+// A row that is not listed is one of two kinds: a row that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
+// the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
+// names by `rowPrefix` (the rows of the standards). A unit test lists every row
+// this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
+import { COMPONENTS_PACKAGE } from '../../../packages/components/main/index.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
+import { sqliteLibrarySource } from '../../libraries/builtin-sqlite.js'
+import { rowOf } from './marks.js'
+import { STANDARD_ID_PREFIX } from './standards.js'
+import { tunnelsSource } from './tunnels.js'
+
+export interface BuiltinPackage {
+  /** `orivon.<x>`. */
+  readonly name: string
+  readonly title: string
+  /** What the card says in one line; none for a package of one row, whose own page says what it does. */
+  readonly summary?: string
+  /** The origin the package's rows that are only a declaration are served as and its own files are said to come from, under the name the browser reserves for its own integrations. */
+  readonly origin?: string
+  /** The id of the bundled mark the card shows; absent for a package whose row names none. */
+  readonly mark?: string
+  /** The registry's rows of the package, by id: an integration with several keys is one member. */
+  readonly rows: readonly string[]
+  /** Every row whose id starts with this belongs to the package too, whatever the build defines: the rows made one for each standard module, which no table can list. */
+  readonly rowPrefix?: string
+  /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
+  readonly gui?: true
+}
+
+/** The package of one row: the card shows the mark the row names. */
+const single = (row: Pick<NewBuiltIn, 'id' | 'icon'>, name: string, title: string, extra: Partial<BuiltinPackage> = {}): BuiltinPackage =>
+  ({ name, title, ...(row.icon === undefined ? {} : { mark: row.icon }), rows: [row.id], ...extra })
+
+/** In the order the shelf shows them. */
+export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
+  {
+    name: 'orivon.wallet',
+    title: 'Orivon Wallet',
+    summary: 'Your keys, your addresses and the ways you pay.',
+    mark: 'orivon',
+    rows: ['builtin:saved-passwords', 'builtin:passwords'],
+    gui: true
+  },
+  single(rowOf(sqliteLibrarySource(), 'builtin:sqlite3'), 'orivon.sqlite', 'SQLite'),
+  {
+    ...COMPONENTS_PACKAGE,
+    mark: 'orivon',
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5'],
+    rowPrefix: STANDARD_ID_PREFIX
+  }
+]
+
+type Described = Pick<NewBuiltIn, 'id' | 'name'> & { readonly placeholder?: true, readonly engine?: true, readonly icon?: string }
+
+/** The rows that are no integration of their own, and so no package's member: a stand-in of the load order, the engine row of a group, the rows that make a link scheme ask each time or send its links to the system. */
+export const isNoPackageRow = (row: Pick<Described, 'id' | 'placeholder' | 'engine'>): boolean => row.placeholder === true || row.engine === true || row.id.startsWith('builtin:ask-') || row.id.startsWith(SYSTEM_LINK_ROW_PREFIX)
+
+const BY_ROW: ReadonlyMap<string, readonly BuiltinPackage[]> = (() => {
+  const held = new Map<string, BuiltinPackage[]>()
+  for (const each of BUILTIN_PACKAGES) for (const row of each.rows) held.set(row, [...held.get(row) ?? [], each])
+  return held
+})()
+
+/** Every package that holds the row `row`: none for a row that is no integration of its own, one for any other. A test holds the build's rows to that. */
+export function packagesHolding (row: Described): readonly BuiltinPackage[] {
+  if (isNoPackageRow(row)) return []
+  const listed = BY_ROW.get(row.id) ?? []
+  const prefixed = BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined && row.id.startsWith(each.rowPrefix))
+  return [...listed, ...prefixed]
+}
+
+/** The name of the package that holds the row `row`, or undefined when it holds none. */
+export const packageNameOfRow = (row: Described): string | undefined => packagesHolding(row)[0]?.name
+
+/** The built-in package named `name`, or undefined for a name no built-in package holds. */
+export const builtinPackageNamed = (name: string): BuiltinPackage | undefined => BUILTIN_PACKAGES.find((each) => each.name === name)
+
+/** The order the packages stand in on the shelf. */
+export const BUILTIN_ORDER: readonly string[] = BUILTIN_PACKAGES.map((each) => each.name)

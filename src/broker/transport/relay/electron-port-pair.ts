@@ -28,10 +28,13 @@ export function realPortPair (): PortPair {
       if (transfer === undefined) port1.postMessage(message)
       else port1.postMessage(message, transfer as MessagePortMain[])
     },
-    onMessage: (listener) => { port1.on('message', (event) => { listener(event.data) }) },
+    // Started only once something listens: a started port with no listener drops what arrives, a stopped one holds it.
+    onMessage: (listener) => {
+      port1.on('message', (event) => { listener(event.data) })
+      port1.start()
+    },
     onClose: (listener) => { port1.on('close', listener) },
     close: () => { port1.close() }
   }
-  port1.start()
   return { port1: wrapped, port2 }
 }

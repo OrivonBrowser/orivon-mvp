@@ -41,7 +41,7 @@ describe('notifyPickRefused', () => {
     log.mockRestore()
     expect(show).toHaveBeenCalledExactlyOnceWith({
       title: 'Folder or file not allowed',
-      message: '"Notes" (https://app.example) asked to use a folder or file Orivon will not hand over: it holds Orivon\'s own data.'
+      message: 'https://app.example ("Notes") asked to use a folder or file Orivon will not hand over: it holds Orivon\'s own data.'
     })
   })
 

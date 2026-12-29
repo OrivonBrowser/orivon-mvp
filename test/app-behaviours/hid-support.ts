@@ -77,6 +77,8 @@ export async function heardEvents (view: Page): Promise<HeardEvent[]> {
 export async function waitChooser (app: ElectronApplication): Promise<Page> {
   const sheet = await waitOverlay(app, 'chooser')
   await sheet.waitForSelector('.sheet-title')
+  // The sheet takes a choice once it has been on screen for a moment.
+  await sheet.waitForSelector('.chooser:not(.arming)')
   return sheet
 }
 

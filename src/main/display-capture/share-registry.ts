@@ -1,8 +1,9 @@
 // The shares that are running: what the indicators list and what Stop ends. A share starts when the display handler
 // answers with a source, unconfirmed, and is confirmed when the preload reports that its own call received the stream.
 // It ends when its requester's document ends, when a confirmed share's tracks all end, when the preload reports its
-// call failed, when the tab it shows closes, or when that tab stops being captured. Main cannot see a screen or window
-// capture, so the tab's closing and its capture ending do not apply to those. Pure over its dependencies.
+// call failed, when the tab it shows closes, or when that tab stops being captured. A tab still captured when the tracks
+// are reported ended keeps its share: the report is the page side's word, and Chromium knows. Main cannot see a screen
+// or window capture, so the tab's closing and its capture ending do not apply to those. Pure over its dependencies.
 import type { WebContents } from 'electron'
 import { TICKET_TIMEOUT_MS } from './display-tickets.js'
 import type { ActiveShare, DisplayChoice, ShareRegistry } from './types.js'
@@ -48,7 +49,10 @@ export interface ShareHost extends ShareRegistry {
    * there was none to end (no share started, or the share is confirmed).
    */
   failed: (requester: WebContents, nonce: string) => boolean
-  /** The preload says every track it handed out for `nonce` has ended. Only a confirmed share is ended by it. */
+  /**
+   * The preload says every track it handed out for `nonce` has ended. Only a confirmed share is ended by it, and a tab
+   * share only once its tab is not captured any more.
+   */
   tracksEnded: (requester: WebContents, nonce: string) => void
   /** The person picked `tab` for the ticket with this nonce; the share has not started. The mark lapses with the ticket. */
   expectCapture: (tab: WebContents, nonce: string) => void
@@ -61,6 +65,8 @@ interface Entry {
   readonly nonce: string
   /** A tab share counts as stopped only after Chromium was seen capturing it. */
   seenCaptured: boolean
+  /** Something else was capturing the shown tab when the share started, so its capture says nothing of this share. */
+  readonly capturedBefore: boolean
   /** The preload's own call received the stream; until then the share may be a capture the page was handed. */
   confirmed: boolean
   /** Stop was pressed while unconfirmed, when the preload had no tracks to stop: it is sent again on confirming. */
@@ -139,7 +145,10 @@ export function createShareRegistry (deps: ShareRegistryDeps): ShareHost {
         id, requester, origin, kind: choice.kind, label: choice.label, audio, startedAt: deps.now(),
         ...(choice.kind === 'tab' ? { captured: choice.tab } : {})
       }
-      const entry: Entry = { share, nonce, seenCaptured: false, confirmed: false, stopRequested: false, unwatch: [] }
+      const { captured } = share
+      const capturedBefore = captured !== undefined && deps.isBeingCaptured(captured) &&
+        ![...entries.values()].some((other) => other.share.captured === captured)
+      const entry: Entry = { share, nonce, seenCaptured: false, capturedBefore, confirmed: false, stopRequested: false, unwatch: [] }
       entries.set(id, entry)
       entry.unwatch.push(deps.watch(requester, () => { end(id) }))
       if (share.captured !== undefined) {
@@ -171,7 +180,11 @@ export function createShareRegistry (deps: ShareRegistryDeps): ShareHost {
 
     tracksEnded (requester, nonce) {
       for (const [id, entry] of [...entries]) {
-        if (entry.share.requester === requester && entry.nonce === nonce && entry.confirmed) end(id)
+        if (entry.share.requester !== requester || entry.nonce !== nonce || !entry.confirmed) continue
+        const captured = entry.share.captured
+        // The poll ends it when the capture does.
+        if (captured !== undefined && !entry.capturedBefore && deps.isBeingCaptured(captured)) entry.seenCaptured = true
+        else end(id)
       }
     }
   }

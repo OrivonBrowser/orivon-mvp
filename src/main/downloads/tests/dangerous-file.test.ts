@@ -14,6 +14,30 @@ describe('isDangerousFile', () => {
     expect(isDangerousFile(name, '')).toBe(true)
   })
 
+  it.each([
+    // Office add-ins and compiled databases.
+    'a.xll', 'a.xla', 'a.xlam', 'a.ppa', 'a.ppam', 'a.ade', 'a.adp', 'a.mde', 'a.accde', 'a.mda', 'a.accda',
+    // Shells besides sh and bash, and the macOS Terminal's other script.
+    'a.csh', 'a.ksh', 'a.zsh', 'a.fish', 'a.tool',
+    // Python in its packed and compiled forms.
+    'a.pyz', 'a.pyzw', 'a.pyc', 'a.pyo',
+    // Windows packages that update, install or diagnose the system.
+    'a.msu', 'a.diagcab', 'a.diagpkg', 'a.appinstaller', 'a.ppkg', 'a.vsto',
+    // Windows files that open a remote place or a set-up of their choosing.
+    'a.library-ms', 'a.search-ms', 'a.searchconnector-ms', 'a.theme', 'a.themepack', 'a.deskthemepack', 'a.wsb', 'a.rdp', 'a.sct', 'a.shb', 'a.shs', 'a.hlp'
+  ])('says %s is dangerous as well', (name) => {
+    expect(isDangerousFile(name, '')).toBe(true)
+  })
+
+  it('is not put off by dots or spaces after the extension, which Windows drops', () => {
+    expect(isDangerousFile('setup.exe. ', '')).toBe(true)
+    expect(isDangerousFile('setup.exe..', '')).toBe(true)
+  })
+
+  it.each(['a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.accdb', 'a.zip', 'a.cab', 'a.json', 'a.md', 'a.ts'])('does not hold %s', (name) => {
+    expect(isDangerousFile(name, '')).toBe(false)
+  })
+
   it('goes by the last extension, so a double extension does not hide one', () => {
     expect(isDangerousFile('photo.jpg.exe', 'image/jpeg')).toBe(true)
     expect(isDangerousFile('setup.exe.txt', 'text/plain')).toBe(false)

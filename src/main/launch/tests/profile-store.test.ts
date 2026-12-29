@@ -236,15 +236,32 @@ describe('the running marker', () => {
 
   it('is not running after a reboot, even if the OS has already reused the pid (process.kill(pid, 0) alone cannot tell)', () => {
     let uptimeSec = 3600
-    const s = new ProfileStore(home, () => 1_700_000_000_000, () => true, () => uptimeSec)
+    let bootId = 'first'
+    const s = new ProfileStore(home, () => 1_700_000_000_000, () => true, () => uptimeSec, () => bootId)
     const made = s.create('Work', 'green')
     if (!made.ok) throw new Error('not created')
     s.markRunning(made.profile.id, 4242)
     expect(s.isRunning(made.profile.id)).toBe(true)
 
     uptimeSec = 60 // a reboot since the marker was written
+    bootId = 'second'
     expect(s.isRunning(made.profile.id)).toBe(false)
     expect(s.remove(made.profile.id)).toEqual({ ok: true })
+  })
+})
+
+describe('a clock set while a profile runs', () => {
+  it('leaves it running, so it is not deleted, told by the boot id', () => {
+    let now = 1_700_000_000_000
+    const s = new ProfileStore(home, () => now, () => true, () => 3600, () => 'first')
+    const made = s.create('Work', 'green')
+    if (!made.ok) throw new Error('not created')
+    s.markRunning(made.profile.id, 4242)
+
+    now += 2 * 3600_000
+
+    expect(s.isRunning(made.profile.id)).toBe(true)
+    expect(s.remove(made.profile.id)).toEqual({ ok: false, reason: 'running' })
   })
 })
 

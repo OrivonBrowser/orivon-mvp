@@ -1,7 +1,7 @@
 // What a cold start opens. The one place that decides it: a feature that changes the first window
 // (a session to restore, a home page, an address on the command line) is a line here, not in index.ts.
 import { localFileKey } from '../../broker/policy/origin.js'
-import { launchAddresses } from '../launch/launch-request.js'
+import { launchAddresses, operandsOf } from '../launch/launch-request.js'
 import type { OperandDisk } from '../launch/launch-request.js'
 import { placementFor } from '../window-state/placement.js'
 import type { Rect } from '../window-state/placement.js'
@@ -11,6 +11,7 @@ import { homeAddress } from './home.js'
 import { openNowFromBrowser } from './open-from-browser.js'
 import type { ShellServices } from './shell-services.js'
 import type { ShellWindowOptions } from './window-options.js'
+import type { TabManager } from './tabs.js'
 
 export interface FirstWindowInput {
   readonly services: ShellServices
@@ -25,9 +26,15 @@ export interface FirstWindowInput {
   readonly displays?: readonly { readonly bounds: Rect }[]
   /** Opens a window; needed only to bring back the windows after the first one. */
   readonly openWindow?: (options: ShellWindowOptions) => void
+  /** Fills a window whose addresses all read as nothing, when a start with no address shows something else than the new-tab page. */
+  readonly empty?: (tabs: TabManager) => void
 }
 
-export function firstWindowOptions ({ services, isPrivate, argv, packaged = true, disk, displays = [], openWindow }: FirstWindowInput): ShellWindowOptions {
+/**
+ * How the first window is to open. The addresses a start was given (the command line, the listed pages, a kiosk's home page) are read by `first`, which the
+ * window runs once web pages may load: a scheme or a name that a package of the build adds is then known. A local file reads the same before and after.
+ */
+export function firstWindowOptions ({ services, isPrivate, argv, packaged = true, disk, displays = [], openWindow, empty }: FirstWindowInput): ShellWindowOptions {
   const options: { -readonly [K in keyof ShellWindowOptions]: ShellWindowOptions[K] } = {}
 
   // A private session records no place, so it has none to restore; a kiosk fills the screen whatever was saved.
@@ -39,24 +46,38 @@ export function firstWindowOptions ({ services, isPrivate, argv, packaged = true
 
   // What the start-up choice opens, with the addresses on the command line after it: a person who clicked a link
   // wants that page in front, however the last session ended. A kiosk shows the launch address or the home page instead.
-  const given = launchAddresses(argv, packaged, disk)
+  const given = (): string[] => launchAddresses(argv, packaged, disk)
+  const asked = operandsOf(argv, packaged).length > 0
+  const isFile = (url: string): boolean => localFileKey(url) !== null
   if (services.kiosk) {
-    const home = homeAddress(services.settings)
-    const addresses = given.length > 0 ? given : home === null ? [] : [home]
-    if (addresses.some((address) => localFileKey(address) !== null)) options.localFiles = true
-    if (addresses.length > 0) options.first = (tabs) => { addresses.forEach((address, index) => { openNowFromBrowser(tabs, address, index === 0) }) }
+    if (given().some(isFile)) options.localFiles = true
+    if (asked || services.settings.get('home.url').trim() !== '') {
+      options.first = (tabs) => {
+        const operands = given()
+        const home = operands.length > 0 ? null : homeAddress(services.settings)
+        const addresses = home === null ? operands : [home]
+        if (addresses.length === 0) tabs.createTab()
+        addresses.forEach((address, index) => { openNowFromBrowser(tabs, address, index === 0) })
+      }
+    }
     return options
   }
-  const plan = planStartup({
-    mode: services.settings.get('startup.mode'),
-    pages: services.settings.get('startup.pages'),
-    argvUrls: given,
-    previous: services.session.previous(),
-    isPrivate
-  })
+  // Taken once: the windows placed below and the tabs filled later come from the same choice, whatever is changed in Settings meanwhile.
+  const mode = services.settings.get('startup.mode')
+  const pages = services.settings.get('startup.pages')
+  const previous = services.session.previous()
+  const planFor = (argvUrls: readonly string[]): ReturnType<typeof planStartup> => planStartup({ mode, pages, argvUrls, previous, isPrivate })
+  const plan = planFor(given())
   const { first } = plan
   if (planOpensLocalFile(plan)) options.localFiles = true
-  if (first.tabs.length > 0 || first.urls.length > 0) options.first = fillFirst(first)
+  const listed = !isPrivate && mode === 'pages' && pages.trim() !== ''
+  if (asked || listed || first.tabs.length > 0) {
+    options.first = (tabs) => {
+      const now = planFor(given()).first
+      if (empty !== undefined && now.tabs.length === 0 && now.urls.length === 0) empty(tabs)
+      else fillFirst(now)(tabs)
+    }
+  }
   if (first.saved !== undefined) {
     // The saved window's own size and place replace the last-used window's: they are the ones the session had.
     const saved = placementFor({ bounds: first.saved.bounds, maximized: first.saved.maximized }, displays)

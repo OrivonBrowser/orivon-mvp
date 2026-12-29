@@ -1,0 +1,105 @@
+{
+  "format": "orivon-standard/1",
+  "code": "PIPE_0_1@streams.eth",
+  "kind": "network-node",
+  "title": "Number pipes",
+  "waitWords": "Piping numbers",
+  "description": "Streams the numbers of STREAM_0_1@streams.eth ten times over, so a stream can be watched crossing an integration that is itself a caller. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "watch": {
+      "words": "Watch a stream of numbers",
+      "risk": 1,
+      "section": "read",
+      "learns": "the numbers you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "pipe": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "count",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 1000
+          }
+        },
+        {
+          "name": "everyMs",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 10000
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "pipeOwn": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "count",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 1000
+          }
+        },
+        {
+          "name": "everyMs",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 10000
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "pipe streams the numbers trickle of STREAM_0_1@streams.eth gives, each times ten, asking for them inside the call it answers; pipeOwn does the same asking on its own behalf.",
+    "vectors": []
+  }
+}

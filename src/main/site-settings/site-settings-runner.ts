@@ -3,6 +3,7 @@
 import type { CapabilityKind } from '../../contracts/index.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import type { SubsystemContext } from '../registry.js'
+import { webFetchSlot } from '../registry-web-fetch.js'
 import type { SiteKind } from './kinds.js'
 import { notificationDecisions } from '../sessions/permission-gate.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -25,6 +26,8 @@ export function siteSettingsControllerFor (services: ShellServices, ctx: Subsyst
         return value === 'allow' || value === 'block' || value === 'ask' ? value : 'ask'
       },
       isApp: (origin) => isAppOrigin(ctx, origin),
+      // The websites an integration may read are answers given per site too.
+      alsoForget: { site: (origin) => { webFetchSlot.get(ctx)?.forgetSite(origin) }, all: () => { webFetchSlot.get(ctx)?.forgetAnswers() } },
       // The header that switches scripts off is put on responses from the network; an app's pinned files are not those.
       unreachable: (origin, kind) => kind === 'javascript' && isOriginServedFromCacheSync(origin),
       declared: (origin, kind) => {

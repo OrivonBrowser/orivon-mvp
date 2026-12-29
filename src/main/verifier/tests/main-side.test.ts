@@ -1,89 +1,60 @@
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'node:net'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, verifierCertificateVerdict } from '../certificate-check.js'
+import { NameRouter } from '../../../protocols/name-router.js'
+import { ACCEPT, CHROMIUM_VERDICT, REJECT, certificateJudgeOf, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from '../certificate-check.js'
 import { loopbackPort } from '../loopback-port.js'
 import { answerNamesHere, composeResolverRules } from '../resolver-rules.js'
 
 describe('composeResolverRules', () => {
-  const suffixes = BUILTIN_ADDRESSES.routedSuffixes()
-  const ONION = 'MAP *.onion ~NOTFOUND,MAP *.onion. ~NOTFOUND,MAP onion ~NOTFOUND'
-  const ROOT_DOT = 'MAP *.eth. ~NOTFOUND,MAP *.eth..* ~NOTFOUND,MAP *.og. ~NOTFOUND,MAP *.og..* ~NOTFOUND,MAP *.orivon. ~NOTFOUND,MAP *.orivon..* ~NOTFOUND'
-  /** Chromium's `MatchPattern` over a host: `*` is any run of characters, `?` one, everything else itself. */
-  const matches = (host: string, pattern: string): boolean => new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`).test(host)
-  const patternOf = (clause: string): string => clause.split(' ')[1] ?? ''
+  const TUNNELLED = 'MAP *.tunnelled ~NOTFOUND,MAP *.tunnelled. ~NOTFOUND'
 
-  it('puts developer names first, then every protocol host, then the rules already given', () => {
-    expect(composeResolverRules({ devClauses: 'MAP freetube.eth 127.0.0.1:8875', port: 40001, suffixes, existing: 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' }))
-      .toBe('MAP freetube.eth 127.0.0.1:8875,MAP *.eth 127.0.0.1:40001,MAP *.og 127.0.0.1:40001,MAP *.orivon 127.0.0.1:40001,MAP *.localhost 127.0.0.1,MAP * ~NOTFOUND, EXCLUDE 127.0.0.1,' + ONION + ',' + ROOT_DOT)
+  it('puts developer names first, then the rules already given, and maps no name a protocol serves', () => {
+    expect(composeResolverRules({ devClauses: 'MAP freetube.eth 127.0.0.1:8875', existing: 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' }))
+      .toBe('MAP freetube.eth 127.0.0.1:8875,MAP *.localhost 127.0.0.1,MAP * ~NOTFOUND, EXCLUDE 127.0.0.1')
   })
 
   it('maps every .localhost name to the IPv4 loopback address, ahead of any rule already given, so a page under one never reaches an IPv6 server', () => {
-    const rules = composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: 'MAP * ~NOTFOUND' })
+    const rules = composeResolverRules({ devClauses: '', existing: 'MAP * ~NOTFOUND' })
     expect(rules.indexOf('MAP *.localhost 127.0.0.1')).toBeGreaterThan(-1)
     expect(rules.indexOf('MAP *.localhost 127.0.0.1')).toBeLessThan(rules.indexOf('MAP * ~NOTFOUND'))
   })
 
-  it('is the protocol clauses and the localhost clause when nothing else is given, and the localhost clause even with no suffix', () => {
-    expect(composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: '' }))
-      .toBe('MAP *.eth 127.0.0.1:40001,MAP *.og 127.0.0.1:40001,MAP *.orivon 127.0.0.1:40001,MAP *.localhost 127.0.0.1,' + ONION + ',' + ROOT_DOT)
-    expect(composeResolverRules({ devClauses: '', port: 40001, suffixes: [], existing: '' })).toBe('MAP *.localhost 127.0.0.1,' + ONION)
-  })
-
-  it('refuses every onion name after the rules already given, so no resolver is asked for one and a rule of a test run still wins', () => {
-    const rules = composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: 'MAP abc.onion 127.0.0.1:9' })
-    expect(rules).toContain(ONION)
-    expect(rules.indexOf('MAP abc.onion 127.0.0.1:9')).toBeLessThan(rules.indexOf('MAP *.onion ~NOTFOUND'))
-  })
-
-  it('refuses the root-dot spelling of every protocol host, which the clause that serves the name does not match, and leaves the dotless spelling to the verifier', () => {
-    const clauses = composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: '' }).split(',')
-    for (const suffix of suffixes) {
-      expect(clauses).toContain(`MAP *.${suffix}. ~NOTFOUND`)
-      expect(clauses).toContain(`MAP *.${suffix}..* ~NOTFOUND`)
-      const served = patternOf(clauses.find((clause) => clause.startsWith(`MAP *.${suffix} `)) ?? '')
-      const refused = patternOf(`MAP *.${suffix}. ~NOTFOUND`)
-      expect(matches(`vitalik.${suffix}.`, refused)).toBe(true)
-      expect(matches(`vitalik.${suffix}.`, served)).toBe(false)
-      expect(matches(`vitalik.${suffix}`, served)).toBe(true)
-      expect(matches(`vitalik.${suffix}`, refused)).toBe(false)
+  it('is the localhost clause alone when nothing else is given: no suffix of a protocol, no root-dot spelling, no port of the verifier', () => {
+    const rules = composeResolverRules({ devClauses: '', existing: '' })
+    expect(rules).toBe('MAP *.localhost 127.0.0.1')
+    for (const clause of rules.split(',')) {
+      expect(clause, clause).not.toMatch(/\.(eth|orivon)\b/)
+      expect(clause, clause).not.toMatch(/127\.0\.0\.1:\d/)
     }
   })
 
-  it('refuses a protocol host with more than one trailing dot too, and no valid name', () => {
-    const clauses = composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: '' }).split(',')
-    const refused = patternOf('MAP *.eth..* ~NOTFOUND')
-    expect(clauses).toContain('MAP *.eth..* ~NOTFOUND')
-    for (const host of ['vitalik.eth..', 'vitalik.eth...', 'a.b.eth..']) expect(matches(host, refused), host).toBe(true)
-    for (const host of ['vitalik.eth', 'vitalik.eth.', 'www.eth.example.com', 'eth.example.org', 'vitalik.ethereum', 'vitalik.eth.example.eth']) expect(matches(host, refused), host).toBe(false)
+  it('refuses every name under each domain found for a proxy, with and without the root dot, after the rules already given, so no resolver is asked for one and a rule of a test run still wins', () => {
+    const rules = composeResolverRules({ devClauses: '', existing: 'MAP abc.tunnelled 127.0.0.1:9', found: ['.tunnelled', 'alt'] })
+    expect(rules).toContain(TUNNELLED)
+    expect(rules).toContain('MAP *.alt ~NOTFOUND,MAP *.alt. ~NOTFOUND')
+    expect(rules.indexOf('MAP abc.tunnelled 127.0.0.1:9')).toBeLessThan(rules.indexOf('MAP *.tunnelled ~NOTFOUND'))
   })
 
-  it('writes the root-dot refusals after the rules already given, as it does the onion ones, and with no protocol host there are none', () => {
-    const rules = composeResolverRules({ devClauses: '', port: 40001, suffixes, existing: 'MAP vitalik.eth. 127.0.0.1:9' })
-    expect(rules.indexOf('MAP vitalik.eth. 127.0.0.1:9')).toBeLessThan(rules.indexOf('MAP *.eth. ~NOTFOUND'))
-    expect(composeResolverRules({ devClauses: '', port: 40001, suffixes: [], existing: '' }).split(',').filter((clause) => clause.endsWith('. ~NOTFOUND'))).toEqual(['MAP *.onion. ~NOTFOUND'])
+  it('writes a clause only for a text that is a top-level domain\'s label, so nothing a record held could add a clause or an address', () => {
+    const rules = composeResolverRules({ devClauses: '', existing: '', found: ['.a b', '.x,MAP * 127.0.0.1', '.tunnelled\n', '', '.', '.tunnelled'] })
+    expect(rules).toBe(`MAP *.localhost 127.0.0.1,${TUNNELLED}`)
   })
 })
 
 describe('answerNamesHere', () => {
-  const suffixes = BUILTIN_ADDRESSES.routedSuffixes()
-
-  it('sets the resolver rules after the ones already given and exempts the names from an environment proxy', () => {
+  it('sets the resolver rules after the ones already given', () => {
     const switches = new Map([['host-resolver-rules', 'MAP test.example 127.0.0.1']])
-    const env: Record<string, string | undefined> = { http_proxy: 'http://127.0.0.1:3128', no_proxy: 'localhost' }
-    answerNamesHere({ getSwitchValue: (name) => switches.get(name) ?? '', appendSwitch: (name, value) => { switches.set(name, value) } }, env, { devClauses: '', port: 40001, suffixes })
-    expect(switches.get('host-resolver-rules')).toContain('MAP *.eth 127.0.0.1:40001')
+    answerNamesHere({ getSwitchValue: (name) => switches.get(name) ?? '', appendSwitch: (name, value) => { switches.set(name, value) } }, { devClauses: '' })
     expect(switches.get('host-resolver-rules')).toContain('MAP test.example 127.0.0.1')
-    expect(env.no_proxy).toBe('localhost,.eth,.og,.orivon')
-    expect(env.NO_PROXY).toBe('localhost,.eth,.og,.orivon')
-    expect(env.http_proxy).toBe('http://127.0.0.1:3128')
+    expect(switches.get('host-resolver-rules')).not.toContain('MAP *.eth')
   })
 })
 
 describe('verifierCertificateVerdict', () => {
   const RUN = 'sha256/abc='
-  const routed = (host: string): boolean => BUILTIN_ADDRESSES.routesToVerifier(host)
-  const verdict = (host: string, fingerprint: string, expected: string | undefined): number => verifierCertificateVerdict(host, fingerprint, expected, routed)
+  const router = new NameRouter()
+  router.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
+  const verdict = (host: string, fingerprint: string, expected: string | undefined): number => verifierCertificateVerdict(certificateJudgeOf(router.pathOf(host), undefined), fingerprint, expected)
 
   it("accepts a .eth or address host only with the run's fingerprint", () => {
     expect(verdict('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', RUN, RUN)).toBe(ACCEPT)
@@ -112,6 +83,15 @@ describe('refusalNote', () => {
   it('says when no verifier certificate was known yet', () => {
     expect(refusalNote('app.eth', 'sha256/AAAABBBBCCCCDDDDEEEE=', undefined, 'asleep'))
       .toBe('[verifier] refused certificate AAAABBBBCCCCDDDD for app.eth: no verifier certificate was known (host asleep)')
+  })
+})
+
+describe('unroutedRefusalNote', () => {
+  it('says a name with a trailing dot is refused by the front that would carry it, whatever its namespace, and that another server answered', () => {
+    for (const host of ['vitalik.eth.', 'id.orv.']) {
+      expect(unroutedRefusalNote(host, 'sha256/AAAABBBBCCCCDDDDEEEEFFFF='))
+        .toBe(`[verifier] refused certificate AAAABBBBCCCCDDDD for ${host}: a name written with a trailing dot is refused by the front that would carry it to the verifier, so another server answered`)
+    }
   })
 })
 

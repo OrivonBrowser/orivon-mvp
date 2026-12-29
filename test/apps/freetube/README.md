@@ -13,14 +13,16 @@ person granted, the same as any third-party app would.
 **Owner stream.** Unassigned. This is a **test subject, not a porting project** -- `A102`'s
 standing framing, which this directory does not change.
 
-**Status: the app works.** Served by a plain static file server at its own URL, granted
-per-origin, with nothing installed to disk: search, channels, watch metadata, thumbnails **and
-video playback** all work, reaching live YouTube through the broker. Proven by
+**Status: the app works, and its player says what stops a stream.** Served by a plain static
+file server at its own URL, granted per-origin, with nothing installed to disk: search, channels,
+watch metadata and thumbnails work, reaching live YouTube through the broker. Video would play only
+from a host the manifest names (section Wall 1; provisional, never measured because every public
+Invidious instance was unreachable), and only when YouTube serves a stream at all, which for most
+videos it will not (section Wall 2). Proven by
 `test/ported-apps/e2e-freetube-live-origin.test.ts`.
 
 Opening its URL raises the real consent prompt, and accepting it is the last step -- see section Consent
-without installing. Playback still depends on YouTube serving a stream at
-all, which for most videos it will not (section Wall 2).
+without installing.
 
 ## Consent without installing
 
@@ -84,25 +86,21 @@ Verified by `node verify.mjs`, 11/11 passing on 2026-09-17 against live YouTube:
 | Running with a refused `fs` grant | Works: every collection falls back to memory and says so |
 | Running with a refused `https` grant | Works: the app loads and names what is missing |
 | Stream URL resolution | Works for videos YouTube will answer for -- see wall 2 |
-| **Video playback** | **Works on a live origin** (measured: `readyState 4`, 213s duration), for videos YouTube will serve at all -- see section Wall 2. Blocked for an INSTALLED copy of this app, whose manifest names no CDN host -- see section Wall 1 |
+| **Video playback** | Would play from a host the manifest names (route 1, an Invidious instance's own `?local=true` proxy): provisional, never measured, because every public instance was unreachable (wall 2). Refused by the page's own policy when it comes from YouTube's rotating CDN host, installed or only granted at its URL -- see section Wall 1. Whether YouTube serves a stream at all is wall 2 |
 
 ## The two walls
 
-### Wall 1: an installed copy of this app cannot name the video CDN -- **INSTALLED APPS ONLY**
+### Wall 1: the page cannot name the video CDN
 
-**This is a property of one serving path, not of the platform.** Granting capabilities to a URL
-and installing an app are separate features; this app only ever needed the first, and on a live
-origin **playback works**:
+**This holds for a copy that is installed and for one that is only granted at its own URL.** A
+page granted without being installed is served the policy an installed copy is: the policy is
+added to the response of the server that hosts the page
+([`granted-origin-csp.ts`](../../../src/main/install/granted-origin-csp.ts)), so a port is tried
+against what it ships into. The app's own `media-src` is what the live run reports:
 
 ```
-PLAYBACK on a live origin: "Playing over direct." (readyState 4, duration 213s)
-media-src on a LIVE origin -- violations: []
+PLAYBACK on a live origin: "Blocked by this app's own Content-Security-Policy (media-src). The stream host is not one the manifest could name, so the page is not allowed to load it."
 ```
-
-A page served by its own host gets no CSP from Orivon's cache, because the cache is not serving
-it, so nothing constrains `<video>` and the rotating CDN host is reachable. Everything below
-applies when the app has been INSTALLED -- pinned and served from cache under ADR-0007 -- and
-comes from this app's own manifest, not from a limit of that path.
 
 YouTube serves media from `rr1---sn-uxaxpu5ap5-2hve.googlevideo.com` and a different
 subdomain on the next request. A literal pattern cannot name that host:
@@ -118,17 +116,17 @@ subdomain on the next request. A literal pattern cannot name that host:
   loopback and private addresses.
 
 This app's [manifest](.well-known/orivon.json) names its API and image hosts literally and asks
-for no `*`, so on an installed copy **a `<video src>` pointing at a googlevideo URL is refused by
-the page's own CSP before any request leaves.** Routing the bytes through a `fetch` does not get
-round it for the same reason: a routed `fetch` reaches only a granted host, and the CDN is not
-one.
+for no `*`, so **a `<video src>` pointing at a googlevideo URL is refused by the page's own CSP
+before any request leaves.** Routing the bytes through a `fetch` does not get round it for the
+same reason: a routed `fetch` reaches only a granted host, and the CDN is not one.
 
 The header does not stand in MSE playback's way: `media-src` admits `blob:`, the URL MSE hands the
 `<video>`. `test/ported-apps/e2e-freetube-app.test.ts` asserts it against a live `<video>` element under the
-installed app's own served CSP. `lib/playback.js` also refuses a route-3 stream over 16 MiB, a
+installed app's own served CSP, and `test/ported-apps/e2e-freetube-live-origin.test.ts` against the
+granted live origin's. `lib/playback.js` also refuses a route-3 stream over 16 MiB, a
 limit of its own (`ROUTED_FETCH_BODY_CAP`): the routed `fetch` itself has no body cap.
 
-**What would open playback on an installed copy:** declaring `https.connect: ["*:443"]`, at the
+**What would open playback:** declaring `https.connect: ["*:443"]`, at the
 price of a prompt that asks for unlimited HTTPS, or a bounded sub-glob pattern kind
 (`*.googlevideo.com`), which argues against a rule `connect-patterns.ts` adopted on purpose. The
 app detects a refusal via `securitypolicyviolation` and says so in the player, rather than going

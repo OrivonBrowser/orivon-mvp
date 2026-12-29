@@ -1,15 +1,24 @@
-# `src/main/newtab/`: what a profile chose about the new tab, and the dashboard's channel to main
+# `src/main/newtab/`: what a new tab opens, what a profile chose about it, and the dashboard's channel to main
 
-**What lives here.** `featured-state.ts` holds the choices as a plain value and the functions that change it: the app a
+**What lives here.** Orivon's own new tab and the dashboard a person may choose in its place.
+
+The new tab's own choices: `featured-state.ts` holds a profile's Featured choices as a plain value and the functions that change it: the app a
 profile was given first (the newcomer pin), the entries the person unpinned and the ones they hid. `featured-store.ts`
-keeps that value in `<userData>/new-tab.json` (memory only in a private session). The dashboard reads and changes it
+keeps that value in `<userData>/new-tab.json` (memory only in a private session). The new tab reads and changes it
 through [`newtab-ipc.ts`](newtab-ipc.ts), its one command channel: the bookmarks that are web addresses, the Featured
-choices, the background picture, the update button, and navigating the tab that asks; the entries themselves and their order are data shipped with the
+choices, the background picture, the update button, navigating the tab that asks, and its Widgets row (the list, placing, moving and removing a widget, answered by `newtab-widgets.ts`, and told to the dashboards that asked by `newtab-widget-watch.ts` when the person's widgets change); the entries themselves and their order are data shipped with the
 page, in [`../../renderer/newtab/featured/featured.json`](../../renderer/newtab/featured/featured.json).
 `background-image.ts` says what file may become the background picture (five formats, told by their leading bytes by the reader's `sniffImageType`, up to 20 MB);
 `background-store.ts` copies a chosen file into `<userData>/new-tab-background` and answers what the page draws given the
 `appearance.newTabBackground` setting, and how bright it is drawn (`appearance.newTabBrightness`, a percent from 20 to 180, 100 being the
 picture as it is and 80 the setting's default); `background-domain.ts` is what Settings may ask: to choose a picture (the file picker is handed in).
+
+The dashboard: the choice between Orivon's own new tab and the dashboard an integration offers, the session that serves
+that dashboard's page, `INTEGRATION_LIST_0_1`, the one standard the dashboard reads to draw what the person installed, and the
+widgets: the pages of other Web3sites the person added, `WIDGETS_0_1`, through which a dashboard places them, and what Orivon's own new tab
+asks to show them in its Widgets row.
+Orivon's new tab is the built-in dashboard and is always the answer when the person's own cannot be shown: its integration
+is failing, its page did not load, its session could not be made, it is not allowed in a private window, or it was removed.
 
 **The sender of a command is checked on every call.** `newtab-ipc.ts` serves every dashboard tab in every window, so it
 registers on `ipcMain` once per process and has no single webContents to compare against. It verifies
@@ -17,45 +26,37 @@ registers on `ipcMain` once per process and has no single webContents to compare
 frame, and a committed URL that is the dashboard's, since a `WebFrameMain` reference kept past a navigation Electron
 re-points elsewhere would otherwise still pass identity alone, and a dashboard tab is an ordinary tab that can leave.
 
-**What it depends on.** `node:fs`, [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), and for the background [`../settings/settings-store.ts`](../settings/settings-store.ts) (types and the `appearance.newTabBackground` setting) [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's type) and [`../reader/reader-images.ts`](../reader/reader-images.ts) (`sniffImageType`, the one table of image signatures). `newtab-ipc.ts` also takes `electron` (`ipcMain`), [`../browsing/bookmarks.ts`](../browsing/bookmarks.ts), [`../shell/window-registry.ts`](../shell/window-registry.ts) and [`../self-update/update-pill.ts`](../self-update/update-pill.ts) (types: the update button's source) and the top-level `channels.ts`.
+| File | What it is |
+|---|---|
+| `dashboard-choice.ts` | `chooseDashboard`: the page a fresh tab opens, from the registry's rows, their health, the set of dashboards whose page did not load and whether the window is private; and the notice owed when the person's own is not shown. `dashboardPartition`: the session name (`persist:dashboard-<64 hex>`). No Electron |
+| `dashboard-service.ts` | `createDashboardService`: makes the session of the chosen dashboard ready when the registry changes (so `pick` answers at once), remembers a page that did not load until the person tries again, and lets go of the session of a dashboard that is gone. No Electron |
+| `dashboard-commands.ts` | `dashboardCommands`: choosing a dashboard. Orivon's own is chosen at once; an integration's asks one question at the highest risk, takes a second press, grants `INTEGRATION_LIST_0_1` to its origin and then changes the registry; `restoreListGrant` gives the list back to the dashboard in use at an origin whose own code grants were taken (the Delete of its site, when the dashboard stays installed). No Electron |
+| `list-grant.ts` | `INTEGRATION_LIST_CODE`, its one group, and `holdsListGrant`: whether stored rows hold it. Plain values, so the launch can ask a profile without importing the commands |
+| `integration-list-provider.ts` | `createIntegrationListProvider`: the core provider that answers `INTEGRATION_LIST_0_1`'s `list` from the registry, to the page of the dashboard in use and to no other page, with the health a row has for itself (`listedHealthOf`): a payment stuck at a facilitator is the person's, not what a dashboard reads. No Electron |
+| `dashboard-sessions.ts` | `markDashboardSession`, `isDashboardSessionFor`: the record that a session is a dashboard's, which attributes its requests to the site's origin |
+| `widget-entries.ts` | `addedWidgets`: the widgets a window can place (the rows that are on, and in a private window those the person let in). `createWidgetAdder`: reads the site's manifest, asks one low-risk question and adds the row. `widgetUrl`. No Electron |
+| `widget-placement.ts` | The rectangle arithmetic (`readRect`, `inWindow`, `clampToArea`, `meetsMinimum`, `showsEnough`), `samePage`, and `PlacementBook`, which holds each page's placements and the limit of eight. No Electron |
+| `widget-provider.ts` | `createWidgetsProvider`: the core provider that answers `WIDGETS_0_1`. `place`, `move` and `remove` need the tab behind the call and refuse a page that has left the origin holding the grant. No Electron |
+| `widget-pages.ts` | `markWidgetPage`, `isWidgetPage`: which web contents are a widget's page, which is no tab, so the places that draw a question refuse it. Plain TypeScript over a WeakSet |
+| `widget-host.ts` | `createWidgetHost`: a `WebContentsView` for each placement, in the session the placing tab's tunnel choice calls for, laid directly over the tab that placed it, cut to the area the tab fills, moved when the page reports a new position, shown only while the tab is in front and enough of it is in view, and closed with the placement. Unit-tested over fakes of the window, tabs and views (`tests/widget-host.test.ts`) and end to end |
+| `newtab-widgets.ts` | `createNewTabWidgets`: what Orivon's own new tab asks about the widgets (`ctx.newTabWidgets`): the list in the person's order, `place`, `move` and `unplace` for the tab that asked, and moving or removing a widget; the list says (`orderHeld`) when a move would be refused because a file of the integrations cannot be used, so the page shows the move buttons off with the reason. Checks every field the page sends. No Electron |
+| `install-widgets.ts` | The shell installer that makes the host, adds the provider and publishes `ctx.newTabWidgets` once the window registry exists |
+| `dashboard-subsystem.ts` | Publishes `ctx.dashboard`: the service over this process's registry, and the sealed session of the chosen dashboard made ready before a tab asks. In a private window it gives the dashboard in use its list grant in memory; in every window it takes the grant from an origin when its dashboard stops being the one in use |
+| `newtab-widget-watch.ts` | `createWidgetWatch`: tells the new-tab pages that asked for the widgets when the person's widgets change (registered by `newtab-ipc.ts`), and drops a page that has left the dashboard |
 
-**What it must never import.** `electron` as a value anywhere but `newtab-ipc.ts` (`background-domain.ts` names `WebContents` as a type), and [`../../renderer/`](../../renderer/). `newtab-ipc.ts` imports nothing of [`../../broker/`](../../broker/): it grants nothing.
+**Tied to Electron?** The featured and background files: no. They are plain JSON and one file under the profile folder, and would outlive a change of the engine; the file picker is opened by `../pages/start-internal-pages.ts`.
+The dashboard's files run under plain vitest but `dashboard-subsystem.ts`, `dashboard-sessions.ts`, `widget-host.ts`, `install-widgets.ts`, `newtab-widget-watch.ts` and `newtab-ipc.ts`, which are tied to Electron. The session is
+the sealed one an integration host runs in ([`../integration-host/`](../integration-host/)): it serves the files the person accepted
+for the site and nothing else, and reaches no network.
 
-**Owner stream.** `shell`.
+**What it depends on.** `node:fs`, [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts), for the background [`../settings/settings-store.ts`](../settings/settings-store.ts) (types and the `appearance.newTabBackground` setting), [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the domain's type) and [`../reader/reader-images.ts`](../reader/reader-images.ts) (`sniffImageType`, the one table of image signatures);
+for the dashboard [`../../integrations/`](../../integrations/) (the registry model and its edits), [`../integrations/`](../integrations/)
+(the service, health, the bundle folder), [`../integration-host/`](../integration-host/) (`openSealedSession`, the partition key),
+[`../../broker/`](../../broker/) (the use plan and grant), [`../../standards/`](../../standards/) (the provider book) and
+[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry, `tab-tunnel-facts.ts`'s `noteTabVisit`) and [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (a type). `newtab-ipc.ts` also takes `electron` (`ipcMain`), [`../browsing/bookmarks.ts`](../browsing/bookmarks.ts), [`../shell/window-registry.ts`](../shell/window-registry.ts), [`../self-update/update-pill.ts`](../self-update/update-pill.ts) (types: the update button's source), `newtab-widgets.ts` (types only), `newtab-widget-watch.ts` and the top-level `channels.ts`.
 
-**Electron dependence.** `newtab-ipc.ts` is tied to Electron. The rest has none: plain JSON and one file under the profile folder, and it would outlive a change of the engine. The file picker is opened by `../pages/start-internal-pages.ts`.
+**What it must never import.** [`../shell/`](../shell/) as a value outside `widget-host.ts` (the tab factory reads this directory, never the other way), `electron` as a value outside `dashboard-subsystem.ts`, `dashboard-sessions.ts` and `newtab-ipc.ts` (the other files name its types only), [`../../renderer/`](../../renderer/). `newtab-ipc.ts` imports nothing of [`../../broker/`](../../broker/): it grants nothing.
 
-## Design notes
+**Owner stream.** `shell` for the featured and background files, `integrations` for the dashboard's.
 
-**The newcomer pin is given once, and removing it is final.** `FeaturedStore.setNewcomerPin(appIdOrUrl)` takes an app's
-id (the name label of its `.orivonstack.eth` address), that address, or any other `ipfs://` or `https://` address. The
-first call on a profile puts that app first in the row, adding a tile when it is not among the shipped entries. Every
-later call does nothing, whether the person kept the pin or unpinned or hid it, so a setter that runs on every start
-cannot put back what the person took away. Nothing calls it yet but tests: the start that gives a new profile its
-pin is a later change, and it calls the store of the services (`shell.featured`).
-
-**The page decides the order, main keeps the choices.** The entries are bundled into the dashboard, so main never reads
-them; it stores keys (an id, or an address that is not a shipped app's) and the page matches them. A key is the same
-text on both sides because `appKey` normalises what a caller passes and the page's ids are the shipped slugs.
-
-**The background copy exists only while the setting is `custom`.** The store removes the file on any change of `appearance.newTabBackground` to another
-value, however it came (a choice, Reset, Reset all). Once the settings are read, `reconcile()` removes a copy a run left behind by ending between
-writing it and saving the setting, unless the settings file could not be read: the setting then says nothing about what the person chose. It never
-runs from the constructor, which comes before the settings are read. A `custom` setting with no usable copy behind it draws the Orivon picture, and
-the Settings domain refuses to set `custom` without one. A private session is given the copy by `../launch/private-picture.ts`, asynchronously.
-
-**Picture I/O is asynchronous and one job at a time.** A picture is up to 20 MB, so nothing reads or writes one on the main thread's time: installs and
-removals queue behind each other (a removal asked for first never takes a picture installed after it), and the checked bytes are kept in memory
-for the page. A picked file must be a plain file (a pipe would never answer, a pseudo-file reports no size): it is opened without
-blocking and looked at through the open file, never by name first (the name can change between the look and the read), and never read past its reported size, which is capped.
-
-**The page gets bytes, not an address.** `getBackground` on the new-tab bridge answers the kind and, for a custom picture, its bytes and
-type; the page makes a `blob:` URL of them, which is why its Content-Security-Policy lists `blob:` for images. The alternatives, a path or a
-second address on the shell scheme, would give a page a name to ask for; the bridge answers only the dashboard's own top frame, as every
-command there does. Main tells each dashboard that asked, and has not left, when the picture changes, and the page asks again.
-
-**The brightness is a number on a channel of its own, drawn by a layer of its own.** `getBrightness` answers the setting's value and the store tells
-its own listeners when that key changes, so moving the slider never makes an open page fetch a picture of up to 20 MB again. The page draws the
-picture on a fixed layer behind everything (`html::before` in `../../renderer/newtab/style.css`) and filters that layer with `brightness()`, so the
-base colour, the text, the tiles and the search box stay as they are, and nothing is laid over the picture. The same filter applies to the Orivon picture and
-the person's own; the Settings row is hidden while the choice is no picture, and the saved value waits for the picture's return.
+Rationale for the choices here is in [`DESIGN.md`](DESIGN.md).

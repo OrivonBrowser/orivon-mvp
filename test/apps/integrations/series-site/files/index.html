@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A series of transactions</title>
+  <script type="module" src="series.js"></script>
+</head>
+<body>
+  <h1>A series of transactions</h1>
+  <label for="series">The series, as JSON (bytes as hexadecimal text)</label>
+  <textarea id="series" rows="10" cols="80" spellcheck="false">{}</textarea>
+  <p>
+    <button id="send" type="button">Send the series</button>
+    <label for="series-id">Series</label>
+    <input id="series-id" type="text" size="40" spellcheck="false">
+    <button id="status" type="button">Status</button>
+    <button id="cancel" type="button">Cancel</button>
+  </p>
+  <ol id="answers"></ol>
+</body>
+</html>

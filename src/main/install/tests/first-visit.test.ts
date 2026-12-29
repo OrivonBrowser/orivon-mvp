@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Manifest } from '../../../contracts/index.js'
 import type { FirstManifest } from '../../../loader/index.js'
 import type { DialogCaller } from '../../consent/request-grant.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { MANIFEST_PROBE_MS, runFirstVisit } from '../first-visit.js'
 import { VERIFIED, MANIFEST, TREE, CONTENT, DECLARED, DIFFERENT, readOf, bundle, harness, TAB, present, depsOf, run, LATE, settled, grantsOf, pageLoading, openQuestion, turn } from './first-visit.test-helpers.js'
 import type { Harness } from './first-visit.test-helpers.js'
@@ -11,6 +13,8 @@ import type { Harness } from './first-visit.test-helpers.js'
 // the manifest is read, with the site's declared tree read and the whole app cached beside the question; Allow
 // grants, pins what was staged and reloads the tab as the app, every file checked as it is served; Deny stops the
 // caching. A mismatch anywhere is bad data: the page is stopped and the origin taken away.
+
+afterEach(() => { setProblemNoter(() => undefined) })
 
 describe('runFirstVisit, for an app a verifier serves', () => {
   it('caches the app from the moment its manifest is read, beside the question: the tree read, every file fetched, nothing granted, served or pinned', async () => {
@@ -22,6 +26,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
     expect(h.loader.readDeclaration).toHaveBeenCalled()
     // The question is still open.
+    expect(vi.mocked(h.loader.fetchForInstall).mock.calls[0]?.[3]?.aborted).toBe(false)
     expect(h.events).not.toContain('serve-live')
     expect(h.events).not.toContain('enter')
     expect(h.events).not.toContain('install')
@@ -153,6 +158,15 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     expect(h.grantsAt['serve-live']).toEqual([])
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[1]).toBe(DECLARED.declaration)
     await settled(result)
+  })
+
+  it('lets the store stand in for a file only for a download that began after the answer was yes', async () => {
+    const h = harness()
+    const result = await run(h)
+    await settled(result)
+    const calls = vi.mocked(h.loader.fetchForInstall).mock.calls
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.at(-1)?.[3]?.aborted).toBe(true)
   })
 
   it('serves a site that declares nothing live all the same, on Orivon\'s own checks', async () => {
@@ -347,6 +361,30 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     }
   })
 
+  it('notes why an app could not be served live, with the origin and the reason for the log only, never the app\'s name', async () => {
+    const seen: NewProblem[] = []
+    setProblemNoter((problem) => { seen.push(problem); return '0123456789abcdef' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const live of [false, 'throws'] as const) {
+      const h = harness({ live })
+      await run(h)
+    }
+    expect(seen.map((problem) => problem.code)).toEqual(['serve-failed', 'serve-failed'])
+    expect(seen.every((problem) => problem.area === 'app-install' && !problem.summary.includes('Test App'))).toBe(true)
+    expect(seen[0]?.detail).toBe(`${VERIFIED} the loader would not serve it`)
+    expect(seen[1]?.detail).toBe(`${VERIFIED} no partition`)
+  })
+
+  it('notes an app that could not be granted what was accepted', async () => {
+    const seen: NewProblem[] = []
+    setProblemNoter((problem) => { seen.push(problem); return '0123456789abcdef' })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const h = harness()
+    vi.spyOn(h.broker, 'clearDeclinedConsent').mockRejectedValue(new Error('store is read-only'))
+    expect(await run(h)).toMatchObject({ outcome: 'failed' })
+    expect(seen).toEqual([{ area: 'app-install', summary: 'An app could not be granted what was accepted, so its site stays an ordinary page.', code: 'grant-failed', detail: `${VERIFIED} store is read-only` }])
+  })
+
   it('asks nothing of a manifest that declares nothing, and still checks every file as it is served', async () => {
     const empty: Manifest = { ...MANIFEST, capabilities: {} }
     const h = harness({ reads: [{ ...readOf(VERIFIED), manifest: empty } as FirstManifest], bundles: [bundle(VERIFIED, { manifest: empty })] })
@@ -422,7 +460,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
 
   it('opens a site whose manifest could not be read in time as an ordinary page', async () => {
     const h = harness({ reads: [{ kind: 'unread', reason: 'gateway down' }] })
-    expect(await run(h)).toMatchObject({ outcome: 'plain', why: 'unread' })
+    expect(await run(h)).toMatchObject({ outcome: 'plain', why: 'unread', reason: 'gateway down' })
     expect(h.events).toEqual(['read', 'plain'])
   })
 

@@ -57,11 +57,12 @@ export function isExtensionOpened (contents: WebContents, extensionId: string): 
 
 /**
  * `tabs.openTrusted` for a caller that has checked `target`, remembering a tab it puts on an extension page. `partition` is the profile session a page of an extension in that session runs in.
+ * `active: false` leaves the tab behind the one in front.
  * Before web pages may load it waits here, not inside `openTrusted`, so the tab it opens later is remembered too, and answers undefined: a caller that needs the tab waits for `webContentReady` first.
  */
-export function openExtensionTab (tabs: { readonly openTrusted: (target?: string, partition?: string) => [string, WebContents] | undefined }, target?: string, partition?: string): [string, WebContents] | undefined {
-  if (target !== undefined && deferUntilWebReady(() => { openExtensionTab(tabs, target, partition) })) return undefined
-  const opened = partition === undefined ? tabs.openTrusted(target) : tabs.openTrusted(target, partition)
+export function openExtensionTab (tabs: { readonly openTrusted: (target?: string, partition?: string, tunnelChoice?: undefined, active?: boolean) => [string, WebContents] | undefined }, target?: string, partition?: string, active = true): [string, WebContents] | undefined {
+  if (target !== undefined && deferUntilWebReady(() => { openExtensionTab(tabs, target, partition, active) })) return undefined
+  const opened = !active ? tabs.openTrusted(target, partition, undefined, false) : partition === undefined ? tabs.openTrusted(target) : tabs.openTrusted(target, partition)
   if (opened !== undefined && target !== undefined) markExtensionOpened(opened[1], target)
   return opened
 }

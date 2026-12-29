@@ -7,8 +7,8 @@ import type { ProxyEntry } from '../../../broker/route/proxy-upstream.js'
 export type ProxyAnswer =
   /** The system sends this connection outside any proxy. */
   | { readonly kind: 'direct' }
-  /** Proxies to try in order. A `DIRECT` after one is not among them: it would send the name and the connection outside the proxy the system put first. */
-  | { readonly kind: 'proxies', readonly entries: readonly ProxyEntry[] }
+  /** Proxies to try in order. A `DIRECT` after one is not among them: it would send the name and the connection outside the proxy the system put first. `thenDirect` says the answer ended in one, which a road for an ordinary host takes when no proxy can be reached, as Chromium does. */
+  | { readonly kind: 'proxies', readonly entries: readonly ProxyEntry[], readonly thenDirect?: true }
   /** Every entry is of a kind the relay cannot speak. */
   | { readonly kind: 'refused' }
   /** Not an answer Chromium gives, so Orivon cannot tell what the system says. */
@@ -56,11 +56,13 @@ function hostAndPort (text: string, defaultPort: number): { host: string, port: 
 export function parseProxyAnswer (answer: string): ProxyAnswer {
   const entries: ProxyEntry[] = []
   let proxiesSeen = 0
+  let thenDirect = false
   for (const part of answer.split(';')) {
     const text = part.trim()
     if (text === '') continue
     if (text.toUpperCase() === 'DIRECT') {
       if (proxiesSeen === 0) return { kind: 'direct' }
+      thenDirect = true
       break
     }
     const fields = /^(\S+)\s+(\S+)$/.exec(text)
@@ -72,7 +74,7 @@ export function parseProxyAnswer (answer: string): ProxyAnswer {
     if (scheme !== 'quic') entries.push({ scheme: scheme.scheme, ...target })
   }
   if (proxiesSeen === 0) return { kind: 'junk' }
-  return entries.length === 0 ? { kind: 'refused' } : { kind: 'proxies', entries }
+  return entries.length === 0 ? { kind: 'refused' } : { kind: 'proxies', entries, ...(thenDirect ? { thenDirect: true as const } : {}) }
 }
 
 /**

@@ -4,7 +4,7 @@
 
 import { app, BaseWindow, net, session } from 'electron'
 import type { WebContents } from 'electron'
-import type { SignInAnswer, SignInAsk } from '../../protocols/local-node/protocol.js'
+import type { SignInAnswer, SignInAsk } from '../../broker/system-proxy/way.js'
 import { systemOnlySession, systemProxyFor } from '../route/system-proxy.js'
 import { namesVerifierHost } from '../route/verifier-name-guard.js'
 import type { ShellWindow } from '../shell/window-registry.js'
@@ -62,7 +62,7 @@ export const proxySignIns: ProxySignIns<ProxyTab> = new ProxySignIns<ProxyTab>({
   inFront,
   raise: (tab, server, first, username, done) => raiseProxySheet({ challenges, ask: requestSlot, loadOf }, tab, server, first, username, done),
   attempt: (server, answer, url, moved) => {
-    const through = systemOnlySession()
+    const through = systemOnlySession(url)
     if (through === undefined) return undefined
     const word = lastTrial.then(async () => await tryAtProxy(net, through, server, answer, url, moved))
     lastTrial = word
@@ -93,7 +93,7 @@ export async function transportOf (url: string, host: string, port: number, cont
   ])
 }
 
-/** What a node behind a proxy reaches first: its question names the proxy and no address, and the trial of an answer needs one. */
+/** A server main already asks the names of an integration behind a proxy of (`../route/names-over-https.ts`): the question of its connection names the proxy and no address, and the trial of an answer needs one. */
 const NODE_REACHES = DEFAULT_ENDPOINTS.dnsOverHttps[0]
 
 /** A local node met a proxy that asks for a sign-in, one main itself had named to it. */

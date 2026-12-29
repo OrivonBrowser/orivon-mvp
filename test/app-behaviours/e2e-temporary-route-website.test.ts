@@ -20,6 +20,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 import { activeTabInfo, delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
 
@@ -28,7 +29,7 @@ const SITE_NAME = 'site.socks.test'
 const GUEST_NAME = 'guest.socks.test'
 const SETTINGS_URL_PREFIX = 'orivon://settings'
 const HERE = Object.values(networkInterfaces()).flatMap((list) => list ?? []).find((card) => card.family === 'IPv4' && !card.internal)?.address
-const choiceOf = (name: string): string => `.app-card:has-text("${name}") .app-route select`
+const choiceOf = (name: string): string => `li.w3s-site:has-text("${name}") .app-route select`
 
 const APP_HTML = `<!doctype html><title>temporary route</title><body>
 <button id="open">open</button><script src="/app.js"></script></body>`
@@ -158,6 +159,7 @@ async function openSettings (): Promise<Page> {
 
 async function switchRoute (name: string, on: boolean): Promise<void> {
   const settings = await openSettings()
+  await openWeb3site(settings, name)
   await settings.waitForSelector(choiceOf(name))
   // The app is on the proxy (the tunnel of this spec) or on none.
   const chosen = async (): Promise<string> => await settings.locator(choiceOf(name)).inputValue()

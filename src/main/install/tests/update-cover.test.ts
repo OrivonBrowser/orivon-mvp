@@ -6,15 +6,16 @@ import type { UpdateOffer } from '../app-updates.js'
 
 const ORIGIN = 'https://app.example'
 
-const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.1.0', claimedName: 'Notes', level: undefined, verified: false, reasons: [], newDomain: undefined }
+const OFFER: UpdateOffer = { origin: ORIGIN, fromCid: 'a', toCid: 'b', fromVersion: '1.0.0', toVersion: '1.1.0', claimedName: 'Notes', level: undefined, verified: false, reasons: [], newDomain: undefined, shownName: 'app.example' }
 
-interface FakeTab { readonly contents: WebContents, readonly reloads: string[], destroyed: boolean, readonly screens: ReturnType<typeof fakeScreens> }
+interface FakeTab { readonly contents: WebContents, readonly reloads: string[], destroyed: boolean, crashed: boolean, readonly screens: ReturnType<typeof fakeScreens> }
 
 function fakeScreens (): { api: TabScreens, readonly calls: string[], moved: boolean } {
   const state = { calls: [] as string[], moved: false, api: undefined as unknown as TabScreens }
   state.api = {
     cover: (cover: unknown) => { state.calls.push(`cover ${JSON.stringify(cover)}`) },
     reloadFresh: () => { state.calls.push('reloadFresh') },
+    endWhenReady: () => { state.calls.push('endWhenReady') },
     end: () => { state.calls.push('end') },
     moved: () => state.moved
   } as unknown as TabScreens
@@ -24,9 +25,10 @@ function fakeScreens (): { api: TabScreens, readonly calls: string[], moved: boo
 function tab (hasScreens = true): FakeTab {
   const reloads: string[] = []
   const screens = fakeScreens()
-  const self: FakeTab = { reloads, destroyed: false, screens, contents: undefined as never }
+  const self: FakeTab = { reloads, destroyed: false, crashed: false, screens, contents: undefined as never }
   ;(self as { contents: WebContents }).contents = {
     isDestroyed: () => self.destroyed,
+    isCrashed: () => self.crashed,
     getURL: () => `${ORIGIN}/`,
     reloadIgnoringCache: () => { reloads.push('reloadIgnoringCache') },
     hasScreens
@@ -99,6 +101,21 @@ describe('covering the tabs of an app being updated', () => {
       expect(one.screens.calls.at(-1)).toBe('end')
       expect(one.reloads).toEqual([])
     }
+  })
+
+  it('end loads again, with no cover, a tab whose renderer was ended while the update ran, so an update that did not land leaves no tab dead', () => {
+    const ended = tab()
+    const living = tab()
+    const gone = tab()
+    const cover = rig([ended, living, gone])(ORIGIN, OFFER)
+    ended.crashed = true
+    gone.crashed = true
+    gone.destroyed = true
+    cover.end()
+    expect(ended.screens.calls.at(-1)).toBe('end')
+    expect(ended.reloads).toEqual(['reloadIgnoringCache'])
+    expect(living.reloads).toEqual([])
+    expect(gone.reloads).toEqual([])
   })
 
   it('is settled by the first of end and reloadThenEnd', () => {

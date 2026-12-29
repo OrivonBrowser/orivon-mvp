@@ -1,6 +1,6 @@
 # ADR-0031: Helios is the light client, admitted as a WebAssembly dependency
 
-- **Status:** accepted; [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them. Amended by [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)
+- **Status:** accepted. Amended by [`ADR-0148`](ADR-0148-pages-read-ethereum-through-the-verifier.md): the light client also answers the reads a page asks for. Amended by [`ADR-0167`](ADR-0167-a-signed-transaction-is-broadcast-once.md): a signed transaction is sent to one execution RPC, once. [`ADR-0100`](ADR-0100-the-person-may-name-their-own-ethereum-servers.md) amends which servers it asks: Orivon's by default, the person's own instead when they name them. Amended by [`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for a light client proving `.eth` names and starting at launch
@@ -12,7 +12,7 @@
 compiled to WebAssembly and shipped inside an npm package. It is admitted on these conditions, all
 of which the verifier host enforces:
 
-- **Pinned exactly** (`0.11.1`, no range), and its npm provenance attestation checked on every bump
+- **Pinned exactly** (`0.12.0`, no range), and its npm provenance attestation checked on every bump
   with `npm audit signatures`.
 - **Runs only in the verifier host**, a utility process, never in the main process or a renderer.
 - **Reaches the network only through an allowlist**: before it loads, the host's global `fetch`
@@ -69,7 +69,7 @@ shell restarts the host with backoff.
   client asks it first and a second server when a request to it fails, which does not cover it being unreachable
   ([`ADR-0122`](ADR-0122-the-light-client-asks-a-second-beacon-server-when-the-first-gives-no-answer.md)). The
   execution side fails over across its RPCs, per request.
-- **Every bump is a review**: the four wrappers above rest on strings and behaviours of `0.11.1`,
+- **Every bump is a review**: the four wrappers above rest on strings and behaviours of `0.12.0`,
   and `src/protocols/verifier-host/light-client/tests/live-ens.test.ts` (opt-in, live) is the check that they still hold.
 
 ## Reversibility

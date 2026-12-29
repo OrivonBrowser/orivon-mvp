@@ -37,6 +37,7 @@ function fakeBroker (): { broker: Broker, registerApp: ReturnType<typeof vi.fn>,
 afterEach(() => {
   globalThis.__orivonDevGrant = undefined
   globalThis.__orivonDevRevoke = undefined
+  globalThis.__orivonDevGrantCode = undefined
 })
 
 describe('shouldInstallDevGrant', () => {
@@ -63,6 +64,11 @@ describe('installDevGrantHook', () => {
     expect(registerApp).toHaveBeenCalledWith('http://example.test', testManifest)
     expect(grant).toHaveBeenCalledWith('http://example.test', capability, patterns)
     expect(result).toEqual({ id: 'g1', origin: 'http://example.test', capability: 'tcp.connect', patterns: ['a:1'], grantedAt: 0 })
+  })
+
+  it('installs the code-grant hook beside the capability ones', () => {
+    installDevGrantHook(fakeBroker().broker)
+    expect(globalThis.__orivonDevGrantCode).toBeTypeOf('function')
   })
 
   it('registers the app before granting, not the other way round', async () => {

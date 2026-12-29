@@ -1,5 +1,6 @@
 // Picture in picture: pop the page's main video out, or put it back. The scripts are constants; no
-// page text reaches them. Run with a user gesture, because the browser refuses the request without one.
+// page text reaches them. The browser refuses a request to pop out without a user gesture, and a gesture
+// counts for the whole frame it is run in, so only the frame that holds the video is run with one.
 import { withTimeout } from './with-timeout.js'
 
 /** Puts back a video that is already out, in the document that holds it. Answers whether it did. */
@@ -9,8 +10,8 @@ export const EXIT_SCRIPT = `(async () => {
   return true
 })()`
 
-/** Pops out the video playing now, else the largest one on screen. Answers whether it did. */
-export const ENTER_SCRIPT = `(async () => {
+/** The videos of a frame that could be popped out: those playing now, else any on screen, the largest first. */
+const FIND_VIDEOS = `
   const seen = (v) => {
     const r = v.getBoundingClientRect()
     const w = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0))
@@ -22,7 +23,15 @@ export const ENTER_SCRIPT = `(async () => {
   const usable = videos(document).filter((v) => !v.disablePictureInPicture && v.readyState > 0 && seen(v) > 0)
   const playing = usable.filter((v) => !v.paused && !v.ended)
   const pool = playing.length > 0 ? playing : usable
-  pool.sort((a, b) => seen(b) - seen(a))
+  pool.sort((a, b) => seen(b) - seen(a))`
+
+/** Answers whether this frame has a video to pop out. */
+export const HAS_VIDEO_SCRIPT = `(() => {${FIND_VIDEOS}
+  return pool.length > 0
+})()`
+
+/** Pops out the video playing now, else the largest one on screen. Answers whether it did. */
+export const ENTER_SCRIPT = `(async () => {${FIND_VIDEOS}
   if (pool.length === 0) return false
   await pool[0].requestPictureInPicture()
   return true
@@ -70,10 +79,10 @@ export type PipOutcome = 'entered' | 'exited' | 'none'
 const PIP_MS = 4000
 
 /** The first frame that answers true wins; a frame that throws (no video it may use, a frame with no permission) is skipped. */
-async function firstFrameToAnswer (frames: readonly PipFrame[], script: string): Promise<boolean> {
+async function firstFrameToAnswer (frames: readonly PipFrame[], answers: (frame: PipFrame) => Promise<unknown>): Promise<boolean> {
   for (const frame of frames) {
     try {
-      if (await withTimeout(frame.executeJavaScript(script, true), PIP_MS, 'the frame') === true) return true
+      if (await withTimeout(answers(frame), PIP_MS, 'the frame') === true) return true
     } catch {
       continue
     }
@@ -95,6 +104,8 @@ export async function togglePictureInPicture (wc: PipContents): Promise<PipOutco
   if (wc.isCrashed()) return 'none'
   const frames = wc.mainFrame.framesInSubtree
   // Every frame is asked to put a video back before any is asked to pop one out: a video out in an embedded frame must not be joined by a second.
-  if (await firstFrameToAnswer(frames, EXIT_SCRIPT)) return 'exited'
-  return await firstFrameToAnswer(frames, ENTER_SCRIPT) ? 'entered' : 'none'
+  if (await firstFrameToAnswer(frames, async (frame) => await frame.executeJavaScript(EXIT_SCRIPT, false))) return 'exited'
+  const enter = async (frame: PipFrame): Promise<unknown> =>
+    await frame.executeJavaScript(HAS_VIDEO_SCRIPT, false) === true && await frame.executeJavaScript(ENTER_SCRIPT, true)
+  return await firstFrameToAnswer(frames, enter) ? 'entered' : 'none'
 }

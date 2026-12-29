@@ -1,0 +1,40 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "web3",
+  "name": "Web3",
+  "textKey": "contentcontract",
+  "identifierForms": [
+    {
+      "prefix": "eip155",
+      "pattern": "^1[:]0x[0-9a-f]{40}[@][0-9]{1,16}$",
+      "fixedByRecord": false
+    }
+  ],
+  "text": [
+    {
+      "protocol": "web3",
+      "prefixes": [
+        "web3://"
+      ],
+      "reads": "contract",
+      "bare": true,
+      "asDefault": true,
+      "chains": [
+        {
+          "name": "eth",
+          "ids": [
+            "eth",
+            "1"
+          ]
+        },
+        {
+          "name": "es-m",
+          "ids": [
+            "es-m",
+            "333"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -3,17 +3,18 @@
 // dependency passed in here, so a module's own unit test supplies a fake
 // context and never touches this file.
 import type { BaseWindow, Session, WebContents } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../../extension-platform/platform.js'
 import type { ShellServices } from '../../shell/shell-services.js'
 import type { ExtensionsApi } from '../extensions-subsystem.js'
 import type { ExtensionPrefsStore } from '../extension-prefs.js'
 import { hostAccessFor } from '../extension-host-access.js'
+import { committedPageUrl } from '../../sessions/top-frame-origin.js'
 import { registerEventPermission } from '../extension-event-filter.js'
 import type { ExtensionApiContext, ExtensionApiModule, ResolvedTab } from './api-types.js'
 
 export interface ExtensionApiDeps {
-  readonly host: ElectronChromeExtensions
-  readonly hostFor: (session: Session) => ElectronChromeExtensions | undefined
+  readonly host: ExtensionPlatform
+  readonly hostFor: (session: Session) => ExtensionPlatform | undefined
   readonly session: Session
   readonly userDataPath: string
   readonly shell: () => ShellServices | undefined
@@ -37,7 +38,6 @@ function liveTab (deps: ExtensionApiDeps, contents: WebContents | undefined): Re
 }
 
 export function createApiContext (deps: ExtensionApiDeps, module: ExtensionApiModule): ExtensionApiContext {
-  const handleOnRouter = deps.host.getRouter().apiHandler()
   const tab = (tabId: unknown): ResolvedTab | undefined => {
     if (typeof tabId !== 'number' || !Number.isInteger(tabId) || tabId < 0) return undefined
     return liveTab(deps, deps.webContentsFromId(tabId))
@@ -45,9 +45,9 @@ export function createApiContext (deps: ExtensionApiDeps, module: ExtensionApiMo
   return {
     handle: (name, run, opts) => {
       const permission = opts !== undefined && 'permission' in opts ? opts.permission : module.permission
-      handleOnRouter(name, run, permission === undefined ? {} : { permission })
+      deps.host.router.handle(name, run, permission === undefined ? {} : { permission })
     },
-    sendEvent: (extensionId, name, ...args) => { deps.host.getRouter().sendEvent(extensionId, name, ...args) },
+    sendEvent: (extensionId, name, ...args) => { deps.host.router.send(extensionId, name, ...args) },
     host: deps.host,
     hostFor: deps.hostFor,
     session: deps.session,
@@ -80,7 +80,7 @@ export function createApiContext (deps: ExtensionApiDeps, module: ExtensionApiMo
     },
     canSee: (extensionId, contents) => {
       const manifest = deps.session.extensions.getExtension(extensionId)?.manifest
-      return manifest != null && hostAccessFor(extensionId, manifest, contents.getURL(), contents.id)
+      return manifest != null && hostAccessFor(extensionId, manifest, committedPageUrl(contents), contents.id)
     }
   }
 }

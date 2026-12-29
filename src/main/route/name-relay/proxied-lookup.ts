@@ -5,10 +5,11 @@
 
 import { isIP } from 'node:net'
 import type { Session } from 'electron'
-import { isOnionHost } from '../../../broker/route/onion.js'
+import { isIntegrationHost } from '../../../protocols/integration-path-host.js'
 import type { ProxyEntry } from '../../../broker/route/proxy-upstream.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { SecureDnsValue } from '../../privacy/secure-dns.js'
+import { isFoundName } from '../found-names.js'
+import type { IsFoundName } from '../found-names.js'
 import { markOwnProxy } from '../own-proxy.js'
 import { dohQuery, readDohAnswer } from './doh-message.js'
 import type { AddressFamily } from './doh-message.js'
@@ -36,8 +37,13 @@ export interface LookupAnswer {
   readonly more?: Promise<readonly string[]>
 }
 
+/** What a caller says of the name it asks for: `engine` is a name the person's order sent to the engine, which the verifier claims the top-level domain of and which is looked up all the same, as the engine would. */
+export interface LookupAbout {
+  readonly engine?: boolean
+}
+
 /** Looks `host` up through the proxy `via`, or rejects with a `LookupRefusal`. */
-export type NameLookup = (host: string, via: ProxyEntry) => Promise<LookupAnswer>
+export type NameLookup = (host: string, via: ProxyEntry, about?: LookupAbout) => Promise<LookupAnswer>
 
 export interface ProxiedLookup {
   readonly lookup: NameLookup
@@ -60,6 +66,8 @@ export interface ProxiedLookupOptions {
   readonly queryTimeoutMs?: number
   /** The server to ask instead of the provider's, for a test build. */
   readonly dohUrl?: () => string | undefined
+  /** Whether a name is under a domain found for a proxy or a tunnel integration, which only its carrier looks up: the browser's record unless given. */
+  readonly found?: IsFoundName
 }
 
 export type DohProvider = 'quad9' | 'cloudflare'
@@ -113,6 +121,8 @@ interface Slot {
   readonly number: number
   readonly session: LookupSession
   readonly ready: Promise<void>
+  /** The lookups running on the session, which keeps its proxy until there are none. */
+  users: number
   /** Set while the first query of the session is out, and holds the word it failed with. */
   settling?: Promise<LookupWord | undefined> | undefined
 }
@@ -120,6 +130,7 @@ interface Slot {
 type Settled = { readonly value: CachedResult } | { readonly error: unknown }
 
 export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLookup {
+  const found = options.found ?? isFoundName
   const cache = options.cache ?? createNameCache()
   const timeoutMs = options.queryTimeoutMs ?? QUERY_TIMEOUT_MS
   const dohUrl = options.dohUrl ?? dohUrlOverride
@@ -127,27 +138,41 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   // Least recently used first.
   const slots = new Map<string, Slot>()
 
-  /** The number of the session a new entry takes: a free one, or that of the entry used longest ago, whose connections are closed. */
-  function takeNumber (): number {
+  // Lookups waiting for a session to fall idle.
+  let waiting: Array<() => void> = []
+  const wake = (): void => { for (const resume of waiting.splice(0)) resume() }
+  const release = (slot: Slot): void => {
+    slot.users -= 1
+    if (slot.users === 0) wake()
+  }
+
+  /** The number of the session a new entry takes: a free one, or that of the idle entry used longest ago, whose connections are closed. Undefined while every session has a lookup on it. */
+  function takeNumber (): number | undefined {
     if (slots.size < MAX_SESSIONS) {
       const taken = new Set([...slots.values()].map((slot) => slot.number))
       let number = 1
       while (taken.has(number)) number += 1
       return number
     }
-    const [text, oldest] = slots.entries().next().value as [string, Slot]
+    const idle = [...slots].find(([, slot]) => slot.users === 0)
+    if (idle === undefined) return undefined
+    const [text, oldest] = idle
     slots.delete(text)
     void Promise.resolve().then(async () => { await oldest.session.closeAllConnections() }).catch(() => {})
     return oldest.number
   }
 
+  /** The session set to `via`, counted as in use until it is released. */
   async function slotFor (via: ProxyEntry): Promise<Slot> {
     const text = entryText(via)
     let slot = slots.get(text)
-    if (slot !== undefined) {
-      slots.delete(text)
-    } else {
+    while (slot === undefined) {
       const number = takeNumber()
+      if (number === undefined) {
+        await new Promise<void>((resolve) => { waiting.push(resolve) })
+        slot = slots.get(text)
+        continue
+      }
       let session = sessions.get(number)
       if (session === undefined) {
         session = quietSession(options.makeSession(`orivon-name-lookup-${String(number)}`))
@@ -156,13 +181,16 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
         sessions.set(number, session)
       }
       const ready = Promise.resolve().then(async () => { await session.setProxy({ mode: 'fixed_servers', proxyRules: text, proxyBypassRules: '' }) })
-      slot = { number, session, ready }
+      slot = { number, session, ready, users: 0 }
     }
+    slot.users += 1
+    slots.delete(text)
     slots.set(text, slot)
     try {
       await slot.ready
     } catch {
       if (slots.get(text) === slot) slots.delete(text)
+      wake()
       throw new LookupRefusal('unreachable')
     }
     return slot
@@ -271,15 +299,24 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   }
 
   return {
-    async lookup (host, via) {
+    async lookup (host, via, about) {
       const name = normalise(host)
-      // A routed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider.
-      if (name === '' || BUILTIN_ADDRESSES.namesServedHost(name) || isOnionHost(name)) throw new LookupRefusal('refused')
+      // A name on the integration path or one under a found domain reaches nothing: not a lookup, not the proxy, not a DNS provider. A name the chain handed to the engine is looked up like any other.
+      if (name === '' || (isIntegrationHost(name) && about?.engine !== true) || found(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
-      const own = await ownMappings(slot.session, name)
-      if (own.length > 0) return { addresses: own }
-      return await overDoh(slot, name, via)
+      // The other family's query may still be running when the answer goes back.
+      let rest: Promise<unknown> = Promise.resolve()
+      try {
+        const own = await ownMappings(slot.session, name)
+        if (own.length > 0) return { addresses: own }
+        const answer = await overDoh(slot, name, via)
+        rest = answer.more ?? rest
+        return answer
+      } finally {
+        // orivon:floating-ok -- `more` never rejects, and the callback only counts down
+        void rest.then(() => { release(slot) })
+      }
     },
     drop (host, via) {
       try {
@@ -293,6 +330,7 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
       cache.clear()
       const open = [...slots.values()]
       slots.clear()
+      wake()
       await Promise.allSettled(open.map(async (slot) => { await slot.session.closeAllConnections() }))
     }
   }

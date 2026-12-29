@@ -1,0 +1,13 @@
+{
+  "format": "orivon-pin-format/1",
+  "via": {
+    "ipfs": { "type": "ipfs", "via": "content" },
+    "ipns-key": { "type": "ipfs", "via": "key" },
+    "dnslink": { "type": "ipfs", "via": "dnslink" },
+    "swarm": { "type": "bzz", "via": "content", "followed": true }
+  },
+  "record": {
+    "ipfs": "ipfs",
+    "bzz": "bzz"
+  }
+}

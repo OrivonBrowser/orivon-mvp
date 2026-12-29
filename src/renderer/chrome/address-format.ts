@@ -12,6 +12,8 @@ export interface AddressPart {
 /** Enough for any address a person can read in one line; the display ellipsises further. */
 const MAX_SHOWN = 512
 const ADDRESS = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)([\s\S]*)$/
+/** A name with no scheme and the path after it: how a top-level-domain name is shown while nothing says where its page lives. It has a dot, no colon and no userinfo. */
+const BARE_NAME = /^([^\s/?#:@]+\.[^\s/?#:@]+)([/?#][\s\S]*)?$/
 const SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'gov', 'edu', 'ac'])
 
 interface Authority { readonly host: string, readonly port: string }
@@ -67,18 +69,30 @@ const MAX_LEAD = 200
 /** A scheme and userinfo cut from the left, so a long run of userinfo cannot push the host past the cut `tidy` makes. */
 const clipStart = (text: string): string => text.length > MAX_LEAD ? `…${text.slice(text.length - MAX_LEAD + 1)}` : text
 
+/** A scheme-less name drawn as a trimmed https address is: its own name strong, the path quiet. `full` keeps `www.` and a bare slash. */
+function bareName (text: string, full: boolean): AddressPart[] | undefined {
+  const match = BARE_NAME.exec(text)
+  if (match === null) return undefined
+  const [, host = '', tail = ''] = match
+  const name = full ? host : host.replace(/^www\.(?=.)/i, '')
+  return tidy([...hostParts(name), { text: !full && /^\/?$/.test(tail) ? '' : tail, tone: 'dim' }])
+}
+
 /** `full` keeps the scheme, `www.` and a bare trailing slash, so what shows is the literal address. Only http
- * and https lose their scheme: any other one names where the content comes from, so it stays. */
+ * and https lose their scheme: any other one names where the content comes from, so it stays. An address with no
+ * scheme at all is a name nothing was learned for, and reads as a trimmed https one. A `blob:` page belongs to the
+ * site inside its address, which is named as any other. */
 export function formatAddress (displayUrl: string, options: { readonly full: boolean }): AddressPart[] {
-  const match = ADDRESS.exec(displayUrl)
-  if (match === null) return tidy([{ text: displayUrl, tone: 'strong' }])
+  const wrapper = displayUrl.startsWith('blob:') && ADDRESS.test(displayUrl.slice('blob:'.length)) ? 'blob:' : ''
+  const match = ADDRESS.exec(displayUrl.slice(wrapper.length))
+  if (match === null) return bareName(displayUrl, options.full) ?? tidy([{ text: displayUrl, tone: 'strong' }])
   const [, scheme = '', authority = '', tail = ''] = match
   const { host, port } = splitAuthority(authority)
   if (host === '') return tidy([{ text: `${scheme}://`, tone: 'dim' }, { text: `${port}${tail}`, tone: 'strong' }])
-  const trimmed = /^https?$/i.test(scheme) && !options.full
+  const trimmed = wrapper === '' && /^https?$/i.test(scheme) && !options.full
   const userinfo = authority.slice(0, authority.length - host.length - port.length)
   const name = trimmed ? host.replace(/^www\.(?=.)/i, '') : host
   const rest = trimmed && /^\/?$/.test(tail) ? '' : tail
-  const lead: AddressPart[] = trimmed ? [] : [{ text: clipStart(`${scheme}://${userinfo}`), tone: 'dim' }]
+  const lead: AddressPart[] = trimmed ? [] : [{ text: clipStart(`${wrapper}${scheme}://${userinfo}`), tone: 'dim' }]
   return tidy([...lead, ...hostParts(name), { text: port, tone: 'dim' }, { text: rest, tone: 'dim' }])
 }

@@ -74,6 +74,8 @@ export interface SiteSettingsControllerDeps {
   readonly unreachable?: (origin: string, kind: SiteKind) => boolean
   /** The kinds to offer; the table of every kind unless a test says otherwise. */
   readonly kinds?: readonly SiteKindDef[]
+  /** Told when a site's answers are reset, or all of them, so what else the person answered about a site (the websites an integration may read) goes with them. */
+  readonly alsoForget?: { readonly site: (origin: string) => void, readonly all: () => void }
 }
 
 export interface SiteSettingsController {
@@ -162,12 +164,14 @@ export function createSiteSettingsController (deps: SiteSettingsControllerDeps):
       if (!isWebOrigin(origin)) return false
       store.forgetOrigin(origin)
       notifications.forget(origin)
+      deps.alsoForget?.site(origin)
       return true
     },
 
     resetAll () {
       store.clear()
       notifications.clear()
+      deps.alsoForget?.all()
     },
 
     sites () {

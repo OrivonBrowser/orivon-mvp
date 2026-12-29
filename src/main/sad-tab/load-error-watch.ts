@@ -9,6 +9,7 @@ import { isCertError } from '../auth/cert-error-text.js'
 import { ERR_NETWORK_CHANGED, Reloads, type ReloadWait } from './auto-reload.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
+import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { isErrorName } from './load-error-text.js'
@@ -23,10 +24,12 @@ export interface LoadErrorDeps {
   readonly ask: typeof requestSlot
   /** Another sheet explains this failure (HTTPS-only upgraded the address and the upgrade failed), so this one stays out. */
   readonly claimed?: (contentsId: number, url: string, code: number) => boolean
-  /** Why Orivon cancelled this load before sending it (an onion address outside the person's own SOCKS5 tunnel, a name the verifier serves that the system's proxy would see), which the sheet then says; undefined for any other failure. */
+  /** Why Orivon cancelled this load before sending it (a name under a found domain in a session that is not on the carrier it was found for, a name the verifier serves that the system's proxy would see), which the sheet then says; undefined for any other failure. */
   readonly refused?: (contentsId: number, url: string) => LoadRefusal | undefined
   /** Why the name relay did not carry the secure connection this failed load was for, as one of its words, when it noted one: Chromium names such a failure a tunnel that did not connect, and the sheet says the switch is why. */
   readonly relay?: (url: string, code: number) => RefusalWord | undefined
+  /** Why the bridge did not carry the connection this failed load was for, when the tab's session is set to the bridge: Chromium names that failure a tunnel that did not connect, though the session has no tunnel. */
+  readonly bridge?: (contents: WebContents, url: string, code: number) => BridgeSheetWord | undefined
   /** The tab is about to move to another session and load this address there, so the failure is not the page's last word. Asked with the partition the tab is in now. */
   readonly movesTab?: (partition: string | undefined, url: string, code: number) => boolean
   /** Calls `listener` whenever Orivon can tell what it could not before (the system's proxy settings); returns the call that removes it. */
@@ -40,6 +43,7 @@ export interface LoadErrorDeps {
 
 const refusalPayload = (refusal: LoadRefusal | undefined): { refusal?: LoadRefusal } => refusal === undefined ? {} : { refusal }
 const relayPayload = (relay: RefusalWord | undefined): { relay?: RefusalWord } => relay === undefined ? {} : { relay }
+const bridgePayload = (bridge: BridgeSheetWord | undefined): { bridge?: BridgeSheetWord } => bridge === undefined ? {} : { bridge }
 
 /** Each watched web contents, with what takes its sheet away and what its being shown again does. */
 const watched = new WeakMap<WebContents, { forget: () => void, shown: () => void }>()
@@ -167,10 +171,11 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
     let wait = reloads.plan(url, code, refusal)
     // A refused load was never sent, so nothing can be sent twice.
     if (wait !== 'told' && wait !== undefined && deps.method?.(contents, url) !== 'GET') wait = undefined
+    const relay = deps.relay?.(url, code)
     say({
       window: found.window,
       tabId: found.tabId,
-      payload: { code, name: isErrorName(name) ? name : '', ...refusalPayload(refusal), ...relayPayload(deps.relay?.(url, code)), ...(typeof wait === 'number' ? { again: true } : {}) }
+      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(refusal), ...relayPayload(relay), ...bridgePayload(relay === undefined ? deps.bridge?.(contents, url, code) : undefined), ...(typeof wait === 'number' ? { again: true } : {}) }
     })
     if (wait !== undefined) loadAgain(url, code, wait)
   })

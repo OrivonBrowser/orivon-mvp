@@ -16,6 +16,8 @@
 // rather than assuming it.
 
 import type { SubsystemContext, Subsystem } from '../registry.js'
+import { installDevCodeGrantHook } from './dev-code-grant.js'
+import { installWebauthnProbe } from './webauthn-probe-install.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityKind, Grant, GrantId, Manifest, Pattern } from '../../contracts/index.js'
 
@@ -55,12 +57,13 @@ declare global {
 }
 
 /**
- * Installs both hooks on `globalThis`, reachable only by code with direct
- * access to this Node process's global scope -- not by any IPC channel, not
- * by any preload, not by window.orivon. `registerApp` is safe to call again
- * for an origin already registered (GrantLedger.registerApp replaces the
- * prior manifest); a dev/test caller owns the whole lifetime of the app it
- * is driving, so that is the right behaviour here, not a workaround.
+ * Installs the hooks on `globalThis` (./dev-code-grant.ts's too),
+ * reachable only by code with direct access to this Node process's global
+ * scope -- not by any IPC channel, not by any preload, not by window.orivon.
+ * `registerApp` is safe to call again for an origin already registered
+ * (GrantLedger.registerApp replaces the prior manifest); a dev/test caller
+ * owns the whole lifetime of the app it is driving, so that is the right
+ * behaviour here, not a workaround.
  */
 export function installDevGrantHook (broker: Broker): void {
   globalThis.__orivonDevGrant = async (request) => {
@@ -70,6 +73,7 @@ export function installDevGrantHook (broker: Broker): void {
   globalThis.__orivonDevRevoke = async (origin, grantId) => {
     await broker.revoke(origin, grantId)
   }
+  installDevCodeGrantHook(broker)
 }
 
 /** Whether the hook should be installed, given the compiled-in flag. Split out so it is testable without faking a build-time define. */
@@ -93,5 +97,6 @@ export const devGrantSubsystem: Subsystem = {
       throw new Error('dev-grant subsystem requires ctx.broker -- check its position in subsystems.ts')
     }
     installDevGrantHook(ctx.broker)
+    installWebauthnProbe()
   }
 }

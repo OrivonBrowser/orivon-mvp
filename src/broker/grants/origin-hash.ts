@@ -27,7 +27,10 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
-/** `sha256_hex(utf8(canonicalOrigin))`. No salt, no prefix, no version tag -- a one-way door once any app has data on a real machine. */
+/**
+ * `sha256_hex(utf8(canonicalOrigin))`. No salt, no prefix, no version tag -- a one-way door once any app has data on a real machine.
+ * An integration's principal (`integration:<origin>#<declarationId>`) is hashed whole, `:` and `#` included, so each declaration of one origin, and the origin itself, name a folder of their own.
+ */
 export function originHash (canonicalOrigin: string): string {
   return createHash('sha256').update(canonicalOrigin, 'utf8').digest('hex')
 }
@@ -54,11 +57,8 @@ export function appDataRoot (userDataPath: string, canonicalOrigin: string): str
  */
 export const PARTITION_HASH_LENGTH = 32
 
-/**
- * The kinds of persistent session named from an origin's hash, each the folder `Partitions/<kind>-<partitionHash>`; `launch/partition-folders.ts` moves the folders an earlier name left.
- * `e-nym` and `e-prx` are `embed` for a website that shows its pages through Nym or through the person's proxy: five letters, for the reason the hash is short.
- */
-export const HASHED_PARTITION_KINDS = ['app', 'embed', 'e-nym', 'e-prx', 'local'] as const
+/** The kinds of persistent session named from an origin's hash, each the folder `Partitions/<kind>-<partitionHash>`; `launch/partition-folders.ts` moves the folders an earlier name left. */
+export const HASHED_PARTITION_KINDS = ['app', 'embed', 'local'] as const
 export type HashedPartitionKind = (typeof HASHED_PARTITION_KINDS)[number]
 
 /** The first `PARTITION_HASH_LENGTH` digits of `originHash`: what a session's folder name is made of. */

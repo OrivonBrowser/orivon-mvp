@@ -8,6 +8,7 @@ import { LIMITS } from '../../contracts/index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
 import { createBroker } from '../index.js'
+import { integrationPrincipal } from '../policy/principal.js'
 import type { Route } from '../route/provider.js'
 import { APP, baseDeps, okListenedServer, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
 import { datagramTo, echoServer, fakeUdp, recordedRoute, registerAndGrant } from './net-route.test-helpers.js'
@@ -103,6 +104,17 @@ describe('dropRerouted', () => {
     await broker.dropRerouted()
     expect(await stillOpen(local.closed)).toBe(true)
   })
+
+  it('leaves the sockets of an integration\'s host alone, whose route is no page\'s', async () => {
+    const { broker, move, proxied } = await setup()
+    const principal = integrationPrincipal(APP, 'node') as string
+    await broker.grant(principal, 'tcp.connect', [`${PEER}:443`])
+    const held = await broker.net.connect(principal, { host: PEER, port: 443 })
+    move(proxied())
+    await broker.dropRerouted()
+    expect(await stillOpen(held.closed)).toBe(true)
+    await held.close()
+  })
 })
 
 describe('a call whose route changes while it is carried out', () => {
@@ -122,6 +134,32 @@ describe('a call whose route changes while it is carried out', () => {
       expect((await rejection(context.broker.net[method](APP, { port: 0, scope: 'network' }))).code, method).toBe('revoked')
       expect(release, method).toHaveBeenCalledWith('revoked')
     }
+  })
+
+  it('sends no datagram through a tunnel the socket no longer goes by, when that tunnel was slow to take it', async () => {
+    const udp = fakeUdp()
+    const { route } = recordedRoute({ target: 1, udp })
+    const opening: Array<() => void> = []
+    const slow: Route = { ...route, provider: { ...route.provider, udp: async () => { await new Promise<void>((resolve) => { opening.push(resolve) }); return udp } } }
+    const context = await setup()
+    context.move(slow)
+    const socket = await context.broker.net.udpBind(APP, { port: 0, scope: 'local' })
+    const sending = socket.send(datagramTo(PEER, 443))
+    await vi.waitFor(() => { expect(opening).toHaveLength(1) })
+    context.move(context.proxied())
+    for (const open of opening) open()
+    expect(await sending).toEqual({ sent: false, code: 'denied' })
+    expect(udp.sent).toEqual([])
+  })
+
+  it('asks nothing of a translator for a node whose socket goes by a route', async () => {
+    const nodeBind = vi.fn(async () => okUdpSocket({ localPort: 9001 }))
+    const context = await setup({ nodeWay: { applies: () => true, dial: async () => okSocket(), bind: nodeBind } })
+    await context.broker.net.udpBind(APP, { port: 0, scope: 'local' })
+    expect(nodeBind).toHaveBeenCalledTimes(1)
+    context.move(context.proxied())
+    await context.broker.net.udpBind(APP, { port: 0, scope: 'local' })
+    expect(nodeBind).toHaveBeenCalledTimes(1)
   })
 
   it('sends no datagram, and looks its name up nowhere, when the route appears during the proxy question or the look-up', async () => {
@@ -184,8 +222,8 @@ describe('the way of the page that calls', () => {
     await broker.net.connectSecure(APP, { host: PEER, port: 443 }, 'tunnel').catch(() => {})
     const socket = await broker.net.udpBind(APP, { port: 0, scope: 'local' }, 'tunnel')
     expect(await socket.send(datagramTo(PEER, 443))).toEqual({ sent: true })
-    const refused = [broker.net.lookup(APP, { hostname: PEER }, 'tunnel'), broker.net.listen(APP, { port: 0, scope: 'network' }, 'tunnel'), broker.net.udpBind(APP, { port: 0, scope: 'network' }, 'tunnel')]
-    expect(await Promise.all(refused.map(async (call) => (await rejection(call as Promise<unknown>)).code))).toEqual(['denied', 'denied', 'denied'])
+    const refused = [broker.net.lookup(APP, { hostname: PEER }, 'tunnel'), ...(['ipv4', 'ipv6', 'both'] as const).flatMap((family) => [broker.net.listen(APP, { port: 0, scope: 'network', family }, 'tunnel'), broker.net.udpBind(APP, { port: 0, scope: 'network', family }, 'tunnel')])]
+    expect(await Promise.all(refused.map(async (call) => (await rejection(call as Promise<unknown>)).code))).toEqual(refused.map(() => 'denied'))
 
     expect(recorded.connects).toEqual([{ host: PEER, port: 443 }, { host: PEER, port: 443 }])
     expect(udp.sent).toHaveLength(1)

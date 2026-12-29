@@ -102,8 +102,8 @@ export function createSidePanelHandler (win: OverlayWindow): OverlayHandler {
       }
     },
     request: (command) => {
-      const asked = asRequest(command)
       const host = panelOf(window)
+      const asked = asRequest(command, host?.offeredModes() ?? [])
       if (asked === undefined || host === undefined) return undefined
       switch (asked.type) {
         case 'rows': return { view: asked.view, rows: rowsOf(asked.view, asked.query, new Set(asked.open)) }
@@ -118,6 +118,10 @@ export function createSidePanelHandler (win: OverlayWindow): OverlayHandler {
           return undefined
         }
         case 'resize': host.resize(asked.width); return undefined
+        case 'guest':
+          if (asked.action === 'mode') host.guestMode(asked.mode)
+          else host.guestAction(asked.action)
+          return undefined
         case 'focus-page': host.focusPage(); return undefined
         case 'close': host.close(); return undefined
       }

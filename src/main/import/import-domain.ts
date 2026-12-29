@@ -5,6 +5,7 @@
 // direction. A private window reads nothing and answers every request the same way.
 import { createHmac, randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
+import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BROWSER_NAMES } from './import-types.js'
 import type { BrowserKey, ImportResult, ImportSource } from './import-types.js'
@@ -17,10 +18,13 @@ export interface ImportHost {
   historyOn: () => boolean
   /** Whether the bookmark manager exists to be opened. */
   managerAvailable: () => boolean
-  run: (source: ImportSource, what: ImportWhat) => Promise<ImportResult>
+  /** `unreadable` is told what was thrown when the files could not be read, for a reason that is neither a browser in use nor a file that is no bookmarks file. */
+  run: (source: ImportSource, what: ImportWhat, unreadable: (error: unknown) => void) => Promise<ImportResult>
   /** Asks the person for a bookmarks file over the window holding `contents`; `undefined` when they cancel. */
-  runFile: (contents: WebContents) => Promise<ImportResult | undefined>
+  runFile: (contents: WebContents, unreadable: (error: unknown) => void) => Promise<ImportResult | undefined>
   openManager: (contents: WebContents) => void
+  /** Opens the report form in the window holding `contents`, at the note `problem` names, or plain with none. */
+  openReport: (contents: WebContents, problem: string | undefined) => void
 }
 
 interface ImportRequest {
@@ -38,12 +42,26 @@ export interface ListedSource {
   readonly profile: string
 }
 
+/** The words the Import page shows for a profile and for a file that could not be read. */
+const PROFILE_UNREADABLE = 'This profile could not be read.'
+const FILE_UNREADABLE = 'This file could not be read.'
+
+const detailOf = (error: unknown): { detail?: string } => {
+  const detail = failureDetail(error)
+  return detail === undefined ? {} : { detail }
+}
+
 export function importDomain (host: ImportHost): InternalDomain {
   /** Every profile any `detect` has listed, by id. A page asking again adds to it and never renumbers it. */
   const known = new Map<string, ImportSource>()
   const secret = randomBytes(16)
   const idOf = (source: ImportSource): string => createHmac('sha256', secret).update(`${source.browser}\0${source.dir}`).digest('hex').slice(0, 16)
   let running = false
+  /** The note of the last import that could not read its files, which the page's Report button opens: the page never names one. */
+  let unreadable: string | undefined
+  const noting = (summary: string) => (error: unknown): void => {
+    unreadable = noteProblem({ area: 'import', summary, code: 'unreadable', ...detailOf(error) })
+  }
   return {
     pages: ['import'],
     handle: async (command, caller) => {
@@ -63,8 +81,9 @@ export function importDomain (host: ImportHost): InternalDomain {
           if (!what.bookmarks && !what.history) return undefined
           if (running) return { busy: true }
           running = true
+          unreadable = undefined
           try {
-            return { result: await host.run(source, what) }
+            return { result: await host.run(source, what, noting(PROFILE_UNREADABLE)) }
           } finally {
             running = false
           }
@@ -72,13 +91,17 @@ export function importDomain (host: ImportHost): InternalDomain {
         case 'runHtml': {
           if (running) return { busy: true }
           running = true
+          unreadable = undefined
           try {
-            const result = await host.runFile(caller.contents)
+            const result = await host.runFile(caller.contents, noting(FILE_UNREADABLE))
             return result === undefined ? { cancelled: true } : { result }
           } finally {
             running = false
           }
         }
+        case 'report':
+          host.openReport(caller.contents, unreadable)
+          return { ok: true }
         case 'open':
           if (request.target !== 'bookmarks' || !host.managerAvailable()) return undefined
           host.openManager(caller.contents)

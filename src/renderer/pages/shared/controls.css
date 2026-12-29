@@ -1,4 +1,5 @@
 @import './kit.css';
+@import './web3-marks.css';
 
 /* Buttons, choices and text boxes shared by the shell's own pages. */
 
@@ -104,7 +105,7 @@
 .switch:has(input:disabled) { opacity: 0.5; }
 .switch input:disabled { cursor: default; }
 .switch input:disabled + .track { background: var(--wsurface); border-color: var(--wink-off); }
-/* A switch held on (a private window that always goes through Nym) is dimmed but still reads as on. */
+/* A switch held on (a private window that always goes through one tunnel) is dimmed but still reads as on. */
 .switch input:disabled:checked + .track { background: var(--waccent); border-color: var(--waccent); }
 .switch input:focus-visible + .track { outline: 2px solid var(--waccent-text); outline-offset: 2px; }
 
@@ -133,8 +134,5 @@
 [data-color='pink'] { --dot: #ec4899; }
 [data-color='teal'] { --dot: #14b8a6; }
 [data-color='gray'] { --dot: #9ca3af; }
-/* A history row's mark, when the address is a dweb one a plain letter would not explain. */
-[data-color='ipfs'] { --dot: #0d9488; }
-[data-color='ipns'] { --dot: #6366f1; }
-[data-color='ens'] { --dot: #7c3aed; }
-[data-color='og'] { --dot: #d97706; }
+/* A history row's mark, when the address is one a plain letter would not explain (a scheme an integration serves, a name a resolver answers): one tone for all. */
+[data-color='address'] { --dot: #6366f1; }

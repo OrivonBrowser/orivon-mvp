@@ -1,24 +1,25 @@
 # `src/main/pages/`: the shell's own pages
 
-**What lives here.** How Settings, History, Import, Downloads, Profiles, Private, Extensions, About and the task manager exist as pages in
+**What lives here.** How Settings (with Integrations and Extensions inside it), History, Import, Downloads, Profiles, Private, Wallet, About and the task manager exist as pages in
 tabs (`ADR-0041`). `internal-pages.ts` names them and reads an `orivon://<page>[/path]` address.
-`internal-aliases.ts` reads the names other browsers use for them (`about:version`, `chrome://gpu`), for the address bar alone.
-`internal-icons.ts` is each page's tab icon, which the tab shows whatever the page declares.
+`internal-aliases.ts` reads the names other browsers use for them (`about:version`, `chrome://gpu`) and a typed `orvint://GUI/<package>` (the link a page may give into a package's page, read by `parseOrvintLink`), for the address bar alone.
+`internal-icons.ts` is each page's tab icon, which the tab shows whatever the page declares. The package page, `orivon://integrations/GUI/<name>`, is the one path of the `integrations` host that is not Settings: `guiAddress` and `pageAt` read it, and `movedAddress` and `parseInternalUrl` answer it alike.
 `route.ts` decides which file such a request may read, and `serve.ts` answers it (with the CSP)
 from the built renderer or the dev server; both are pure. The same two files serve the shell's own renderer
 entries on `orivon-shell://renderer/...` (`routeShell`, `createShellHandler`, `shellRequestAllowed`), which
 `shell-scheme.ts` installs in the shell session and in the default session, behind a `webRequest` gate. `internal-session.ts` is the one
-in-memory session that serves the scheme, and registers it before the app is ready. `internal-registry.ts`
+in-memory session that serves the scheme, and registers it before the app is ready; `dev-fs-roots.ts` names the directories the dev server may be read from through it. `internal-registry.ts`
 records which webContents the shell opened as which page, `internal-tab.ts` keeps such a tab on its page,
-and `internal-ipc.ts` is the single channel pages speak on, checked per call, `pages-domain.ts` lets one page take the person to another,
-`app-domain.ts` starts the browser again for a setting read at start, and `telemetry-domain.ts` is the usage statistics choice. `after-start-tail.ts` holds a domain's calls until the start's tail has ended: the Settings domains that read or change the installed apps (`apps`, `route`, `privacy`, `sites`) answer only once those apps are served, never before. The other
-domains live beside what they serve (`../settings/`, `../history/`, `../browsing/` (bookmarks), `../import/`, `../downloads/`, `../info/`, `../launch/`, `../permissions/`, `../verifier/`, `../self-update/`, `../privacy/`, `../reader/`, `../shortcuts/`, `../extensions/`). `pages-subsystem.ts` and
-`start-internal-pages.ts` bring it up.
+and `internal-ipc.ts` is the single channel pages speak on, checked per call (its table of domains may be built after the channel is registered, and a call made meanwhile waits for it), `pages-domain.ts` lets one page take the person to another,
+`app-domain.ts` starts the browser again for a setting read at start, `build-domain.ts` answers the About section with the versions and platform of this build, and `telemetry-domain.ts` is the usage statistics choice. `known-site-owners.ts` lists every principal the browser knows (every site its grants name, whether a kept app, a registered one or one that holds only a code grant, the integrations installed from them, the principals that kept files for a site) with the id its calls carry now, which a package that carries what an earlier version kept for a site into its page is lent. `after-start-tail.ts` holds a domain's calls until what it reads is restored: the Settings domains that read or change the installed apps (`apps`, `route`, `privacy`, `sites`, `web3siteData`) answer once the start's tail has served those apps, `integrations` and `packageGui` once the installed integrations are put back. `account-setup-deps.ts` is what the Integrations page's setup of an installed Account stands on: the confirmation sheet (`../shell/confirm-sheet/`) that draws the Account's panel and the wallet's installed Accounts (`../wallet/installed-accounts.ts`), the page told when they change. The other
+domains live beside what they serve (`../settings/`, `../history/`, `../browsing/` (bookmarks), `../import/`, `../downloads/`, `../info/`, `../launch/`, `../permissions/`, `../verifier/`, `../self-update/`, `../privacy/`, `../reader/`, `../shortcuts/`, `../extensions/`, `../wallet/`). `pages-subsystem.ts` and
+`start-internal-pages.ts` bring it up, the latter leaving the table of domains for the start to build once its first window shows ([`../startup/`](../startup/)); `page-changes.ts` is what the open pages hear about.
 
 **What it depends on.** `electron`; [`../settings/`](../settings/) (the settings domain);
 [`../local-files/`](../local-files/) (`refuse-file-scheme.ts` for the shell scheme's session, `partition.ts` to clear every local session with site data);
 [`../browsing/omnibox.ts`](../browsing/omnibox.ts) (`sanitizeDirectUrl`, for what a page may open in an
-ordinary tab); [`../startup/web-ready.ts`](../startup/web-ready.ts) (the gate `after-start-tail.ts` waits on); [`../shell/shell-services.ts`](../shell/shell-services.ts) (type only);
+ordinary tab); [`../startup/web-ready.ts`](../startup/web-ready.ts) (the end of the start's tail, which `after-start-tail.ts` waits for); [`../shell/shell-services.ts`](../shell/shell-services.ts) (type only);
+[`../wallet/wallet-subsystem.ts`](../wallet/wallet-subsystem.ts) (`walletServices()`, `start-internal-pages.ts` only); [`../payments/payments-subsystem.ts`](../payments/payments-subsystem.ts) (`livePaymentRules`, `start-internal-pages.ts` only);
 [`../shell/renderer-entry.ts`](../shell/renderer-entry.ts)'s `validatedDevServerUrl` (the same
 packaged-build gate every renderer-loading view in `../shell/` applies to `ELECTRON_RENDERER_URL`,
 reused here for the dev server `serve.ts` proxies to); the top-level `channels.ts` and
@@ -39,9 +40,10 @@ on disk, so it refuses by default and is tested against traversal in every spell
 and percent-encoding allow: a page is one of a fixed few, a file is a plain file under `assets/` of a
 listed type, and the dev server's `/@fs/` (which reads any file it can see) is proxied only when the
 path, resolved, sits inside one of the roots `internal-session.ts` passes in -- the project's own
-`src/` and `node_modules/`, given already resolved to their real paths since a symlinked
-`node_modules` (this project's own parallel-worktree pattern) would otherwise never textually match
-what Vite itself reports.
+`src/` and `node_modules/`, which `dev-fs-roots.ts` names by their real paths and by the project's own
+path to them, since a symlinked `node_modules` (this project's own parallel-worktree pattern) would
+otherwise never textually match both what Vite reports for a module (the real path) and what it reports
+for its dependency cache (the project's own).
 
 **A page is reached at many paths, and its assets are not.** `orivon://settings/privacy` is the
 Settings page at a place inside it, so any path outside `assets/` returns the page, and `serve.ts`

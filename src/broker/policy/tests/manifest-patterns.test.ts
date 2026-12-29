@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Capabilities } from '../../../contracts/index.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
+import { patternSetFromCapabilities, widenedKinds, widensAskedLimits, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../manifest-patterns.js'
 
 // update.ts's PatternSet convention (its own header): a capability KIND
 // present with an EMPTY array means "requested, carries no patterns" (fs,
@@ -26,6 +26,11 @@ describe('patternSetFromCapabilities', () => {
       'udp.bind.network': ['6881-6889'],
       'udp.send': ['*:*']
     })
+  })
+
+  it('maps udp.sendLan to a kind of its own, never into udp.send', () => {
+    expect(patternSetFromCapabilities({ net: { udp: { send: ['*:*'], sendLan: ['*'] } } })).toEqual({ 'udp.send': ['*:*'], 'udp.send.lan': ['*'] })
+    expect(patternSetFromCapabilities({ net: { udp: { sendLan: ['5683'] } } })).toEqual({ 'udp.send.lan': ['5683'] })
   })
 
   it('maps both bind scopes independently when a manifest declares both (ADR-0034)', () => {
@@ -178,5 +183,64 @@ describe('widensInvisibleLimits', () => {
 
   it('is false for a fresh manifest with none of the three fields declared', () => {
     expect(widensInvisibleLimits(undefined, {})).toBe(false)
+  })
+})
+
+describe('widensAskedLimits', () => {
+  it('reads a limit only for a kind that is asked about', () => {
+    const before = { fs: { quotaBytes: 1024 }, net: { concurrentSockets: 4 } }
+    const after = { fs: { quotaBytes: 4096 }, net: { concurrentSockets: 8 } }
+    expect(widensAskedLimits(before, after, { fs: [] })).toBe(true)
+    expect(widensAskedLimits(before, after, { 'tcp.connect': ['a.example:443'] })).toBe(true)
+    expect(widensAskedLimits(before, after, {})).toBe(false)
+    expect(widensAskedLimits(before, { fs: { quotaBytes: 4096 }, net: { concurrentSockets: 4 } }, { 'tcp.connect': ['a.example:443'] })).toBe(false)
+    expect(widensAskedLimits({ id: { curves: ['secp256k1'] } }, { id: { curves: ['secp256k1', 'P-256'] } }, { fs: [] })).toBe(false)
+  })
+})
+
+describe('widenedKinds', () => {
+  const connect = (...hosts: string[]): Capabilities => ({ net: { tcp: { connect: hosts } } })
+
+  it('names a kind the earlier declaration did not list, or listed over fewer patterns, and nothing for the same, a narrower one or a dropped kind', () => {
+    expect(widenedKinds(connect('a.example:443'), { ...connect('a.example:443'), secrets: {} })).toEqual(['secrets'])
+    expect(widenedKinds(connect('a.example:443'), connect('a.example:443', 'b.example:443'))).toEqual(['tcp.connect'])
+    expect(widenedKinds(connect('a.example:443', 'b.example:443'), connect('a.example:443'))).toEqual([])
+    expect(widenedKinds(connect('a.example:443'), connect('a.example:443'))).toEqual([])
+    expect(widenedKinds({ ...connect('a.example:443'), secrets: {} }, connect('a.example:443'))).toEqual([])
+  })
+
+  it('reads a declaration with no capabilities as one that lists nothing, on either side', () => {
+    expect(widenedKinds(undefined, { secrets: {} })).toEqual(['secrets'])
+    expect(widenedKinds({ secrets: {} }, undefined)).toEqual([])
+    expect(widenedKinds(undefined, undefined)).toEqual([])
+  })
+
+  it('names the kind a grown limit bounds: the quota of fs, the curves of id, the socket count of a network kind', () => {
+    expect(widenedKinds({ fs: { quotaBytes: 10 } }, { fs: { quotaBytes: 20 } })).toEqual(['fs'])
+    expect(widenedKinds({ id: { curves: ['secp256k1'] } }, { id: { curves: ['secp256k1', 'P-256'] } })).toEqual(['id'])
+    expect(widenedKinds({ net: { tcp: { connect: ['a.example:443'] }, concurrentSockets: 4 } }, { net: { tcp: { connect: ['a.example:443'] }, concurrentSockets: 8 } })).toEqual(['tcp.connect'])
+    expect(widenedKinds({ fs: { quotaBytes: 20 } }, { fs: { quotaBytes: 10 } })).toEqual([])
+  })
+})
+
+describe('the router ports a manifest declares (`net.tcp.router`)', () => {
+  const withRouter = (router: readonly string[]): Capabilities => ({ net: { tcp: { router } } })
+
+  it('is its own kind, with the declared ranges as its patterns, apart from listen\'s', () => {
+    expect(patternSetFromCapabilities({ net: { tcp: { listen: { network: ['49152-65151'] }, router: ['50000-50100'] } } })).toEqual({
+      'tcp.listen.network': ['49152-65151'],
+      'tcp.router': ['50000-50100']
+    })
+  })
+
+  it('reads as widening when an update newly declares it or declares a range the old one did not cover, and as narrowing otherwise', () => {
+    expect(widenedKinds({}, withRouter(['50000']))).toEqual(['tcp.router'])
+    expect(widenedKinds(withRouter(['50000']), withRouter(['49152-65151']))).toEqual(['tcp.router'])
+    expect(widenedKinds(withRouter(['49152-65151']), withRouter(['50000']))).toEqual([])
+    expect(widenedKinds(withRouter(['50000']), {})).toEqual([])
+  })
+
+  it('is not implied by a listen grant on the same ports', () => {
+    expect(widenedKinds({ net: { tcp: { listen: { network: ['50000'] } } } }, { net: { tcp: { listen: { network: ['50000'] }, router: ['50000'] } } })).toEqual(['tcp.router'])
   })
 })

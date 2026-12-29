@@ -1,0 +1,134 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NAMES_0_3",
+  "kind": "name-resolution",
+  "title": "Names",
+  "waitWords": "your name resolver",
+  "description": "Look up what a name points to, down to the address of the server it is at.",
+  "keyedBy": {
+    "arg": "name",
+    "kind": "namespace"
+  },
+  "groups": {
+    "resolve": {
+      "words": "Look up names such as bisq.eth and what they point to, even the address of a server that serves a name",
+      "risk": 2,
+      "section": "name-resolution",
+      "learns": "the names the site asks about, and it may answer with the address of any server it chooses: Orivon connects there, and the site's own certificate is still checked",
+      "privacy": "where the names you look up point, even a server the resolver chose: that server is still checked by the site's own certificate"
+    }
+  },
+  "functions": {
+    "resolve": {
+      "group": "resolve",
+      "sends": {"address": "name", "scheme": "name", "to": "your name resolver"},
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ownerDefault": {
+            "kind": "nullable",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "string",
+                  "maxLength": 32
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            }
+          },
+          "records": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "enum",
+                  "values": [
+                    "contentHash",
+                    "ipfs",
+                    "bzz",
+                    "arw",
+                    "magnet",
+                    "ethfs",
+                    "web3",
+                    "https",
+                    "http",
+                    "ddoc",
+                    "ipv4",
+                    "ipv6"
+                  ]
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "provenance": {
+            "kind": "object",
+            "fields": {
+              "by": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "proven": {
+                "kind": "boolean"
+              },
+              "block": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "block"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "resolve answers the records of a hostname, as NAMES_0_2 does and meaning the same, and a record may also be of type ipv4 or ipv6: its value is the address of a server the name is at. An ipv4 value is four decimal numbers from 0 to 255 with no leading zero (93.184.216.34); an ipv6 value is an address as RFC 4291 writes it, with no brackets, no zone and no prefix length (2606:2800:220:1::248); a record whose value is not one is left out, and at most 16 records are answered in all. A record of type web3 names the contract that serves the name's website through web3://: its value is web3:// and the contract's address (0x and 40 hexadecimal digits), with a colon and the chain after it (:es-m, :10) when the contract is not on Ethereum. ownerDefault is the record the name's owner set as its default, with its protocol in type (null when there is none); records holds the other records; provenance says which source answered and whether the answer was proven. A resolver that provides this code can send a name to a server it chooses: Orivon connects to that address with the name kept, so the site's own certificate is checked for the name as for any site, and the resolver cannot vouch for the server. Orivon connects only to an ordinary address of the internet: an address on this computer or its local network (loopback, private, link-local, shared), or in a range set aside for documentation, benchmarks, multicast or other special use, is never dialled and its record is not used. The browser takes an address only from a resolver that provides this code, never from one that provides NAMES_0_1. A name that does not exist answers no ownerDefault and no records. The namespace of the name (its last label, such as .eth or .sol) decides which resolver is asked. The code holds no manage group: changing where a name points is NAMES_0_2's.",
+    "vectors": [
+      {
+        "fn": "resolve",
+        "args": [
+          "not a name!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "vitalik.eth"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

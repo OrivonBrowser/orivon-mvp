@@ -99,8 +99,9 @@ input:focus-visible {
   outline-offset: 2px;
 }
 
+/* Wide enough for the shipped Featured apps to share one row: six 96px tiles and five 12px gaps are 636px, inside the 672px left after the padding. */
 .dashboard {
-  max-width: 640px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 96px 24px 64px;
   display: flex;
@@ -249,13 +250,13 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 }
 .link-button:hover { color: #e2e8f0; }
 
-/* A small pill at the bottom right of the page, in the fixed light colours of the other text that sits on the picture. In a window
+/* A small pill at the bottom left of the page, in the fixed light colours of the other text that sits on the picture. In a window
    taller than the page that is the window's corner; in a shorter one it follows the last row, inside the dashboard's bottom padding,
    so it never covers a tile (a fixed button would, on a crowded page at the top of its scroll). It is last in the document, so
    nothing paints after it. */
 .report-bug {
   position: absolute;
-  right: 16px;
+  left: 16px;
   bottom: 16px;
   display: inline-flex;
   align-items: center;
@@ -279,14 +280,151 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 }
 .report-bug svg { width: 14px; height: 14px; flex: none; }
 
+/* The line over the page when the dashboard the person chose is not the one shown: a bar across the top, in the page's own
+   surface colours so it reads on the picture in either theme. It is in the flow, first in the page, so the dashboard starts below it
+   at any width and it covers nothing. */
+.dashboard-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  background: var(--wsurface);
+  border-bottom: 1px solid var(--wborder);
+  color: var(--wink);
+  font-size: 13px;
+}
+.dashboard-notice[hidden] { display: none; }
+.dashboard-notice-button {
+  padding: 4px 10px;
+  border: 1px solid var(--wborder);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--wink);
+  font: inherit;
+  cursor: pointer;
+}
+.dashboard-notice-button:hover { border-color: var(--waccent); }
+.dashboard-notice-button:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }
+
+/* The Widgets row: two columns of cells, each a header and an empty place. The widget itself is a view of the browser laid over the place,
+   so the place is only kept free; it shows its surface colour for as long as the view has not loaded. */
+.widgets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.widgets-grid:empty { display: none; }
+.widgets-empty {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(226, 232, 240, 0.7);
+}
+.widgets-empty[hidden] { display: none; }
+.widget {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: var(--wsurface);
+  border: 1px solid var(--wborder);
+  overflow: hidden;
+}
+.widget.wide { grid-column: 1 / -1; }
+/* Title and site on one line; the menu strip lies over the whole header, so it needs no room of its own below. */
+.widget-head {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 36px;
+  padding: 0 40px 0 12px;
+  border-bottom: 1px solid var(--wborder);
+}
+.widget-title {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+.widget-origin {
+  flex: none;
+  max-width: 70%;
+  align-self: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--wink-dim);
+}
+.widget-menu-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  /* Above the menu strip, which lies along the whole header, so the button that closes it stays reachable. */
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  display: flex;
+  border-radius: 6px;
+  color: var(--wink-dim);
+}
+.widget-menu-button[hidden] { display: none; }
+.widget-menu-button:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 12%, transparent); }
+.widget-menu-button svg { width: 100%; height: 100%; }
+/* Along the header, drawn over the title, so it never lies over the place where the widget's view is. */
+.widget-menu {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 0 36px 0 8px;
+  background: var(--wsurface);
+}
+.widget-menu[hidden] { display: none; }
+.widget-menu-item {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--wink);
+}
+.widget-menu-item:hover:not(:disabled) { background: color-mix(in srgb, var(--wink) 12%, transparent); }
+/* The widget's view is a plain rectangle: the margin keeps its corners inside the cell's rounded ones. */
+.widget-body {
+  margin: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  text-align: center;
+  color: var(--wink-dim);
+}
+@media (max-width: 600px) {
+  .widgets-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* The button that tells a newer release is on offer, at the page's top left: the accent fill makes it the one thing on the page to act
-   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. The dashboard's 96px of top padding keeps
-   every row clear of it, so it never covers a tile; it sits in the document next to .report-bug, so nothing paints after it. */
+   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. It follows the dashboard notice in the
+   document and leaves `top` automatic, so it stands where it would in the flow: at the top of the page, or just under the notice bar when
+   that shows, at any width. The 16px margin is the gap to the edge above it, and the dashboard's 96px of top padding keeps every row clear
+   of it, so it never covers a tile. */
 .update-pill {
   position: absolute;
-  top: 16px;
+  top: auto;
   left: 16px;
-  display: inline-flex;
+  margin-top: 16px;
+  display: flex;
   align-items: center;
   gap: 6px;
   height: 30px;

@@ -62,6 +62,7 @@ type ExtensionUpdate = {
   name: string
   version: string
   url: string
+  sha256?: string
 }
 
 const SYSTEM_IDLE_DURATION = 1 * 60 * 60 * 1000 // 1 hour
@@ -110,8 +111,13 @@ function filterWebStoreExtension(extension: Electron.Extension) {
   return manifest.key && manifest.update_url && ALLOWED_UPDATE_URLS.has(manifest.update_url)
 }
 
-async function fetchAvailableUpdates(extensions: Electron.Extension[]): Promise<ExtensionUpdate[]> {
-  if (extensions.length === 0) return []
+// Orivon patch (UPSTREAM.md patch 17): a check that could not be made throws, and `failed` names the extensions the
+// server answered with an error, so neither is reported as having nothing newer.
+async function fetchAvailableUpdates(
+  extensions: Electron.Extension[],
+): Promise<{ updates: ExtensionUpdate[]; failed: Map<string, string> }> {
+  const failed = new Map<string, string>()
+  if (extensions.length === 0) return { updates: [], failed }
 
   const extensionIds = extensions.map((extension) => extension.id)
   const extensionMap: Record<string, Electron.Extension> = extensions.reduce(
@@ -162,17 +168,14 @@ async function fetchAvailableUpdates(extensions: Electron.Extension[]): Promise<
     body: JSON.stringify(body),
   })
 
-  if (!response.ok) {
-    d('update response not ok')
-    return []
-  }
+  if (!response.ok) throw new Error(`the update server answered ${response.status}`)
 
   // Skip safe JSON prefix
   const text = await response.text()
   const prefix = `)]}'\n`
   if (!text.startsWith(prefix)) {
     d('unexpected update response: %s', text)
-    return []
+    throw new Error('the update server answered something else')
   }
 
   const json = text.substring(prefix.length)
@@ -180,10 +183,15 @@ async function fetchAvailableUpdates(extensions: Electron.Extension[]): Promise<
 
   let updates: ExtensionUpdate[]
   try {
-    const apps = result?.response?.app || []
+    const apps = result?.response?.app
+    if (!apps) throw new Error('no list of extensions in the answer')
+    for (const app of apps) {
+      const status = app.updatecheck?.status ?? app.status
+      if (status?.startsWith('error')) failed.set(app.appid, `the update server answered ${status}`)
+    }
     updates = apps
       // Find extensions with update
-      .filter((app) => app.updatecheck.status === 'ok')
+      .filter((app) => app.updatecheck?.status === 'ok')
       // Collect info
       .map((app) => {
         const extensionId = app.appid
@@ -194,25 +202,29 @@ async function fetchAvailableUpdates(extensions: Electron.Extension[]): Promise<
         const extension = extensionMap[extensionId]!
         const manifest = app.updatecheck.manifest!
         const pkg = manifest.packages.package[0]!
+        // Orivon patch 18: an update is downloaded over https only.
+        const url = app.updatecheck.urls!.url.find((entry) => entry.codebase.startsWith('https://'))?.codebase
         return {
           extension,
           id: extensionId,
           version: manifest.version,
           name: pkg.name,
-          url: app.updatecheck.urls!.url[0]!.codebase,
+          url: url ?? '',
+          ...(pkg.hash_sha256 ? { sha256: pkg.hash_sha256 } : {}),
         }
       })
       // Remove extensions without newer version
       .filter((update) => {
+        if (update.url === '') return false
         const extension = extensionMap[update.id]!
         return compareVersions(extension.version, update.version) < 0
       })
   } catch (error) {
     console.error('Unable to read extension updates response', error)
-    return []
+    throw new Error('the update server answer could not be read')
   }
 
-  return updates
+  return { updates, failed }
 }
 
 async function updateExtension(
@@ -239,6 +251,7 @@ async function updateExtension(
       extensionId,
       host,
       JSON.stringify(oldExtension.manifest),
+      update,
     )
     return
   }
@@ -262,7 +275,7 @@ async function updateExtension(
   // Download update. downloadExtensionFromURL verifies the CRX before unpacking
   // it, so the old (still-loaded) version is left untouched on a failed verify.
   const extensionsPath = path.join(oldExtension.path, '..', '..')
-  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, verifyCrx, extensionId)
+  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, verifyCrx, extensionId, undefined, undefined, update)
   d('downloaded update %s@%s', extensionId, update.version)
 
   // Reload extension if already loaded
@@ -291,8 +304,9 @@ async function checkForUpdates(
   const checkedAt = Date.now()
   let updates: ExtensionUpdate[] = []
   let checkError: string | undefined
+  let failed = new Map<string, string>()
   try {
-    updates = await fetchAvailableUpdates(extensions)
+    ;({ updates, failed } = await fetchAvailableUpdates(extensions))
   } catch (error) {
     checkError = error instanceof Error ? error.message : String(error)
   }
@@ -305,7 +319,7 @@ async function checkForUpdates(
         from: extension.version,
         to: updateByExtensionId.get(extension.id)?.version,
         checkedAt,
-        error: checkError,
+        error: checkError ?? failed.get(extension.id),
       })
     }
   }

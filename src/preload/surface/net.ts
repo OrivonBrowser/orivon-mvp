@@ -1,4 +1,4 @@
-// net.connect / net.connectSecure / net.udpBind / net.listen / net.listenSecure / net.lookup's
+// net.connect / net.connectSecure / net.udpBind / net.listen / net.listenSecure / net.lookup / net.localAddresses'
 // page-facing bridge closures, split out of ./orivon.ts under
 // code-guidelines.md Rule 2 -- the net.* surface a `net.listen`/`net.lookup`
 // lane would otherwise have grown alongside every other capability's code.
@@ -10,46 +10,17 @@ import { call, TIMEOUT_MS } from './control-call.js'
 import type { OnAbandon } from './control-call.js'
 import { createSocketBridge } from '../ports/socket-bridge.js'
 import type { IpcRendererLike } from '../ports/socket-bridge.js'
-import { createSocketPort, wrapPort } from '../ports/socket.js'
-import { createDatagramPort } from '../ports/datagram.js'
+import { wrapPort } from '../ports/socket.js'
 import type { PortLike } from '../ports/socket.js'
-import { createServerPort } from '../ports/server.js'
-import type { AcceptedConnection } from '../ports/server.js'
+import { bindPayload, buildServerBridge, buildUdpBridge } from './bind-bridge-result.js'
+import type { TcpServerDescriptor, UdpSocketDescriptor } from './bind-bridge-result.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { AcceptedHandshake, BindScope, DnsRecord, DnsRecordType, GroupOptions, IpFamily, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
+import { buildSocketBridge } from './socket-bridge-result.js'
+import type { SocketControl, SocketDescriptor } from './socket-bridge-result.js'
+import type { BindScope, DnsRecord, DnsRecordType, IpFamily, LookupAddress, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 
-/**
- * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
- * NOT imported from ../../broker/transport/relay/port-transport.ts's SocketDescriptor: this
- * directory's own README forbids importing src/broker/ at all (a preload
- * runs in the renderer process; broker logic cannot run there), so the
- * shape is repeated at this trust boundary rather than shared across it.
- */
-interface SocketDescriptor {
-  readonly id: string
-  readonly remoteAddress: string
-  readonly remotePort: number
-  readonly localAddress: string
-  readonly localPort: number
-  /** net.connectSecure's reply, or a `net.listenSecure` connection's handshake. */
-  readonly tls?: SecureHandshake | AcceptedHandshake
-}
-
-/** `net.udpBind`'s reply. Repeated at this trust boundary for the same reason SocketDescriptor is. */
-interface UdpSocketDescriptor {
-  readonly id: string
-  readonly localAddress: string
-  readonly localPort: number
-}
-
-/** `net.listen`'s reply. Repeated at this trust boundary for the same reason SocketDescriptor is. */
-interface TcpServerDescriptor {
-  readonly id: string
-  readonly localAddress: string
-  readonly localPort: number
-}
-
-const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
+/** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies: a second would hold every port twice. */
+export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
 
 /**
  * The one net.connect closure handed into the main world. Correlates the
@@ -98,50 +69,11 @@ export async function netConnectSecureBridge (opts: Omit<SecureConnectOptions, '
   }
 }
 
+/** Close, setNoDelay and setKeepAlive of a page's socket go over CONTROL_CHANNEL. */
+const control: SocketControl = async (method, payload) => await call(method, payload, TIMEOUT_MS.net)
+
 function buildBridgeResult (descriptor: SocketDescriptor, port: PortLike): MainWorldSocketBridge {
-  const socketPort = createSocketPort({ handleId: descriptor.id, port })
-
-  return {
-    id: descriptor.id,
-    remoteAddress: descriptor.remoteAddress,
-    remotePort: descriptor.remotePort,
-    localAddress: descriptor.localAddress,
-    localPort: descriptor.localPort,
-    ...(descriptor.tls === undefined ? {} : { tls: descriptor.tls }),
-    onData: socketPort.onData,
-    onReadEnd: socketPort.onReadEnd,
-    reportConsumed: socketPort.reportConsumed,
-    write: socketPort.write,
-    endWrite: socketPort.endWrite,
-    abortWrite: socketPort.abortWrite,
-    onFatal: socketPort.onFatal,
-    closed: socketPort.closed,
-    close: async () => {
-      await call('net.close', { id: descriptor.id }, TIMEOUT_MS.net)
-      socketPort.dispose()
-    },
-    setNoDelay: async (on) => { await call('net.setNoDelay', { id: descriptor.id, on }, TIMEOUT_MS.net) },
-    setKeepAlive: async (on, initialDelayMs) => {
-      // exactOptionalPropertyTypes: an explicit `initialDelayMs: undefined`
-      // is not the same as omitting the key.
-      const payload = initialDelayMs === undefined
-        ? { id: descriptor.id, on }
-        : { id: descriptor.id, on, initialDelayMs }
-      await call('net.setKeepAlive', payload, TIMEOUT_MS.net)
-    }
-  }
-}
-
-/**
- * What `net.udpBind` and `net.listen` send: the app's argument, without a
- * `scope`, `family` or `address` key it left undefined, so the broker's own default applies to an
- * omitted one. Whatever else the app passed, including something that is not
- * an object at all, is forwarded as it is: the broker refuses a bad argument
- * or a scope that is neither 'local' nor 'network' as 'invalid'.
- */
-function bindPayload (opts: unknown): unknown {
-  if (typeof opts !== 'object' || opts === null) return opts
-  return Object.fromEntries(Object.entries(opts).filter(([key, value]) => (key !== 'scope' && key !== 'family' && key !== 'address') || value !== undefined))
+  return buildSocketBridge(descriptor, port, control)
 }
 
 /**
@@ -152,43 +84,13 @@ function bindPayload (opts: unknown): unknown {
 export async function netUdpBindBridge (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: true }): Promise<MainWorldUdpBridge> {
   const descriptor = await call<UdpSocketDescriptor>('net.udpBind', bindPayload(opts), TIMEOUT_MS.net)
   try {
-    return buildUdpBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
+    return buildUdpBridge(descriptor, await socketBridge.waitForPort(descriptor.id), control)
   } catch (error) {
     // Same reasoning as netConnectBridge's: the broker counted this socket
     // against concurrentSockets the instant it replied, and nothing else on
     // this side would ever release the slot.
     call('net.close', { id: descriptor.id }, TIMEOUT_MS.net).catch(() => {})
     throw error
-  }
-}
-
-function buildUdpBridgeResult (descriptor: UdpSocketDescriptor, port: PortLike): MainWorldUdpBridge {
-  const datagramPort = createDatagramPort({ handleId: descriptor.id, port })
-
-  const group = async (method: 'net.udpJoinGroup' | 'net.udpLeaveGroup', address: string, options: GroupOptions | undefined): Promise<void> => {
-    await call(method, { id: descriptor.id, group: address, address: options?.address, source: options?.source }, TIMEOUT_MS.net)
-  }
-
-  return {
-    id: descriptor.id,
-    localAddress: descriptor.localAddress,
-    localPort: descriptor.localPort,
-    joinGroup: async (address, options) => { await group('net.udpJoinGroup', address, options) },
-    leaveGroup: async (address, options) => { await group('net.udpLeaveGroup', address, options) },
-    setMulticastInterface: async (address) => { await call('net.udpMulticastInterface', { id: descriptor.id, address }, TIMEOUT_MS.net) },
-    setMulticastLoopback: async (on) => { await call('net.udpMulticastLoopback', { id: descriptor.id, on }, TIMEOUT_MS.net) },
-    onDatagram: datagramPort.onDatagram,
-    onReadEnd: datagramPort.onReadEnd,
-    onDropped: datagramPort.onDropped,
-    onRefusal: datagramPort.onRefusal,
-    onFatal: datagramPort.onFatal,
-    reportConsumed: datagramPort.reportConsumed,
-    send: datagramPort.send,
-    closed: datagramPort.closed,
-    close: async () => {
-      await call('net.close', { id: descriptor.id }, TIMEOUT_MS.net)
-      datagramPort.dispose()
-    }
   }
 }
 
@@ -201,7 +103,7 @@ function buildUdpBridgeResult (descriptor: UdpSocketDescriptor, port: PortLike):
 export async function netListenBridge (opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string }): Promise<MainWorldServerBridge> {
   const descriptor = await call<TcpServerDescriptor>('net.listen', bindPayload(opts), TIMEOUT_MS.net)
   try {
-    return buildServerBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
+    return buildServerBridge(descriptor, await socketBridge.waitForPort(descriptor.id), control)
   } catch (error) {
     // Same reasoning as netConnectBridge's/netUdpBindBridge's own catch: the
     // broker counted this server against concurrentSockets the instant it
@@ -219,53 +121,11 @@ export async function netListenBridge (opts: { port: number, scope?: BindScope, 
 export async function netListenSecureBridge (opts: SecureListenOptions): Promise<MainWorldServerBridge> {
   const descriptor = await call<TcpServerDescriptor>('net.listenSecure', bindPayload(opts), TIMEOUT_MS.net)
   try {
-    return buildServerBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
+    return buildServerBridge(descriptor, await socketBridge.waitForPort(descriptor.id), control)
   } catch (error) {
     // Same reasoning as netListenBridge's own catch: release the slot the broker already counted.
     call('net.close', { id: descriptor.id }, TIMEOUT_MS.net).catch(() => {})
     throw error
-  }
-}
-
-/**
- * Builds ONE accepted connection's own bridge -- reusing buildBridgeResult
- * unchanged (code-guidelines.md Rule 3): an accepted socket and a dialled
- * one are the same thing once accepted, so this just reshapes
- * AcceptedConnection's fields into the SocketDescriptor shape
- * buildBridgeResult already expects. `connection.port` is already a
- * ../ports/socket.ts PortLike -- ../ports/server.ts wrapped the raw transferred
- * MessagePort the instant its AcceptedMessage arrived.
- */
-function buildAcceptedBridge (connection: AcceptedConnection): MainWorldSocketBridge {
-  return buildBridgeResult(
-    {
-      id: connection.socketId,
-      remoteAddress: connection.remoteAddress,
-      remotePort: connection.remotePort,
-      localAddress: connection.localAddress,
-      localPort: connection.localPort,
-      // A TLS listener's connection: what its handshake established rides with it.
-      ...(connection.handshake === undefined ? {} : { tls: connection.handshake })
-    },
-    connection.port
-  )
-}
-
-function buildServerBridgeResult (descriptor: TcpServerDescriptor, port: PortLike): MainWorldServerBridge {
-  const serverPort = createServerPort({ handleId: descriptor.id, port })
-
-  return {
-    id: descriptor.id,
-    localAddress: descriptor.localAddress,
-    localPort: descriptor.localPort,
-    onConnection: (cb) => { serverPort.onAccepted((connection) => { cb(buildAcceptedBridge(connection)) }) },
-    onReadEnd: serverPort.onReadEnd,
-    reportAccepted: serverPort.reportAccepted,
-    closed: serverPort.closed,
-    close: async () => {
-      await call('net.close', { id: descriptor.id }, TIMEOUT_MS.net)
-      serverPort.dispose()
-    }
   }
 }
 
@@ -286,7 +146,7 @@ export async function netResolveBridge (opts: { hostname: string, type: DnsRecor
   return await call('net.resolve', opts, TIMEOUT_MS.net, onAbandon)
 }
 
-/** `net.localAddresses`: plain data, as `net.lookup`. */
+/** `net.localAddresses`: plain data, as `netLookupBridge`'s. */
 export async function netLocalAddressesBridge (): Promise<readonly LookupAddress[]> {
   return await call('net.localAddresses', {}, TIMEOUT_MS.net)
 }

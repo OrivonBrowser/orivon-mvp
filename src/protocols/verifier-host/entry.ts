@@ -1,125 +1,157 @@
-// The verifier host's utility-process entry: every untrusted parser (UnixFS,
-// dag-pb, IPNS protobuf, the light client's WASM, CCIP answers) runs here,
-// never in the main process. It reaches the network through Electron's
-// net, so a configured proxy applies -- with one deliberate exception,
-// dns-fallback.ts's direct connection to a gateway `config.unproxiedGateways`
-// already found to have no proxy in front of it, taken only once `net`
-// itself has failed that gateway and a DNS-over-HTTPS answer disagreed with
-// the system resolver's (A251, docs/open-questions.md). A tunnel-profile
+// The verifier host's utility-process entry: every untrusted parser (what a
+// source's files hold, CCIP answers) runs here, never in the main process.
+// It reaches the network through Electron's net, so a configured proxy
+// applies -- with one deliberate exception, the pinned dials of CCIP-Read and
+// of a record's web server while no proxy applies. A tunnel-profile
 // website's fetches leave through routed-fetch.ts instead, never through net.
 // It is started and restarted by src/main/verifier/.
 
 import { net } from 'electron'
-import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { lookup } from 'node:dns/promises'
-import { Worker } from 'node:worker_threads'
-import { ChunkCheckPool } from './chunk-check-pool.js'
-import { createOutsideFetch } from './outside-fetch.js'
+import type { DirectFetch } from './direct-fetch.js'
+import { createProxyAsker, unlessProxied } from './proxy-asker.js'
+import type { ProxyAsker } from './proxy-asker.js'
+import { guardHostFetch, guardHostResolvers } from './integration-guard.js'
+import { createLiveNamePaths } from './live-name-paths.js'
+import type { LiveNamePaths } from './live-name-paths.js'
+import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
+import { createRequestsRoad } from './requests-road.js'
+import type { RequestsRoad } from './requests-road.js'
 import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
-import { answerForFront } from './front-login.js'
-import { startHeliosLightClient } from './light-client/light-client.js'
-import type { FromHost, HostConfig, ToHost } from './protocol.js'
-import { noteStillOff } from './protocols.js'
+import type { FromHost, ToHost } from './protocol.js'
+import { RequestsInFlight, errorText } from './requests-in-flight.js'
 import { addressesBehindProxy } from './proxied-addresses.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
-import { applyTestClockOffset } from './test-clock.js'
 import { waitForSlowConnects } from '../slow-connects.js'
 import { systemRoots } from '../system-roots.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
-/** The code of the chunk check thread as a string; the main build replaces this name with it, and fails if it cannot. */
-declare const __ORIVON_CHUNK_CHECK_WORKER__: string
 const FIXTURES_ALLOWED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 function post (message: FromHost): void {
   process.parentPort.postMessage(message)
 }
 
-function describe (error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
-/** The names the person asked to resolve outside the tunnel: the system's own resolver, which neither the front nor the proxy setting of this process reaches. */
-const resolveOutside = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
-
 function main (): void {
   waitForSlowConnects()
   // For the connections made with Node's own sockets; `net`'s already trust these.
-  void systemRoots.trust()
-  applyTestClockOffset()
+  void systemRoots.trust() // orivon:floating-ok -- the read catches its own failure and answers no roots
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
   let host: Promise<RunningHost> | undefined
+  const requests = new RequestsInFlight()
   let relayed: RelayedAddresses | undefined
-  let started: HostConfig | undefined
+  let proxies: ProxyAsker | undefined
+  // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
+  let paths: LiveNamePaths | undefined
+  // Whether main points this process's requests at a front that decides a name on the integration path, which the host's fetch reads before it sends one.
+  let road: RequestsRoad | undefined
   process.parentPort.on('message', (event) => {
     const message = event.data as ToHost
     if (message.type === 'start') {
       if (host !== undefined) return
-      started = message.config
       const { front } = message.config
-      const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
+      paths = createLiveNamePaths(message.config.namePaths, (line) => { console.warn(line) })
+      road = createRequestsRoad(message.config.requestsCarried, (line) => { console.warn(line) })
       // A name is never resolved on this computer while the tunnel carries the host's requests: the far end resolves it.
-      const resolveHost = front === undefined
+      const own = front === undefined
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
-      // Behind a proxy this computer may have no DNS for public names, so the check of a CCIP-Read gateway asks DNS-over-HTTPS too, through that proxy.
-      const own = front !== undefined || message.config.ccipDirect ? resolveHost : addressesBehindProxy(resolveHost, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
-      relayed = createRelayedAddresses({ post, own })
+      const { resolveHost } = guardHostResolvers(paths, { own })
+      // Behind a proxy this computer may have no DNS for public names, so the check of a CCIP-Read gateway asks DNS-over-HTTPS too, through that proxy. The guard is around
+      // both: a name the host may not look up is refused before either is asked.
+      const forCheck = front !== undefined || message.config.ccipDirect ? own : addressesBehindProxy(own, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
+      relayed = createRelayedAddresses({ post, own: guardHostResolvers(paths, { own: forCheck }).resolveHost })
+      const asker = createProxyAsker(post)
+      proxies = asker
+      // Every pinned dial below goes by name instead while a proxy applies to the server it would reach: what `direct` in the start says is not about that server.
+      const named = async (url: string, init?: RequestInit): Promise<Response> => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })
+      const pinnedUnlessProxied = (pinned: DirectFetch): DirectFetch => unlessProxied(pinned, named, asker.direct)
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.
-        // Through the tunnel's front (`config.front`), `net.fetch` would end at the front's 407, so `net.request` answers it: for the front's own port, and no other proxy. It asks for revalidation where `net.fetch` bypassed the cache, and this process's network context is no session's, so no page's fetch fills it.
-        fetch: tunnelFetch === undefined
-          ? async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })
-          : async (url, init) => await tunnelFetch(url, { ...init, cache: 'no-store' }),
+        // The sign-in of the front these requests are pointed at is answered in main for this process alone (`../../main/verifier/host-login.ts`), so `net.fetch` carries it whichever front that is, and this process holds no front's secret.
+        // A name on the integration path leaves only while main says a front decides it: `net` has no session, so nothing in main sees the request, and the setting that carries it decides the name.
+        fetch: guardHostFetch(paths, road, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })),
         resolveHost,
+        namesCarried: road.carried,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
         post,
-        startLightClient: startHeliosLightClient,
-        oneConnection: createOutsideFetch(createDirectFetch({ keepAlive: false }), resolveHost),
         fixturesAllowed: FIXTURES_ALLOWED,
-        directFetch: createDirectFetch(),
-        ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
+        directFetch: pinnedUnlessProxied(createDirectFetch()),
+        ccipFetch: pinnedUnlessProxied(createDirectFetch({ allowPost: true, allowRedirect: true })),
+        recordFetch: pinnedUnlessProxied(createDirectFetch(RECORD_FETCH_OPTIONS)),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
-        // What the person asked to run outside the tunnel leaves on Node's own sockets, to addresses this process resolves and checks.
-        outside: { send: createOutsideFetch(createDirectFetch({ allowPost: true }), resolveOutside), resolveHost: resolveOutside },
         // A server the person runs on this computer or their home network, at an address they typed in: Node sockets straight to it, never `net`, which a proxy or the tunnel's front would carry elsewhere.
-        localFetch: createLocalRpcFetch(),
-        // The hashing of Swarm chunks, off the thread every protocol is served on. A thread runs the self-contained script the main build puts here as a string.
-        chunkChecks: new ChunkCheckPool({ spawn: () => new Worker(__ORIVON_CHUNK_CHECK_WORKER__, { eval: true, name: 'orivon chunk check' }), log: (line) => { console.error(`[verifier] ${line}`) } })
+        localFetch: createLocalRpcFetch()
       })
       host.then(
         (running) => { post({ type: 'listening', fingerprint: running.fingerprint }) },
-        (error: unknown) => { post({ type: 'failed', stage: (error as { code?: unknown }).code === 'EADDRINUSE' ? 'listen' : 'start', message: describe(error) }) }
+        (error: unknown) => { post({ type: 'failed', stage: (error as { code?: unknown }).code === 'EADDRINUSE' ? 'listen' : 'start', message: errorText(error) }) }
       )
       return
     }
-    if (message.type === 'node') {
-      host?.then((running) => { running.node(message) }, () => {})
+    if (message.type === 'name-schemes') {
+      host?.then((running) => { running.nameSchemes(message.schemes) }, () => {})
       return
     }
-    if (message.type === 'ipfs-lookup') {
-      host?.then((running) => { running.ipfsLookup(message.allowed) }, () => {})
+    if (message.type === 'load-order') {
+      host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
-    if (message.type === 'network-back') {
-      host?.then((running) => { running.networkBack() }, () => {})
+    if (message.type === 'name-resolvers') {
+      host?.then((running) => { running.nameResolvers(message.resolvers) }, () => {})
+      return
+    }
+    if (message.type === 'name-paths') {
+      paths?.set(message.paths)
+      host?.then((running) => { running.namePaths(message.paths) }, () => {})
+      return
+    }
+    if (message.type === 'requests-carried') {
+      road?.set(message.carried)
+      return
+    }
+    if (message.type === 'tunnel-answered') {
+      host?.then((running) => { running.tunnelAnswered(message.route) }, () => {})
+      return
+    }
+    if (message.type === 'tunnel-forgotten') {
+      host?.then((running) => { running.tunnelForgotten(message.route) }, () => {})
+      return
+    }
+    if (message.type === 'protocol-schemes') {
+      host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
+      return
+    }
+    if (message.type === 'code-reply') {
+      host?.then((running) => { running.codeReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'gather-reply') {
+      host?.then((running) => { running.gatherReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'protocol-reply') {
+      host?.then((running) => { running.protocolReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'call-progress') {
+      host?.then((running) => { running.callProgress(message) }, () => {})
       return
     }
     if (message.type === 'proxy-asks') {
       host?.then((running) => { running.proxyAsks(message.asks) }, () => {})
       return
     }
-    if (message.type === 'light-client-off') {
-      if (started !== undefined) noteStillOff(started, message)
+    if (message.type === 'cancel') {
+      requests.cancel(message.id)
       return
     }
     if (message.type === 'shell-serves') {
@@ -138,17 +170,17 @@ function main (): void {
       relayed?.receive(message)
       return
     }
+    if (message.type === 'proxy-answer') {
+      proxies?.receive(message)
+      return
+    }
     const { id, request } = message
     if (host === undefined) {
       post({ type: 'reply', id, ok: false, message: 'the verifier host has not been started' })
       return
     }
-    host
-      .then(async (running) => await running.answer(request))
-      .then(
-        (value) => { post({ type: 'reply', id, ok: true, value }) },
-        (error: unknown) => { post({ type: 'reply', id, ok: false, message: describe(error) }) }
-      )
+    const started = host
+    requests.serve(id, async (signal) => await (await started).answer(request, signal), post)
   })
 }
 

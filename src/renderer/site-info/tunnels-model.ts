@@ -1,31 +1,38 @@
 import type { SiteInfo, SiteRoute, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
-import { nymTestingWords, nymTestWords } from '../pages/shared/nym-words.js'
 import { proxyTestWords } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { routeLineWords } from './route-line.js'
 import { ALWAYS_LABEL, ALWAYS_LINE_HELD, ALWAYS_LINE_NOTHING, ALWAYS_LINE_OFF, ALWAYS_LINE_ON, alwaysLineOther, tabNotes } from './tab-words.js'
 import { extensionsHint, tunnelHint } from './tunnel-view.js'
 import type { RouteSubject } from './route-line.js'
-import type { NymState } from '../../main/route/nym-status.js'
+import type { TunnelView as ListedTunnel } from '../../main/route/tunnel-view.js'
 
-// What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or an installed app can go
-// through, and the words under them. Pure, so the rows are tested without a DOM. A tunnel added later is one entry in TUNNEL_KINDS.
+// What the tunnel list of the site-info popup shows, as data: one row for each tunnel a website or a Web3site kept offline can go
+// through, and the words under them. Pure, so the rows are tested without a DOM. A tunnel is drawn from what main lists of it (`TunnelView`).
 
 export type TunnelKindId = SiteTunnelKind
 
 export interface TunnelKind {
   readonly id: TunnelKindId
   readonly name: string
-  /** How a sentence names it: "Use Nym for this site". */
+  /** How a sentence names it: "Use <name> for this site". */
   readonly who: string
   /** The logo's address, or null for the generic tunnel icon. */
   readonly logo: string | null
+  /** Where an installed tunnel came from, as its row says under the name: "from https://tor.example". */
+  readonly from?: string
 }
 
-export const TUNNEL_KINDS: readonly TunnelKind[] = [
-  { id: 'nym', name: 'Nym', who: 'Nym', logo: new URL('../assets/tunnels/nym.png', import.meta.url).href },
-  { id: 'socks5', name: 'Your proxy', who: 'your proxy', logo: null }
-]
+/** The row's name, logo and site, from what main lists of the tunnel. Your own address is "your proxy" in a sentence. */
+export function kindOfView (view: ListedTunnel): TunnelKind {
+  return {
+    id: view.key,
+    name: view.name,
+    who: view.key === 'socks5' ? 'your proxy' : view.name,
+    logo: view.iconUrl ?? null,
+    ...(view.from === undefined ? {} : { from: `from ${view.from}` })
+  }
+}
 
 export interface TunnelLine {
   readonly text: string
@@ -42,7 +49,7 @@ export interface AddressModel {
   readonly text: string
   /** Why the last Save did not take. */
   readonly error: string | null
-  /** The question asked before an address that sites or apps use is changed; null while none is open. */
+  /** The question asked before an address that tabs or sites use is changed; null while none is open. */
   readonly confirm: string | null
 }
 
@@ -72,11 +79,15 @@ export interface TunnelRowModel {
   readonly testLine: (TunnelLine & { readonly busy: boolean }) | null
   /** The one line under the name: what the tunnel is doing for this page when it is on, why it cannot be chosen when it cannot. */
   readonly state: TunnelLine
+  /** Where the tunnel came from, said under its name; null for a tunnel Orivon provides. */
+  readonly from: string | null
+  /** The row offers "Open": the tunnel's package has a page of its own. */
+  readonly openable: boolean
   /** The row carries a link to Tunnels settings, with these words: the tunnel is switched off or has no address there. */
   readonly settingsLink: string | null
 }
 
-/** The switch under the Browser-wide rows: whether the IPFS and Swarm nodes follow the tunnel too. */
+/** The switch under the Browser-wide rows: whether the nodes that run on this computer follow the tunnel too. */
 export interface NodesModel {
   readonly label: string
   readonly line: string
@@ -96,15 +107,18 @@ export interface AlwaysModel {
   readonly disabled: boolean
 }
 
-/** The question before a tunnel is set browser-wide while tabs keep their own: nothing is set until it is answered. */
+/** The question before a tunnel is set browser-wide while tabs keep their own, or when it is the installed one: nothing is set until it is answered. */
 export interface PromptModel {
+  /** What is asked about the tabs that keep their own tunnel; empty when none does. */
   readonly text: string
-  readonly tabs: ReadonlyArray<{ readonly title: string, /** What the tab keeps: Nym, Your proxy or Direct. */ readonly kept: string }>
+  readonly tabs: ReadonlyArray<{ readonly title: string, /** What the tab keeps: Nym, Your proxy, the installed tunnel or Direct. */ readonly kept: string }>
+  /** Asked when the tunnel set is the installed one: what Orivon's own requests then depend on. Absent for any other tunnel. */
+  readonly installed?: string
 }
 
 export interface TunnelListModel {
   readonly rows: readonly TunnelRowModel[]
-  /** What else the person is told, in order: why the choice is fixed, what a profile does to extensions, what an app gives up. */
+  /** What else the person is told, in order: why the choice is fixed, what a profile does to extensions, what a site kept offline gives up. */
   readonly notes: readonly TunnelLine[]
   /** Said instead of rows when the page has no tunnel choice of its own. */
   readonly empty: string | null
@@ -116,39 +130,36 @@ export interface TunnelListModel {
   readonly prompt: PromptModel | null
 }
 
-export const NYM_OFF_LINE = 'Nym is switched off in Settings.'
-export const NYM_OFF_LINK = 'Switch it on in Tunnels settings'
+export const OFF_LINK = 'Switch it on in Tunnels settings'
 export const PROXY_UNSET_LINE = 'No proxy address is set.'
 export const SETTINGS_LINK = 'Open Tunnels settings'
-export const HELD_LINE = 'This private window always goes through Nym, so this choice cannot be changed.'
+export const heldLine = (held: string, tunnels: readonly ListedTunnel[]): string => `This private window always goes through ${tunnels.find((view) => view.key === held)?.name ?? 'one tunnel'}, so this choice cannot be changed.`
 export const NO_SWITCH_NOTE = 'A page from this computer is never sent through a tunnel.'
-export const APP_UPDATES_NOTE = 'Its updates are not checked while it goes through a tunnel.'
+export const APP_UPDATES_NOTE = 'This site is kept offline, so its updates are not checked while it goes through a tunnel.'
 
-export function openedLine (via: TunnelKindId): string {
-  return `This page goes through ${kindOf(via).who} because the app that opened it does.`
-}
-
-function kindOf (id: TunnelKindId): TunnelKind {
-  return TUNNEL_KINDS.find((kind) => kind.id === id) ?? TUNNEL_KINDS[0] as TunnelKind
+export function openedLine (via: TunnelKindId, tunnels: readonly ListedTunnel[]): string {
+  const view = tunnels.find((each) => each.key === via)
+  return `This page goes through ${view === undefined ? 'the tunnel chosen for it' : kindOfView(view).who} because the site that opened it does.`
 }
 
 export const ADDRESS_PROBLEM = 'Enter an address as host:port, like 127.0.0.1:9050'
 export const ADDRESS_NOT_SAVED = 'The address could not be saved.'
 
-/** The sentence asked before the address of the proxy is changed while tabs, sites or apps go through it. Empty when nobody does. */
+/** The sentence asked before the address of the proxy is changed while tabs or sites go through it. Empty when nobody does. */
 export function addressChangeWords (users: SiteTunnel['proxy']['users']): string {
   const count = (n: number, noun: string): string[] => n > 0 ? [`${String(n)} ${n === 1 ? noun : `${noun}s`}`] : []
-  const parts = [...(users.everything ? ['Everything you browse'] : []), ...count(users.tabs, 'tab'), ...count(users.sites, 'site'), ...count(users.apps, 'app')]
+  const sites = users.sites + users.apps
+  const parts = [...(users.everything ? ['Everything you browse'] : []), ...count(users.tabs, 'tab'), ...count(sites, 'site')]
   if (parts.length === 0) return ''
-  const plural = parts.length > 1 || users.tabs + users.sites + users.apps > 1 || users.everything
+  const plural = parts.length > 1 || users.tabs + sites > 1 || users.everything
   const who = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1) ?? ''}` : parts[0] ?? ''
   return `${who} ${plural ? 'go' : 'goes'} through your proxy now. ${plural ? 'They' : 'It'} will use the new address, and what ${plural ? 'they have' : 'it has'} open is closed.`
 }
 
 /** What the tunnel in use is doing for the page (or the whole browser), as one line. */
-export function inUseLine (route: SiteRoute | undefined, nym: NymState | undefined, subject: RouteSubject): TunnelLine {
+export function inUseLine (route: SiteRoute | undefined, subject: RouteSubject): TunnelLine {
   const now = route ?? 'idle'
-  return { text: routeLineWords(now, subject, nym), down: now === 'down' || now === 'no-proxy' || now === 'moving' || nym?.state === 'failed' || nym?.state === 'unavailable' }
+  return { text: routeLineWords(now, subject), down: now === 'down' || now === 'no-proxy' || now === 'moving' }
 }
 
 /** What the rows of one panel are built from: the website's or tab's own tunnel for the first panel, the whole browser's for Browser-wide. */
@@ -156,12 +167,14 @@ export interface RowFacts {
   readonly via: TunnelKindId | null
   readonly blocked: SiteTunnel['blocked']
   readonly proxy: SiteTunnel['proxy']
-  /** The window is held to a tunnel for its whole life: Nym is lit and nothing moves. */
-  readonly held: boolean
+  /** The tunnel the window is held to for its whole life: its switch is lit and nothing moves. Absent in any other window. */
+  readonly held?: TunnelKindId
   /** The choice is fixed here: held, the settings cannot be read, or the page's session decides it. */
   readonly fixed: boolean
   /** What the tunnel in use is doing, as the line under its name. */
   readonly inUse: TunnelLine
+  /** The tunnels the panel lists. */
+  readonly tunnels: readonly ListedTunnel[]
 }
 
 /**
@@ -171,13 +184,18 @@ export interface RowFacts {
 export function tunnelRows (facts: RowFacts, view: TunnelView): readonly TunnelRowModel[] {
   const { held, fixed } = facts
   const shown = view.pending === undefined ? facts.via : view.pending
-  return TUNNEL_KINDS.map((kind): TunnelRowModel => {
-    const on = held ? kind.id === 'nym' : shown === kind.id
+  return facts.tunnels.map((listed): TunnelRowModel => {
+    const kind = kindOfView(listed)
+    const on = held !== undefined ? kind.id === held : shown === kind.id
     const why = facts.blocked[kind.id]
-    const blocked: { readonly line: TunnelLine, readonly link: string | null } | undefined = why === 'nym-off'
-      ? { line: { text: NYM_OFF_LINE, down: true }, link: NYM_OFF_LINK }
+    const gone = why === 'off' || why === 'missing'
+    const reason = listed.reason ?? `${kind.name} is switched off.`
+    const blocked: { readonly line: TunnelLine, readonly link: string | null } | undefined = gone
+      ? { line: { text: reason, down: true }, link: why === 'off' ? OFF_LINK : null }
       : why === 'no-proxy' ? { line: { text: PROXY_UNSET_LINE, down: true }, link: null } : undefined
     const using = on && kind.id === facts.via && view.pending === undefined
+    // A tunnel that is gone, or an installed one that is off, says so on its lit row.
+    const stopped = using && gone && (why === 'missing' || listed.from !== undefined)
     // The proxy has no address: its switch asks for one instead of being held up.
     const pressOpensEditor = kind.id === 'socks5' && why === 'no-proxy' && !on && !fixed
     const editing = kind.id === 'socks5' && !fixed && (view.editor !== undefined && view.editor !== null || facts.proxy.address === '')
@@ -190,12 +208,12 @@ export function tunnelRows (facts: RowFacts, view: TunnelView): readonly TunnelR
           confirm: view.editor?.confirm === true ? addressChangeWords(facts.proxy.users) : null
         }
       : null
-    const canTest = !fixed && (kind.id === 'nym' ? why !== 'nym-off' : facts.proxy.address !== '')
+    const canTest = !fixed && !gone && (kind.id !== 'socks5' || facts.proxy.address !== '')
     const test = view.test !== undefined && view.test !== null && view.test.kind === kind.id ? view.test : null
     const testLine = test === null || !canTest ? null
-      : test.busy ? { text: kind.id === 'nym' ? nymTestingWords() : 'Testing…', down: false, busy: true }
+      : test.busy ? { text: 'Testing…', down: false, busy: true }
         : test.result === null ? null
-          : { text: test.result.nym === true ? nymTestWords(test.result) : proxyTestWords(test.result), down: !test.result.ok, busy: false }
+          : { text: proxyTestWords(test.result), down: !test.result.ok, busy: false }
     return {
       kind,
       on,
@@ -204,38 +222,40 @@ export function tunnelRows (facts: RowFacts, view: TunnelView): readonly TunnelR
       address,
       canTest,
       testLine,
-      state: using ? facts.inUse : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
+      state: stopped ? { text: reason, down: true } : using ? facts.inUse : blocked !== undefined && !on && !pressOpensEditor ? blocked.line : { text: '', down: false },
+      from: kind.from ?? null,
+      openable: listed.page !== undefined,
       settingsLink: blocked?.link !== undefined && blocked.link !== null && !on && !fixed ? blocked.link : null
     }
   })
 }
 
-/** The first panel: the tunnel of this website, installed app or tab. */
+/** The first panel: the tunnel of this website, Web3site kept offline or tab. */
 export function tunnelListModel (info: SiteInfo, view: TunnelView): TunnelListModel {
   const tunnel = info.tunnel
   if (tunnel === undefined) return { rows: [], notes: [], empty: NO_SWITCH_NOTE, always: null, nodes: null, prompt: null }
 
-  const held = info.tunnelHeld !== undefined
+  const held = info.tunnelHeld
   const shown = view.pending === undefined ? tunnel.via : view.pending
-  const fixed = held || tunnel.unreadable || tunnel.fixed !== undefined
-  const rows = tunnelRows({ via: tunnel.via, blocked: tunnel.blocked, proxy: tunnel.proxy, held, fixed, inUse: inUseLine(info.route, info.nym, lineSubject(tunnel)) }, view)
-  const hintText = tunnelHint(tunnel)
+  const fixed = held !== undefined || tunnel.unreadable || tunnel.fixed !== undefined
+  const rows = tunnelRows({ via: tunnel.via, blocked: tunnel.blocked, proxy: tunnel.proxy, fixed, inUse: inUseLine(info.route, lineSubject(tunnel)), tunnels: tunnel.tunnels, ...(held === undefined ? {} : { held }) }, view)
+  const hintText = tunnelHint(tunnel, info.browserTunnel)
   const forTab = tunnel.subject === 'tab' ? tabNotes(tunnel, fixed) : []
   const reach = tunnel.subject === 'site' || tunnel.always !== undefined ? extensionsHint(info.extensionsOnSite, tunnel.profile) : undefined
   const notes: TunnelLine[] = [
-    ...(held ? [{ text: HELD_LINE, down: false }] : []),
-    ...(tunnel.fixed === 'opened' && tunnel.via !== null ? [{ text: openedLine(tunnel.via), down: false }] : []),
+    ...(held === undefined ? [] : [{ text: heldLine(held, tunnel.tunnels), down: false }]),
+    ...(tunnel.fixed === 'opened' && tunnel.via !== null ? [{ text: openedLine(tunnel.via, tunnel.tunnels), down: false }] : []),
     ...(hintText === undefined ? [] : [{ text: hintText, down: tunnel.unreadable }]),
     ...forTab.map((text) => ({ text, down: false })),
     ...(reach === undefined ? [] : [{ text: reach, down: false }]),
-    ...(tunnel.subject === 'app' && shown !== null && !held ? [{ text: APP_UPDATES_NOTE, down: false }] : [])
+    ...(tunnel.subject === 'app' && shown !== null && held === undefined ? [{ text: APP_UPDATES_NOTE, down: false }] : [])
   ]
   return { rows, notes, empty: null, always: alwaysModel(tunnel, fixed, view.pending !== undefined), nodes: null, prompt: null }
 }
 
 /** A tab with no choice that shows a website with an entry of its own goes where the website was sent: the line is about the website, not the tab. */
 function lineSubject (tunnel: SiteTunnel): RouteSubject {
-  return tunnel.subject === 'tab' && tunnel.tabChoice === undefined && tunnel.always?.on === true && tunnel.via !== null ? 'site' : tunnel.subject
+  return tunnel.subject === 'tab' && (tunnel.tabChoice !== undefined || tunnel.always?.on !== true || tunnel.via === null) ? 'tab' : 'site'
 }
 
 function alwaysModel (tunnel: SiteTunnel, fixed: boolean, asking: boolean): AlwaysModel | null {
@@ -243,6 +263,6 @@ function alwaysModel (tunnel: SiteTunnel, fixed: boolean, asking: boolean): Alwa
   if (always === undefined) return null
   // A switch held for a reason the notes already give (a held window, unreadable settings) promises nothing; one that is on while the tab goes another way names both.
   const other = always.on && always.entry !== undefined && always.entry !== tunnel.via
-  const line = always.on ? (other ? alwaysLineOther(always.entry ?? null, tunnel.via) : ALWAYS_LINE_ON) : fixed ? ALWAYS_LINE_HELD : always.available ? ALWAYS_LINE_OFF : ALWAYS_LINE_NOTHING
+  const line = always.on ? (other ? alwaysLineOther(always.entry ?? null, tunnel.via, tunnel.tunnels) : ALWAYS_LINE_ON) : fixed ? ALWAYS_LINE_HELD : always.available ? ALWAYS_LINE_OFF : ALWAYS_LINE_NOTHING
   return { label: ALWAYS_LABEL, line, on: always.on, disabled: fixed || asking || (!always.on && !always.available) }
 }

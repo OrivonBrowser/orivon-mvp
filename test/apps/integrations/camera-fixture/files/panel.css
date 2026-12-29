@@ -1,0 +1,7 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font: 15px system-ui, sans-serif; }
+main { padding: 16px; display: grid; gap: 12px; }
+h1 { margin: 0; font-size: 17px; }
+.note { margin: 0; opacity: 0.75; }
+button { font: inherit; padding: 6px 12px; }
+video { max-width: 100%; max-height: 120px; }

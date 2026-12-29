@@ -2,10 +2,12 @@
 // tab events the shell already raises, when telemetry runs in this process at all. The deciding is in
 // `../../telemetry/site-tracker.ts`; this file only listens.
 import type { BaseWindow, WebContents } from 'electron'
+import { ADDRESSES } from '../../protocols/address.js'
 import { noteSite, telemetryOff } from '../../telemetry/runner.js'
 import { testOverrides } from '../../telemetry/mode.js'
 import { CHECKPOINT_INTERVAL_MS } from '../../telemetry/schedule.js'
 import { SiteTracker } from '../../telemetry/site-tracker.js'
+import { siteFactsOf } from './site-facts.js'
 import type { ShellInstaller } from './shell-installers.js'
 
 export const installTelemetrySites: ShellInstaller = {
@@ -15,9 +17,11 @@ export const installTelemetrySites: ShellInstaller = {
     const tracker = new SiteTracker({
       classify: async (url) => {
         const trust = await services.windows.focused()?.siteTrustFor?.(url)
-        return trust === undefined || trust === null ? null : { level: trust.displayedLevel, judged: trust.judged.status === 'judged' }
+        return siteFactsOf(trust)
       },
       emit: noteSite,
+      // A page of any scheme an integration serves counts as a site, as one of the web does: the address table knows which are served now.
+      serves: (scheme) => ADDRESSES.servesScheme(scheme),
       now: () => Date.now()
     })
     /** The tab in front in the window the person is using; cheap, because an origin is asked about once. */

@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Node runner</title>
+<link rel="stylesheet" href="/runner.css">
+<main>
+  <h1>Chain node</h1>
+  <p id="state" class="state" role="status">Waiting for the node...</p>
+  <section aria-labelledby="sync-title">
+    <h2 id="sync-title">Sync</h2>
+    <p class="value"><span id="sync-percent">-</span><span class="unit">%</span></p>
+    <div class="bar"><div id="sync-bar" class="fill" role="progressbar" aria-labelledby="sync-title" aria-valuemin="0" aria-valuemax="100"></div></div>
+    <p id="sync-blocks" class="note"></p>
+  </section>
+  <section aria-labelledby="peers-title">
+    <h2 id="peers-title">Peers</h2>
+    <p class="value"><span id="peers">-</span></p>
+    <p class="note">Other nodes this one is talking to</p>
+  </section>
+  <section aria-labelledby="disk-title">
+    <h2 id="disk-title">Disk use</h2>
+    <p class="value"><span id="disk">-</span></p>
+    <div class="bar"><div id="disk-bar" class="fill" role="progressbar" aria-labelledby="disk-title" aria-valuemin="0" aria-valuemax="100"></div></div>
+    <p id="disk-limit" class="note"></p>
+  </section>
+  <button id="toggle" type="button" disabled>Pause syncing</button>
+</main>
+<script src="/runner.js"></script>

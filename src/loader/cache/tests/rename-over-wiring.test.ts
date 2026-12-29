@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { appRootDirectoryName } from '../storage.js'
 import { ORIGIN, utf8 } from '../../tests/test-helpers.js'
 
 // A held file is refused by Windows alone, so the run names the system and the rename refuses the first two tries,
-// then does what it would do: that is what the loader's two renames over an app file must live through.
+// then does what it would do: that is what the loader's three renames over an app file must live through.
 const held = vi.hoisted(() => ({ refusals: 0, attempts: 0 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -59,7 +59,7 @@ describe('the loader\'s renames over an app file, on a system that refuses to re
   it('commitStaged lands after two refusals', async () => {
     const { storage, home } = await freshStorage()
     await storage.writeAsset(ORIGIN, '/index.html', utf8('build A'))
-    const writer = await storage.openStaged(ORIGIN)
+    const writer = await storage.openStaged(ORIGIN, await storage.beginStaging(ORIGIN))
     await writer.write(utf8('build B'))
     await writer.close()
     onWindows(2)
@@ -68,11 +68,24 @@ describe('the loader\'s renames over an app file, on a system that refuses to re
     expect(await readFile(pinned(home, 'index.html'), 'utf8')).toBe('build B')
   })
 
+  it('linkAsset (a pinned file replaced by a link) lands after two refusals', async () => {
+    const { storage, home } = await freshStorage()
+    await storage.writeAsset(ORIGIN, '/lib/held.wasm', utf8('the same bytes'))
+    const shared = join(home, 'held.wasm')
+    await writeFile(shared, utf8('the same bytes'))
+    const current = await storage.openAsset(ORIGIN, '/lib/held.wasm')
+    await current?.close()
+    onWindows(2)
+    expect(await storage.linkAsset!(ORIGIN, '/lib/held.wasm', shared, current!.identity)).toBe(true)
+    expect(held.attempts).toBe(3)
+  })
+
   it('nothing else is tried again: a rename refused with ENOENT is thrown at once', async () => {
     const { storage, home } = await freshStorage()
     await mkdir(join(home, 'apps'), { recursive: true })
     onWindows(0)
-    await expect(storage.commitStaged(ORIGIN, `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`, '/index.html')).rejects.toMatchObject({ code: 'ENOENT' })
+    const unissued = `${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`
+    await expect(storage.commitStaged(ORIGIN, `${unissued}/${unissued}`, '/index.html')).rejects.toMatchObject({ code: 'ENOENT' })
     expect(held.attempts).toBe(1)
   })
 })

@@ -9,6 +9,8 @@ function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
   return { promise, resolve }
 }
 
+const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
+
 describe('Slots', () => {
   it('runs up to the limit at once, and queues the rest', async () => {
     const slots = new Slots(2)
@@ -42,6 +44,30 @@ describe('Slots', () => {
     }
     await Promise.all(Array.from({ length: 20 }, async () => await slots.run(task)))
     expect(peak).toBeLessThanOrEqual(3)
+  })
+
+  it('lets queued callers in at once when the limit is raised, and keeps running tasks when it is lowered', async () => {
+    const slots = new Slots(3)
+    const gates = Array.from({ length: 6 }, () => deferred<void>())
+    const started: number[] = []
+    const runs = gates.map((gate, i) => slots.run(async () => { started.push(i); await gate.promise }))
+    await settle()
+    expect(started).toEqual([0, 1, 2])
+
+    slots.setLimit(1)
+    gates[0]!.resolve()
+    gates[1]!.resolve()
+    await settle()
+    expect(started).toEqual([0, 1, 2])
+    gates[2]!.resolve()
+    await settle()
+    expect(started).toEqual([0, 1, 2, 3])
+
+    slots.setLimit(Infinity)
+    await settle()
+    expect(started).toEqual([0, 1, 2, 3, 4, 5])
+    for (const gate of gates) gate.resolve()
+    await Promise.all(runs)
   })
 
   it('hands a freed slot to the longest-waiting caller first', async () => {
@@ -210,5 +236,112 @@ describe('Slots with waiters behind', () => {
   it('starts a task at once when a slot is free, whatever its claim', async () => {
     const slots = new Slots(2)
     await expect(slots.run(async () => 'ran', undefined, behind)).resolves.toBe('ran')
+  })
+})
+
+describe('Slots with a cap on those behind while a task in front waits or runs', () => {
+  /** Tasks that run until `end(name)`, the names of those that have started in order, and the pool. */
+  function pool (limit: number, cap: number | undefined) {
+    const slots = new Slots(limit, cap)
+    const gates = new Map<string, ReturnType<typeof deferred<void>>>()
+    const started: string[] = []
+    const runs: Array<Promise<void>> = []
+    return {
+      started,
+      add: (names: string, claim?: { behind: boolean }): void => {
+        for (const name of names.split(' ')) {
+          const gate = deferred<void>()
+          gates.set(name, gate)
+          runs.push(slots.run(async () => { started.push(name); await gate.promise }, undefined, claim))
+        }
+      },
+      end: async (name: string): Promise<void> => { gates.get(name)?.resolve(); await settle() },
+      finish: async (): Promise<void> => { for (const gate of gates.values()) gate.resolve(); await Promise.all(runs) }
+    }
+  }
+  const behind = { behind: true }
+
+  it('lets no task behind in while a task in front waits and as many run behind as the cap says, whatever turn those behind are due', async () => {
+    const slots = pool(2, 1)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    for (const name of ['h2', 'f1', 'f2', 'f3']) await slots.end(name)
+    // Without the cap, b2 has the fourth turn and f4 waits for it.
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'f4'])
+    await slots.end('h1')
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'f4', 'b2'])
+    await slots.finish()
+  })
+
+  it('lets those behind in again, in the turn they are due, once the ones running behind are under the cap', async () => {
+    const slots = pool(2, 1)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    await slots.end('h1')
+    for (const name of ['h2', 'f1']) await slots.end(name)
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3'])
+    await slots.end('f2')
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'b2'])
+    await slots.finish()
+  })
+
+  it('lets as many run behind as the limit says while no task is in front', async () => {
+    const slots = pool(3, 1)
+    slots.add('b1 b2 b3 b4', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'b3'])
+    await slots.end('b1')
+    expect(slots.started).toEqual(['b1', 'b2', 'b3', 'b4'])
+    await slots.finish()
+  })
+
+  it('holds a task behind back, whether it waits or arrives with a slot free, while one in front is running and the tasks behind that run are all the cap allows', async () => {
+    const slots = pool(3, 1)
+    slots.add('b1 b2', behind)
+    slots.add('f1')
+    slots.add('b3', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    await slots.end('b1')
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    slots.add('b4', behind)
+    await settle()
+    expect(slots.started).toEqual(['b1', 'b2', 'f1'])
+    await slots.end('f1')
+    expect(slots.started).toEqual(['b1', 'b2', 'f1', 'b3', 'b4'])
+    await slots.finish()
+  })
+
+  it('says whether a task in front waits or runs, as it is now: not for those behind, and not once the last in front has ended', async () => {
+    const slots = new Slots(1, 1)
+    expect(slots.frontBusy).toBe(false)
+    const gate = deferred<void>()
+    const behindRun = slots.run(async () => { await gate.promise }, undefined, behind)
+    await settle()
+    expect(slots.frontBusy).toBe(false)
+    // A task in front that waits for the slot counts as much as one that runs.
+    const front = slots.run(async () => undefined)
+    expect(slots.frontBusy).toBe(true)
+    gate.resolve()
+    await Promise.all([behindRun, front])
+    expect(slots.frontBusy).toBe(false)
+  })
+
+  it('is no cap at all when none is given', async () => {
+    const slots = pool(2, undefined)
+    slots.add('h1', behind)
+    slots.add('h2')
+    slots.add('b2', behind)
+    slots.add('f1 f2 f3 f4')
+    await settle()
+    for (const name of ['h2', 'f1', 'f2', 'f3']) await slots.end(name)
+    expect(slots.started).toEqual(['h1', 'h2', 'f1', 'f2', 'f3', 'b2'])
+    await slots.finish()
   })
 })

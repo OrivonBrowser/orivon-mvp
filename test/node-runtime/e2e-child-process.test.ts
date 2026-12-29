@@ -101,7 +101,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:fork-runs-module-in-worker] [app:node-fs-writes-land-at-app-root] [app:wasi-component-dials-and-serves] spawns a WASI program and forks an app module in Workers, refuses a native program, and kills a running child', async () => {
+it('[app:fork-runs-module-in-worker] [app:node-fs-writes-land-at-app-root] [app:wasi-component-dials-and-serves] [app:child-exec-gives-text] [app:child-signal-reaches-a-disconnected-listener] spawns a WASI program and forks an app module in Workers, refuses a native program, and kills a running child', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     await runPhase('child_process', async (check) => {
@@ -130,6 +130,8 @@ it('[app:fork-runs-module-in-worker] [app:node-fs-writes-land-at-app-root] [app:
       const detail = JSON.stringify(results)
 
       check('the page ran every case without throwing', results.error === undefined, detail)
+      check('exec gives its streams and its callback text', results.execText?.chunk === 'string' && results.execText.stdout === 'two words\n', detail)
+      check('a signal reaches a listener of a child that has disconnected', results.signalled === 'SIGTERM', detail)
       check('spawn ran the WASI program in a Worker: spawn, exit 0, close', JSON.stringify(results.echo?.events) === JSON.stringify(['spawn', 'exit 0 null']), detail)
       check('the program echoed the page\'s stdin to its stdout', results.echo?.stdout === 'ping from the page', detail)
       check('a native program in the bundle is refused by name, as ENOEXEC', results.native?.code === 'ENOEXEC' && results.native.reason === 'excluded', detail)

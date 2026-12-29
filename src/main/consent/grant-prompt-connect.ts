@@ -16,7 +16,7 @@
 import type { Pattern } from '../../contracts/index.js'
 import { MAX_PORT, normalizeHost } from '../../broker/policy/canonical-host.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect.js'
-import { hostSpecKind, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
+import { LOCALHOST, hostSpecKind, parsePattern as parseConnectPattern, parsePortSpec } from '../../broker/policy/connect-patterns.js'
 import { RESERVED_PORTS, patternNamesPortExactly } from '../../broker/policy/reserved-ports.js'
 import { covers as patternCovers } from '../../broker/policy/update.js'
 import { classifyAddress, isPublicUnicast, type AddressClass } from '../../broker/policy/address.js'
@@ -96,7 +96,9 @@ const WARNING_HEADLINE = 'Unlimited network access'
 /** `port 443`, or `ports 22, 443, 5432` for more than one -- shared by
  * `tcp.listen`/`udp.bind`'s own rendering (grant-prompt-render.ts) and
  * connect breadth here (AR-02), rather than a second joiner. */
-export function portsPhrase (patterns: readonly Pattern[]): string {
+export function portsPhrase (requested: readonly Pattern[]): string {
+  // The matcher reads a port pattern trimmed, so that is what the person reads: padding must not push the range out of sight.
+  const patterns = requested.map((pattern) => pattern.trim())
   return patterns.length === 1 ? `port ${patterns[0]}` : `ports ${joinCapped(patterns)}`
 }
 
@@ -114,23 +116,27 @@ interface ConnectPatternInfo {
    * reach to any public address on that basis alone. */
   readonly hostIsWildcard: boolean
   /** A197: non-null only for an ADDRESS-LITERAL pattern reaching
-   * outside ordinary public unicast space (T12) -- the ONLY way such an
-   * address becomes reachable at all (`hostMatches`, connect-patterns.ts:
-   * a hostname never authorises a private address, even its own). Null for
-   * an ordinary hostname and for a literal that IS public space, so both
-   * keep rendering exactly as before. */
+   * outside ordinary public unicast space (T12), or for the name
+   * `localhost` -- the only ways such an address becomes reachable at all
+   * (`hostMatches`, connect-patterns.ts: every other hostname never
+   * authorises a private address, even its own). Null for an ordinary
+   * hostname and for a literal that IS public space, so both keep
+   * rendering exactly as before. */
   readonly nonPublicAddressClass: AddressClass | null
 }
 
-/** `hostSpecKind(host) === 'address-literal'` and `isPublicUnicast` says no
- * -- the one shape `hostMatches` will actually honour for a private
- * address (an app-controlled hostname never resolves onto one, by
- * design). `isPublicUnicast` is the gate, reused rather than
+/** `hostSpecKind(host) === 'address-literal'` and `isPublicUnicast` says no,
+ * or the name `localhost` in any spelling `hostMatches` reads as it -- the
+ * two shapes `hostMatches` will actually honour for a private address (any
+ * other app-controlled hostname never resolves onto one, by design, but
+ * `localhost` is never resolved and names the loopback literals as plainly
+ * as declaring them). `isPublicUnicast` is the gate, reused rather than
  * reimplemented (code-guidelines.md Rule 3); `classifyAddress`, the same
- * file, supplies which class it is in for the wording below. */
+ * file, supplies which class an address literal is in for the wording below. */
 function nonPublicAddressClassOf (host: string): AddressClass | null {
-  if (hostSpecKind(host) !== 'address-literal') return null
   const address = normalizeHost(host)
+  if (address === LOCALHOST) return 'loopback'
+  if (hostSpecKind(host) !== 'address-literal') return null
   return isPublicUnicast(address) ? null : classifyAddress(address)
 }
 
@@ -162,7 +168,8 @@ function describeAddressClass (cls: Exclude<AddressClass, 'public' | 'unparseabl
     case 'loopback': return 'your own device'
     case 'private': return 'a computer on your local network'
     case 'link-local': return 'a device on your local network'
-    case 'unspecified': return 'an unspecified address'
+    // A connection to it lands on this computer (broker/policy/own-loopback.ts).
+    case 'unspecified': return 'your own device'
     case 'multicast': return 'a group of devices on your network'
     case 'broadcast': return 'every device on your network'
     case 'reserved': return 'a reserved address, not part of the ordinary internet'
@@ -204,12 +211,6 @@ const RESERVED_PORT_PURPOSE: Readonly<Record<number, string>> = {
 function joinAnd (items: readonly string[]): string {
   if (items.length <= 1) return items.join('')
   return `${items.slice(0, -1).join(', ')} and ${String(items[items.length - 1])}`
-}
-
-/** `joinAnd` with the list capped at `MAX_LISTED_ROWS` and the rest counted. */
-function joinAndCapped (items: readonly string[]): string {
-  const { shown, more } = cappedRows(items)
-  return more === 0 ? joinAnd(shown) : `${shown.join(', ')} and ${String(more)} more`
 }
 
 /** The reserved ports (`reserved-ports.ts`) a set of wildcard-host patterns
@@ -307,7 +308,7 @@ function namedHostsSummary (verb: string, singular: string, plural: string, info
     return {
       warning: true,
       message: `${WARNING_MARK}${verb} a large number of ${plural}`,
-      explanation: `This app can ${lowerVerb} ${hosts.length} specific ${plural}, starting with ${first} -- more than can be weighed individually.`
+      explanation: `This Web3site can ${lowerVerb} ${hosts.length} specific ${plural}, starting with ${first} -- more than can be weighed individually.`
     }
   }
 
@@ -324,7 +325,7 @@ function namedHostsSummary (verb: string, singular: string, plural: string, info
 
 /**
  * A197: at least one declared host is a loopback/private/link-local/...
- * address literal. Every one is named explicitly and NEVER folded into
+ * address literal, or the name `localhost`. Every one is named explicitly and NEVER folded into
  * "and N other sites" -- unlike an ordinary public host, a person cannot
  * reasonably skim past "your own device" or "a computer on your network"
  * the way they can past a domain name, so hiding it behind a count is the
@@ -351,26 +352,23 @@ function namedHostsSummaryWithSensitiveAddresses (verb: string, singular: string
     ? ''
     : ` and ${ordinaryHosts.length} other ${ordinaryHosts.length === 1 ? singular : plural}`
 
-  // Every SHOWN sensitive host still gets its own sentence (A197: never
-  // folded into a bare count) -- only the ROW COUNT is capped (decision 10),
-  // and the ones left out are still named as a number, in `moreClause`
-  // below, never silently dropped the way `otherSitesClause` drops ordinary
-  // hosts.
-  const { shown: shownSensitiveHosts, more: moreSensitiveHosts } = cappedRows(sensitiveHosts)
-  const sentences = shownSensitiveHosts.map((host) => {
+  // Every sensitive host gets its own sentence, however many there are
+  // (A197: never folded into a count). Only the headline is capped.
+  const ports = sensitiveHosts.map((host) => portsListPhrase(sensitive.filter((info) => info.host === host).map((info) => info.port), true))
+  const hostAndPorts = sensitiveHosts.map((host, i) => `${host} on ${String(ports[i])}`)
+  const sentences = sensitiveHosts.map((host, i) => {
     const cls = classByHost.get(host)
     // Every entry in sensitiveHosts came from `sensitive`, so `cls` is
     // always defined here -- the `as` below is not a type escape hatch,
     // just TypeScript not following that through a Map lookup.
-    return `${host} is ${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)}.`
+    return `${host} is ${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)}, reached on ${String(ports[i])}.`
   })
   const closingSentence = sensitiveHosts.length === 1 ? 'This is not part of the public internet.' : 'These are not part of the public internet.'
-  const moreClause = moreSensitiveHosts === 0 ? '' : ` It also names ${String(moreSensitiveHosts)} more address${moreSensitiveHosts === 1 ? '' : 'es'} like this.`
 
   return {
     warning: true,
-    message: `${WARNING_MARK}${verb} ${joinCapped(sensitiveHosts)}${otherSitesClause}`,
-    explanation: `${sentences.join(' ')} ${closingSentence}${moreClause}`
+    message: `${WARNING_MARK}${verb} ${joinCapped(hostAndPorts)}${otherSitesClause}`,
+    explanation: `${sentences.join(' ')} ${closingSentence}`
   }
 }
 
@@ -386,14 +384,19 @@ function extraReachSentence (wildcard: readonly ConnectPatternInfo[], named: rea
   const extras = named.filter((info) => !wildcard.some((w) => patternCovers(w.raw, info.raw)))
   if (extras.length === 0) return ''
 
-  const hosts = Array.from(new Set(extras.map((info) => info.host)))
-  const items = hosts.map((host) => {
+  const describe = (host: string): string => {
     const own = extras.filter((info) => info.host === host)
     const cls = own[0]?.nonPublicAddressClass ?? null
     const classClause = cls === null ? '' : ` (${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)})`
     return `${host} on ${portsListPhrase(own.map((info) => info.port), true)}${classClause}`
-  })
-  return `It can also reach ${joinAndCapped(items)}.`
+  }
+  const isLocal = (info: ConnectPatternInfo): boolean => info.nonPublicAddressClass !== null
+  const local = Array.from(new Set(extras.filter(isLocal).map((info) => info.host)))
+  const open = Array.from(new Set(extras.filter((info) => !isLocal(info)).map((info) => info.host)))
+  // Local addresses come first and are never folded into a count, so public hosts declared before them cannot hide one.
+  const { shown, more } = cappedRows(open)
+  const items = [...local, ...shown].map(describe)
+  return `It can also reach ${more === 0 ? joinAnd(items) : `${items.join(', ')} and ${String(more)} more`}.`
 }
 
 /**

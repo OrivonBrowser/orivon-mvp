@@ -173,7 +173,7 @@ it('opens the .eth name an orivon: link names in a tab of the running browser, a
 
     expect((await runToExit(['--', 'orivon:open?u=orivon-link-test.eth/page&flavour=freetube'], dir)).code).toBe(0)
     expect(await waitFor(async () => (await tabIds(chrome)).length === 2)).toBe(true)
-    expect((await waitForTab(chrome, { address: 'https://orivon-link-test.eth/page' })).ok).toBe(true)
+    expect((await waitForTab(chrome, { address: 'orivon-link-test.eth/page' })).ok).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -184,7 +184,7 @@ it('opens the name an orivon: link names in the first window when the link start
   const named = await launched(['--', 'orivon://open?u=orivon-link-test.eth/first'])
   try {
     expect(await waitFor(async () => (await tabIds(named.chrome)).length === 1)).toBe(true)
-    expect((await waitForTab(named.chrome, { address: 'https://orivon-link-test.eth/first' })).ok).toBe(true)
+    expect((await waitForTab(named.chrome, { address: 'orivon-link-test.eth/first' })).ok).toBe(true)
   } finally {
     await closeElectron(named.app)
   }

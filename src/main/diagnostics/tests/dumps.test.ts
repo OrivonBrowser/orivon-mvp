@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { listDumps, pruneDumps } from '../dump-files.js'
-import { DUMP_MATCH_MS, DUMP_MAX_AGE_MS, DUMP_MAX_BYTES, dumpFits, dumpFor, dumpsToDelete, DUMPS_KEPT, uncleanExitDump } from '../dumps.js'
+import { DUMP_MATCH_MS, DUMP_MAX_AGE_MS, DUMP_MAX_BYTES, dumpFits, dumpFor, dumpsToDelete, DUMPS_KEPT, hostDumps, isHostCrash, uncleanExitDump } from '../dumps.js'
 import { stamp } from '../crash-records.js'
 import type { CrashRecord } from '../crash-records.js'
 import type { DumpFile } from '../dumps.js'
@@ -107,5 +107,37 @@ describe('the dump folder', () => {
     pruneDumps(dir, Date.now())
     expect(listDumps(dir).map((entry) => entry.path.endsWith('new.dmp'))).toEqual([true])
     expect(() => listDumps(dir)).not.toThrow()
+  })
+})
+
+describe('the dumps of an integration host\'s crashes', () => {
+  const record = (process: string, atMs: number, kind: CrashRecord['kind'] = 'renderer'): CrashRecord => ({ id: 'a'.repeat(16), sessionId: 's1', kind, at: stamp(atMs), process, reason: 'crashed', exitCode: 1, message: '', stack: '' })
+  const HOST = 'integration-host'
+
+  it('knows a host\'s crash by the process a record names, which main decides and no page can set', () => {
+    expect(isHostCrash(record(HOST, NOW))).toBe(true)
+    expect(isHostCrash(record('tab', NOW))).toBe(false)
+    expect(isHostCrash(record('Utility:Orivon decoder host', NOW, 'child-process'))).toBe(false)
+    expect(isHostCrash(record(HOST, NOW, 'child-process'))).toBe(false)
+  })
+
+  it('names every dump within the match window of a host record, whichever record is nearer', () => {
+    const host = record(HOST, NOW)
+    const tab = record('tab', NOW + 20_000, 'renderer')
+    const mine = dump('mine', 2_000)
+    const theirs = dump('theirs', -19_000)
+    const far = dump('far', DUMP_MATCH_MS + 1_000)
+    expect(hostDumps([host, tab], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine', 'theirs'])
+    expect(hostDumps([host], [mine, theirs, far]).map((each) => each.path)).toEqual(['mine', 'theirs'])
+    expect(hostDumps([tab], [mine, theirs, far])).toEqual([])
+    expect(hostDumps([], [mine])).toEqual([])
+  })
+
+  it('names the dumps within the window of a host\'s end that no record names, as of a record', () => {
+    const mine = dump('mine', 2_000)
+    const far = dump('far', DUMP_MATCH_MS + 1_000)
+    expect(hostDumps([], [mine, far], [NOW]).map((each) => each.path)).toEqual(['mine'])
+    expect(hostDumps([record('tab', NOW)], [mine, far], [NOW]).map((each) => each.path)).toEqual(['mine'])
+    expect(hostDumps([], [mine, far], [])).toEqual([])
   })
 })

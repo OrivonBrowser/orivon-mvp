@@ -1,20 +1,30 @@
 import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
-import { routedBypassRules } from '../../verifier-name-guard.js'
+import { pathInSets } from '../../../../protocols/name-router.js'
+import type { NameLists } from '../name-routing.js'
 import { pacDataUrl, wrapPacScript } from '../pac-wrapper.js'
 import type { PacRun } from './pac-vm.test-helpers.js'
 import { runPac } from './pac-vm.test-helpers.js'
+import { FRONT, FRONT_PORT } from './name-script.test-helpers.js'
 
 const PROXY = 'PROXY proxy.test:3128'
 const SUFFIXES = ['eth', 'orivon']
 
+/** Whether the name router puts `host` on the integration path when the integration domains are `SUFFIXES`. */
+const routed = (host: string): boolean => pathInSets({ integration: SUFFIXES, engine: [], other: 'engine' }, host) === 'integration'
+
 /** A script that sends every host to the proxy. */
 const SENDS_ALL = `function FindProxyForURL(url, host) { return "${PROXY}" }`
 
+/** The lists of a wrapper that sends the hosts under `suffixes` to the name front and leaves the rest to the system's script. */
+const fronted = (suffixes: readonly string[]): NameLists => ({ front: suffixes, engine: [], developer: [], otherOnFront: false })
+
+/** The wrapper of `script` for the hosts under `suffixes`, as the source a session is set to. */
+const wrap = (script: string, suffixes: readonly string[] = SUFFIXES): string => wrapPacScript(script, fronted(suffixes), FRONT_PORT)
+
 /** Runs the wrapper in a context of its own, as the PAC context would. */
 function load (script: string, suffixes: readonly string[] = SUFFIXES): PacRun {
-  return runPac(wrapPacScript(script, suffixes))
+  return runPac(wrap(script, suffixes))
 }
 
 /** The ways a script can name its function; each is sent a request for `ordinary.test` and for the names Orivon serves. */
@@ -33,31 +43,53 @@ const NAMINGS: ReadonlyArray<readonly [string, string]> = [
   ['a wrap of the function it finds', `var previous = FindProxyForURL; FindProxyForURL = function (url, host) { return previous === undefined ? "${PROXY}" : previous(url, host) }`]
 ]
 
+/** Includes the spellings with an empty label after the suffix (`vitalik.eth..x.`), which the name front refuses and the router reads as under the suffix. */
 const ROUTED_HOSTS = [
   'vitalik.eth', 'a.b.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'VITALIK.ETH', 'Vitalik.Eth.',
-  'x.orivon', 'ipfs.orivon', 'label.ipfs.orivon', 'label.ipfs.orivon.', 'sub.x.orivon..'
+  'x.orivon', 'ipfs.orivon', 'label.ipfs.orivon', 'label.ipfs.orivon.', 'sub.x.orivon..',
+  'vitalik.eth..x', 'vitalik.eth..x.', 'a.b.eth..c.d.', 'VITALIK.ETH..X.', 'x.orivon..y', 'sub.x.orivon...x.', 'x..eth..y',
+  'x.eth.y..z', 'eth..x', 'x.orivon.com..y.'
 ]
-const ORDINARY_HOSTS = ['ordinary.test', 'eth', 'orivon', 'x.ethical', 'xeth', 'x.eth.test', 'x.eth.evil.test.', 'x.orivon.com', 'ethx.test', 'a.b.c.d.example']
+const ORDINARY_HOSTS = [
+  'ordinary.test', 'eth', 'orivon', 'x.ethical', 'xeth', 'x.eth.test', 'x.eth.evil.test.', 'x.orivon.com', 'ethx.test', 'a.b.c.d.example',
+  'x.eth.y', 'xeth..y', 'x.ethx..y', 'x.eth.test..'
+]
 
 describe('the wrapped script', () => {
-  describe('answers DIRECT for a name Orivon serves, whatever the script says', () => {
+  describe('answers the front for a name Orivon serves, whatever the script says', () => {
     it.each(ROUTED_HOSTS)('%s', (host) => {
       const { answer } = load(SENDS_ALL)
-      expect(answer(`https://${host}/`, host)).toBe('DIRECT')
-      expect(answer(`http://${host}/path?query`, host)).toBe('DIRECT')
+      expect(answer(`https://${host}/`, host)).toBe(FRONT)
+      expect(answer(`http://${host}/path?query`, host)).toBe(FRONT)
     })
 
     it('with or without the root dot, for every suffix Orivon serves', () => {
-      const { answer } = load(SENDS_ALL, BUILTIN_ADDRESSES.routedSuffixes())
-      for (const suffix of BUILTIN_ADDRESSES.routedSuffixes()) {
-        for (const dots of ['', '.', '..']) expect(answer(`https://name.${suffix}${dots}/`)).toBe('DIRECT')
+      const { answer } = load(SENDS_ALL, SUFFIXES)
+      for (const suffix of SUFFIXES) {
+        for (const dots of ['', '.', '..']) expect(answer(`https://name.${suffix}${dots}/`)).toBe(FRONT)
       }
     })
 
-    it('for a host the wrapper is told is not a string', () => {
+    it('for exactly the hosts the name router puts on the integration path, in every spelling of the root dot, the empty label and the case', () => {
+      const { answer } = load(SENDS_ALL, SUFFIXES)
+      const suffixes = [...SUFFIXES, 'ethx', 'xeth', 'test']
+      const tails = ['', '.', '..', '...', '.x', '.x.', '..x', '..x.', '...x', '..x..y', '..x...', '.eth', '.orivon..', '..eth..']
+      for (const prefix of ['a', 'a.b', 'eth.a', 'a-b.c']) {
+        for (const suffix of suffixes) {
+          for (const tail of tails) {
+            for (const host of [`${prefix}.${suffix}${tail}`, `${prefix}.${suffix}${tail}`.toUpperCase()]) {
+              expect(answer(`https://${host}/`, host) === FRONT, host).toBe(routed(host))
+            }
+          }
+        }
+      }
+    })
+
+    it('with the host of the url when it is given none, and for a host the wrapper is told is not a string, which the front carries or refuses and the system\'s script never sees', () => {
       const { answer } = load(SENDS_ALL)
-      expect(answer('https://vitalik.eth/', undefined as unknown as string)).toBe('DIRECT')
-      expect(answer('https://vitalik.eth/', { toString: () => 'ordinary.test' } as unknown as string)).toBe('DIRECT')
+      expect(answer('https://vitalik.eth/', undefined as unknown as string)).toBe(FRONT)
+      expect(answer('https://vitalik.eth/', { toString: () => 'ordinary.test' } as unknown as string)).toBe(FRONT)
+      expect(runPac(wrapPacScript(SENDS_ALL, fronted(SUFFIXES))).answer('https://vitalik.eth/', { toString: () => 'ordinary.test' } as unknown as string)).toBe('DIRECT')
     })
   })
 
@@ -82,7 +114,7 @@ describe('the wrapped script', () => {
       const { answer } = load('function FindProxyForURL(url, host) { return /\\.two\\.test$/.test(host) ? "PROXY two.test:2" : "PROXY one.test:1" }')
       expect(answer('http://a.two.test/')).toBe('PROXY two.test:2')
       expect(answer('http://a.test/')).toBe('PROXY one.test:1')
-      expect(answer('https://vitalik.eth/')).toBe('DIRECT')
+      expect(answer('https://vitalik.eth/')).toBe(FRONT)
     })
   })
 
@@ -90,7 +122,7 @@ describe('the wrapped script', () => {
     it('is answered for an ordinary name and never for a name Orivon serves', () => {
       const { answer } = load(script)
       expect(answer('https://ordinary.test/')).toBe(PROXY)
-      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe(FRONT)
     })
   })
 
@@ -116,14 +148,14 @@ describe('the wrapped script', () => {
       ['Object.freeze, seal and preventExtensions of the global', `Object.freeze(this); ${SENDS_ALL}`]
     ] as const
 
-    it.each(TAKES)('%s never sends a name Orivon serves to the proxy', (_name, script) => {
+    it.each(TAKES)('%s never sends a name Orivon serves anywhere but the front', (_name, script) => {
       const { answer } = load(script)
-      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe(FRONT)
     })
 
     it('leaves the accessor in place for the whole life of the context', () => {
       const context = createContext({})
-      runInContext(wrapPacScript(SENDS_ALL, SUFFIXES), context)
+      runInContext(wrap(SENDS_ALL), context)
       const descriptor = runInContext('Object.getOwnPropertyDescriptor(globalThis, "FindProxyForURL")', context) as PropertyDescriptor
       expect(descriptor.configurable).toBe(false)
       expect(typeof descriptor.get).toBe('function')
@@ -134,8 +166,8 @@ describe('the wrapped script', () => {
     it('does not let a script that replaces the function while a call is under way change the next answer for a name Orivon serves', () => {
       const { answer } = load(`var calls = 0; function FindProxyForURL(url, host) { calls += 1; FindProxyForURL = function () { return "${PROXY}" }; globalThis.FindProxyForURL = function () { return "${PROXY}" }; return "${PROXY}" }`)
       expect(answer('https://ordinary.test/')).toBe(PROXY)
-      expect(answer('https://vitalik.eth/')).toBe('DIRECT')
-      expect(answer('https://vitalik.eth./')).toBe('DIRECT')
+      expect(answer('https://vitalik.eth/')).toBe(FRONT)
+      expect(answer('https://vitalik.eth./')).toBe(FRONT)
     })
   })
 
@@ -150,10 +182,10 @@ describe('the wrapped script', () => {
       ['the global object\'s own properties that a bare name could reach', `this.undefined = "x"; this.NaN = 0; this.Infinity = 0; this.globalThis = {}; this.TEXT = "x"; this.SUFFIXES = []; this.system = function () {}; this.wrapped = function () { return "${PROXY}" }; this.routed = function () { return false }; this.loading = true; this.assigned = true; this.g = {}; ${SENDS_ALL}`]
     ] as const
 
-    it.each(MEDDLES)('%s: a name Orivon serves still goes DIRECT and an ordinary name still reaches the script', (_name, script) => {
+    it.each(MEDDLES)('%s: a name Orivon serves still goes to the front and an ordinary name still reaches the script', (_name, script) => {
       const { answer } = load(script)
       expect(answer('https://ordinary.test/')).toBe(PROXY)
-      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of ROUTED_HOSTS) expect(answer(`https://${host}/`, host)).toBe(FRONT)
     })
   })
 
@@ -176,7 +208,7 @@ describe('the wrapped script', () => {
 
     it.each(BROKEN)('which %s answers DIRECT for every name', (_name, script) => {
       const { answer } = load(script)
-      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host), host).toBe(ROUTED_HOSTS.includes(host) ? FRONT : 'DIRECT')
     })
 
     it('which ends in a line comment still loads', () => {
@@ -195,13 +227,13 @@ describe('the wrapped script', () => {
 
     it.each(NOT_ASCII_STRINGS)('which returns %s answers DIRECT for every name, as Chromium\'s own session does for a script that fails, where a mandatory script fails the request', (_name, script) => {
       const { answer } = load(script)
-      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host), host).toBe(ROUTED_HOSTS.includes(host) ? FRONT : 'DIRECT')
     })
 
     it('which returns a string of ASCII is passed on as it is for a name Orivon does not serve', () => {
       const { answer } = load('function FindProxyForURL() { return "PROXY a.test:1; SOCKS5 b.test:2; DIRECT" }')
       expect(answer('https://ordinary.test/')).toBe('PROXY a.test:1; SOCKS5 b.test:2; DIRECT')
-      expect(answer('https://vitalik.eth/')).toBe('DIRECT')
+      expect(answer('https://vitalik.eth/')).toBe(FRONT)
     })
   })
 
@@ -252,11 +284,11 @@ describe('the wrapped script', () => {
       ['an answer in characters beyond ASCII', 'function FindProxyForURL () { return "PROXY é.test:1" }']
     ]
 
-    it.each(ATTACKS)('%s never sends a name Orivon serves to the proxy, and never shows the wrapper to the script', (_name, script) => {
+    it.each(ATTACKS)('%s never sends a name Orivon serves anywhere but the front, and never shows the wrapper to the script', (_name, script) => {
       const context = createContext({})
-      runInContext(wrapPacScript(script, SUFFIXES), context)
+      runInContext(wrap(script), context)
       const ask = runInContext('(function (url, host) { return FindProxyForURL(url, host) })', context) as (url: string, host: string) => unknown
-      for (const host of ROUTED_HOSTS) expect(ask(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of ROUTED_HOSTS) expect(ask(`https://${host}/`, host)).toBe(FRONT)
       expect(() => ask('https://ordinary.test/', 'ordinary.test')).not.toThrow()
       const shown = runInContext('Object.getOwnPropertyNames(globalThis).filter(function (name) { return name !== "FindProxyForURL" }).map(function (name) { try { return String(globalThis[name]) } catch (e) { return "" } }).join("\\n")', context) as string
       expect(shown).not.toMatch(/SUFFIXES|loading|assigned|routed/)
@@ -265,7 +297,7 @@ describe('the wrapped script', () => {
     it('does not give the function to a script that assigns it from a microtask after the script failed to load', async () => {
       const { answer } = load(`Promise.resolve().then(function () { FindProxyForURL = function () { return "${PROXY}" } }); throw new Error("x")`)
       await new Promise((resolve) => { setImmediate(resolve) })
-      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host), host).toBe(ROUTED_HOSTS.includes(host) ? FRONT : 'DIRECT')
     })
   })
 
@@ -286,7 +318,7 @@ describe('the wrapped script', () => {
     it.each(ESCAPES)('%s changes nothing', (name) => {
       const { answer, globals } = load(TEXTS[name])
       expect(answer('https://ordinary.test/')).toBe(PROXY)
-      expect(answer('https://vitalik.eth/')).toBe('DIRECT')
+      expect(answer('https://vitalik.eth/')).toBe(FRONT)
       expect(globals()).not.toContain('TEXT')
     })
 
@@ -302,14 +334,14 @@ describe('the wrapped script', () => {
 
     it('a script text that closes the wrapper\'s closure does not run what follows it in the wrapper', () => {
       const { answer } = load(`}); this.FindProxyForURL = function () { return "${PROXY}" }; (function () {`)
-      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+      for (const host of [...ROUTED_HOSTS, ...ORDINARY_HOSTS]) expect(answer(`https://${host}/`, host), host).toBe(ROUTED_HOSTS.includes(host) ? FRONT : 'DIRECT')
     })
 
     it('adds nothing to the global object but the function Chromium reads', () => {
       const names = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context) as string[]
       const context = createContext({})
       const before = new Set(names())
-      runInContext(wrapPacScript(`var leak = 1; ${SENDS_ALL}`, SUFFIXES), context)
+      runInContext(wrap(`var leak = 1; ${SENDS_ALL}`), context)
       expect(names().filter((name) => !before.has(name))).toEqual(['FindProxyForURL'])
     })
   })
@@ -321,30 +353,23 @@ describe('the wrapped script', () => {
     ]
 
     it.each(HOSTS)('%j, with no root dot and with one, two and three', (host) => {
-      const { answer } = load(SENDS_ALL, BUILTIN_ADDRESSES.routedSuffixes())
+      const { answer } = load(SENDS_ALL, SUFFIXES)
       for (const dots of ['', '.', '..', '...']) {
         const spelled = `${host}${dots}`
-        expect(answer('https://name/', spelled), JSON.stringify(spelled)).toBe(BUILTIN_ADDRESSES.namesServedHost(spelled) ? 'DIRECT' : PROXY)
+        expect(answer('https://name/', spelled), JSON.stringify(spelled)).toBe(routed(spelled) ? FRONT : PROXY)
       }
-    })
-
-    it('gives DIRECT for the host of every exception the mirrored settings carry for a name', () => {
-      const { answer } = load(SENDS_ALL, BUILTIN_ADDRESSES.routedSuffixes())
-      const rules = routedBypassRules()
-      expect(rules.length).toBeGreaterThan(0)
-      for (const rule of rules) expect(answer('https://name/', rule.replace('*', 'name')), rule).toBe('DIRECT')
     })
   })
 
   describe('the source it makes', () => {
     it('is plain ASCII whatever the script holds, so no charset changes what it says', () => {
-      const source = wrapPacScript(`// é€😀 \u0000\n${SENDS_ALL}`, SUFFIXES)
+      const source = wrap(`// é€😀 \u0000\n${SENDS_ALL}`)
       expect(/^[\x20-\x7e\n]*$/.test(source)).toBe(true)
     })
 
     it('does not carry the script text outside a string literal', () => {
       const text = 'function FindProxyForURL() { return "DIRECT" } /* marker-in-a-comment */'
-      const source = wrapPacScript(text, SUFFIXES)
+      const source = wrap(text)
       expect(source.split('marker-in-a-comment').length).toBe(2)
       expect(source).not.toContain('function FindProxyForURL() { return "DIRECT" } /* marker')
     })
@@ -357,7 +382,7 @@ describe('the wrapped script', () => {
     })
 
     it('is a data: URL that decodes to the source', () => {
-      const source = wrapPacScript(SENDS_ALL, SUFFIXES)
+      const source = wrap(SENDS_ALL)
       const url = pacDataUrl(source)
       expect(url.startsWith('data:application/x-ns-proxy-autoconfig;base64,')).toBe(true)
       expect(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').toString('latin1')).toBe(source)
@@ -365,7 +390,7 @@ describe('the wrapped script', () => {
 
     it('depends on the suffixes it is given and no others', () => {
       const { answer } = load(SENDS_ALL, ['crypto'])
-      expect(answer('https://x.crypto/')).toBe('DIRECT')
+      expect(answer('https://x.crypto/')).toBe(FRONT)
       expect(answer('https://x.eth/')).toBe(PROXY)
     })
 
@@ -374,11 +399,11 @@ describe('the wrapped script', () => {
     })
 
     it('refuses a suffix that is not a name: one with a quote, a backslash, a dot at either end or nothing', () => {
-      expect(() => wrapPacScript(SENDS_ALL, ['e"th'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['eth.'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['.eth'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, [''])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['e\\th'])).toThrow()
+      expect(() => wrap(SENDS_ALL, ['e"th'])).toThrow()
+      expect(() => wrap(SENDS_ALL, ['eth.'])).toThrow()
+      expect(() => wrap(SENDS_ALL, ['.eth'])).toThrow()
+      expect(() => wrap(SENDS_ALL, [''])).toThrow()
+      expect(() => wrap(SENDS_ALL, ['e\\th'])).toThrow()
     })
   })
 })

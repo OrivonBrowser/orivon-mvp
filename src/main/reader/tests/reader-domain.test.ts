@@ -27,7 +27,7 @@ function setup (tunnelChoice?: 'nym' | 'socks5' | 'direct') {
   }
   const domain = readerDomain({ articles, settings: settings as never, ownerOf: (contents) => (contents as unknown as { known?: boolean }).known === true ? owner : undefined })
   const ask = (command: unknown, known = true): unknown => domain.handle(command, { page: 'reader', contents: { known } as never })
-  return { articles, window, settings, calls, ask }
+  return { articles, window, settings, calls, ask, tabs: owner.tabs }
 }
 
 describe('the reader domain', () => {
@@ -64,6 +64,16 @@ describe('the reader domain', () => {
       expect(s.ask({ type: 'open', index: 0 })).toEqual({ ok: true })
       expect(s.calls[0]).toBe(`open https://one.test/ via ${choice}`)
     }
+  })
+
+  it('opens a link of an article read from a website open through an app\'s tunnel in that website\'s session', () => {
+    const s = setup()
+    const source = { partition: 'orivon-route-tab-1' }
+    const openBlobTab = vi.fn(() => 'new')
+    Object.assign(s.tabs, { record: (id: string) => id === 'a' ? source : { reader: { source: 'a' } }, openBlobTab })
+    s.articles.set(s.window, ARTICLE, linkTable(ARTICLE), 'a')
+    expect(s.ask({ type: 'open', index: 0 })).toEqual({ ok: true })
+    expect(openBlobTab).toHaveBeenCalledWith('https://one.test/', 'orivon-route-tab-1', false, undefined, undefined, { origin: '', partition: 'orivon-route-tab-1' })
   })
 
   it('opens a link by its index, beside the reader, and by nothing else', () => {

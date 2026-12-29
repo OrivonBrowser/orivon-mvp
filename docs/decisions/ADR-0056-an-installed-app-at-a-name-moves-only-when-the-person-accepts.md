@@ -1,6 +1,6 @@
 # ADR-0056: An installed app at a name moves to new content only when the person accepts; a judged level counts only at the domain its manifest names
 
-- **Status:** accepted. The check intervals are amended by `d-0754`: at most every 30 seconds on a visit, every 5 minutes for an open tab, and the name is asked, not the verifier's record of it.
+- **Status:** accepted. Amended by [`ADR-0147`](ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists. Amended below: an installed app follows the record it was installed from. The check intervals are amended by `d-0754`: at most every 30 seconds on a visit, every 5 minutes for an open tab, and the name is asked, not the verifier's record of it.
 - **Date:** 2026-10-05
 - **Type:** security
 - **Decided by:** AI recommendation accepted by default (the open questions on the plan stand on
@@ -17,7 +17,8 @@ at until the person accepts a newer one. Orivon notices a moved name when the pe
 manifest, and the bundle only after the person says yes. An update is **verified** when the chosen
 Web3 Score provider has an evaluation for exactly the new CID (any level), the pinned CID's
 evaluation, if it has one, is not higher, the new version is above the version floor, the new
-manifest's `domain` equals the origin's host, and the pointers verify. A verified update asks
+manifest's `domain` equals the origin's host, the pointers verify, and no provider the person has
+on warns about the new content (a warning is named in every question about the version). A verified update asks
 "Do you want to switch to the new version?" with Yes and Not now. Any other update is a notice
 with a reason and no Yes; the key icon offers **Trust & Force update**, which confirms and lists
 the grants and data it hands over. Grants and data carry over: the origin is the same.
@@ -26,6 +27,16 @@ the grants and data it hands over. Grants and data carry over: the origin is the
 only at the host its manifest names. A mismatched or missing `domain` makes the app unverified,
 never refused. A manifest identical to the pinned one whose bundle hash is also equal moves the
 pin with no prompt.
+
+## Amendment: An installed app follows the record it was installed from
+
+A name can carry several records that each lead to content: its owner's contenthash, `content.ipfs` and `content.bzz`. The pin
+of an app installed at a name records the text record the bundle came from, and none when it came from the owner's contenthash.
+Every later look at the name (a visit, an open tab's check, the apply of an offer) reads that record and no other, so the
+record that moves is the only one that can offer an update, and a change to another record of the name, or to the person's
+choice of source for the site, offers nothing. When the record is gone, nothing is offered and the version in use keeps running.
+An offer from a text record says so in its question: "This version comes from its content.ipfs record." A pin with no record
+means the owner's contenthash; for an app reached at an `ipns://` address that is the first of the address's DNSLink values.
 
 ## Context
 Ported apps opened at their content address, so a new build was a new origin with no grants or

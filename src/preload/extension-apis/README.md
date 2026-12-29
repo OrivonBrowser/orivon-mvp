@@ -1,27 +1,25 @@
 # `src/preload/extension-apis/`: Orivon's own `chrome.*` namespaces
 
 **What lives here.** The registry of namespaces Orivon adds to `chrome.*` in an extension's own
-context (`apis.ts`), the type of what the library's renderer seam hands them (`crx.d.ts`), and
-`register.ts`, which gives the list to the library's preload. Tied to Electron, entirely: every
+context (`apis.ts`) and the type of what each is handed (`crx.d.ts`). Tied to Electron, entirely: every
 entry runs in an extension page or service worker's main world.
 
-**What it depends on.** The type `chrome` (`@types/chrome`) and
-[`vendor/electron-chrome-extensions`](../../../vendor/electron-chrome-extensions/)'s
-`src/renderer/extras.ts`, from `register.ts` only.
+**What it depends on.** The type `chrome` (`@types/chrome`). [`../extension-platform/`](../extension-platform/)
+runs the list after its own namespaces.
 
 **What it must never import.** Anything from `src/main/`, `src/broker/` or `src/contracts/`, and
 no module at all from an entry in `apis.ts` (see below).
 
 ## Design notes
 
-**Each entry is one self-contained function.** The library runs an entry with
+**Each entry is one self-contained function.** The preload runs an entry with
 `contextBridge.executeInMainWorld({ func })`, which sends the function's source text and nothing
 else: an import, a helper in the same file or any outer identifier is a `ReferenceError` in the
 page. `tests/self-contained.test.ts` rebuilds every entry from `fn.toString()` against a fake
 `__crx` and expects it to define at least one namespace without throwing.
 
 **Constants live here too.** `declarative-net-request.ts` and `web-request.ts` add the constants and
-enums the library's namespace of the same name lacks, because an extension reads them while its
+enums the namespace of the same name lacks, because an extension reads them while its
 service worker loads (a blocker builds its listener filter from `webRequest.ResourceType` and sizes
 its regex rules from `MAX_NUMBER_OF_REGEX_RULES`). Their values come from the engine
 (`vendor/firefox-dnr/src/dnr-limits.mjs` and `src/main/extensions/dnr/types.ts`), and their tests
@@ -48,10 +46,11 @@ asked once through `runtime.takeInstalled`).
 **`side-panel.ts`** defines `chrome.sidePanel` only when the manifest declares the permission, with strict
 calls (a rejection carries main's own message) and the `onOpened` and `onClosed` events. It sends no claim of user
 activation: this entry runs in the extension's own world, where such a claim can be forged, so main decides from the
-input the browser itself saw (`src/main/extensions/side-panel-gesture.ts`).
+input the browser itself saw (`src/main/extensions/side-panel-gesture.ts`). `permissions.ts` does send the claim,
+and main requires that same input besides it before it raises the sheet.
 
 **What an entry may use.** `globalThis.__crx` (`crx.d.ts`): `declares(permission)`, `call(name)`
 for a main-side handler, `event(name)` for an event main routes, and `define(ns, build)`. Whether
 a permission is granted is main's answer; `declares` only says the manifest asks for it.
-`__crx` and the library's `electron` bridge are deleted, and `chrome` is locked, after the last
+`__crx` and the setup's bridge are deleted, and `chrome` is locked, after the last
 entry has run.

@@ -19,8 +19,9 @@ import type {
   OnCompletedListenerDetails, OnErrorOccurredListenerDetails, OnHeadersReceivedListenerDetails,
   OnResponseStartedListenerDetails, OnSendHeadersListenerDetails
 } from 'electron'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { composeWebRequest } from './web-request-compose.js'
-import type { OrderedHandler } from './web-request-compose.js'
+import type { FailedPart, OrderedHandler } from './web-request-compose.js'
 
 /** Registered last among an event's handlers, when nothing else about
  * order matters: the verifier's partition stamp and the granted-origin CSP
@@ -66,6 +67,25 @@ export type ObserverHandler<Details> = (details: Details) => void
  * stamp, the granted-origin CSP) is free to ignore the return value. */
 export interface WebRequestHandlerHandle {
   readonly remove: () => void
+}
+
+/** The eight events of a session's `webRequest`, by the name Electron gives each. */
+export type WebRequestEventName = 'onBeforeRequest' | 'onBeforeSendHeaders' | 'onHeadersReceived' | 'onSendHeaders' | 'onResponseStarted' | 'onBeforeRedirect' | 'onCompleted' | 'onErrorOccurred'
+
+/** The events of a session that one module sets with Electron's own calls (the embed session, the internal-pages session, an isolated web context). */
+const reserved = new WeakMap<Session, ReadonlySet<WebRequestEventName>>()
+
+const isReserved = (target: Session, event: WebRequestEventName): boolean => reserved.get(target)?.has(event) === true
+
+/**
+ * Says that one module sets Electron's own listeners for `events` of `target`'s `webRequest` directly, because nothing else
+ * is meant to touch them. The owner still keeps the handlers registered for those events, but never calls Electron for them
+ * again: a handler added or taken away later (a guard that follows a setting) would otherwise replace the listener that module
+ * set, and a handler kept this way is never run, so the module makes any test of its own. Every other event of the session is
+ * left to the owner. Call it before that module's own registration, naming exactly the events it sets.
+ */
+export function reserveWebRequest (target: Session, events: readonly WebRequestEventName[]): void {
+  reserved.set(target, new Set([...(reserved.get(target) ?? []), ...events]))
 }
 
 /** Settles when the request may be offered to the handlers; undefined when it may at once. */
@@ -167,8 +187,8 @@ function makeObserverEvent<Details extends { readonly url: string }> (
       filter: unionFilter(list.map((h) => h.filter)),
       listener: (details) => {
         for (const handler of list.slice()) {
-          if (!handler.matches(details.url)) continue
           try {
+            if (!handler.matches(details.url)) continue
             handler.run(details)
           } catch (error) {
             console.error(`[web-request-owner] an ${event} handler failed`, error)
@@ -184,10 +204,17 @@ function makeOwner (target: Session): WebRequestOwner {
   const beforeRequest: Array<Registered<OnBeforeRequestListenerDetails, CallbackResponse>> = []
   const beforeSendHeaders: Array<Registered<OnBeforeSendHeadersListenerDetails, RequestHeadersResult>> = []
   const headersReceived: Array<Registered<OnHeadersReceivedListenerDetails, ResponseHeadersResult>> = []
+  // A handler's address test that throws is asked anyway (`web-request-compose.ts`), on every request the filter lets in: its lines are bounded, and name the failure by a closed word.
+  const testFailed = createCancelLog('[web-request-owner] the address test of a handler failed, so the handler was asked anyway')
+  const failed = (event: string) => (error: unknown, order: number, part?: FailedPart): void => {
+    if (part === 'matches') testFailed(error, `${event}, order ${String(order)}`)
+    else logHandlerError(event, error, order)
+  }
 
   let hold: BeforeRequestHold | undefined
 
   function registerBeforeRequest (): void {
+    if (isReserved(target, 'onBeforeRequest')) return
     if (beforeRequest.length === 0 && hold === undefined) {
       target.webRequest.onBeforeRequest(null)
       return
@@ -195,32 +222,30 @@ function makeOwner (target: Session): WebRequestOwner {
     const filter = hold === undefined ? unionFilter(beforeRequest.map((h) => h.filter)) : { urls: ['<all_urls>'] }
     target.webRequest.onBeforeRequest(filter, (details, callback) => {
       const seed: CallbackResponse = {}
-      const compose = async (): Promise<CallbackResponse> => await composeWebRequest(beforeRequest, details, details.url, seed, requestCancelledOrRedirected, (error, handlerOrder) => {
-        logHandlerError('onBeforeRequest', error, handlerOrder)
-      })
+      const compose = async (): Promise<CallbackResponse> => await composeWebRequest(beforeRequest, details, details.url, seed, requestCancelledOrRedirected, failed('onBeforeRequest'))
       const held = hold?.(details)
       ;(held === undefined ? compose() : held.then(compose)).then((result) => { callback(result === seed ? {} : result) }, (error: unknown) => {
+        // Composing never rejects; a request the chain could not answer is not let through.
         logHandlerError('onBeforeRequest', error, -1)
-        callback({})
+        callback({ cancel: true })
       })
     })
   }
 
   function registerBeforeSendHeaders (): void {
+    if (isReserved(target, 'onBeforeSendHeaders')) return
     if (beforeSendHeaders.length === 0) {
       target.webRequest.onBeforeSendHeaders(null)
       return
     }
     target.webRequest.onBeforeSendHeaders(unionFilter(beforeSendHeaders.map((h) => h.filter)), (details, callback) => {
       const seed: RequestHeadersResult = { requestHeaders: details.requestHeaders }
-      composeWebRequest(beforeSendHeaders, details, details.url, seed, cancelled, (error, handlerOrder) => {
-        logHandlerError('onBeforeSendHeaders', error, handlerOrder)
       // A result identical to `seed` (no handler that ran produced a new
       // object) answers with a bare `{}`, never a seeded header set --
       // README.md's Design notes: a `{}` answer leaves Electron's own
       // request untouched, while resending `requestHeaders` as data (even
       // unchanged) is Electron's signal to REPLACE them.
-      }).then((result: RequestHeadersResult) => { callback(result === seed ? {} : result) }, (error: unknown) => {
+      composeWebRequest(beforeSendHeaders, details, details.url, seed, cancelled, failed('onBeforeSendHeaders')).then((result: RequestHeadersResult) => { callback(result === seed ? {} : result) }, (error: unknown) => {
         logHandlerError('onBeforeSendHeaders', error, -1)
         callback({})
       })
@@ -228,19 +253,18 @@ function makeOwner (target: Session): WebRequestOwner {
   }
 
   function registerHeadersReceived (): void {
+    if (isReserved(target, 'onHeadersReceived')) return
     if (headersReceived.length === 0) {
       target.webRequest.onHeadersReceived(null)
       return
     }
     target.webRequest.onHeadersReceived(unionFilter(headersReceived.map((h) => h.filter)), (details, callback) => {
       const seed: ResponseHeadersResult = { responseHeaders: details.responseHeaders ?? {} }
-      composeWebRequest(headersReceived, details, details.url, seed, cancelled, (error, handlerOrder) => {
-        logHandlerError('onHeadersReceived', error, handlerOrder)
       // Same "unchanged -> bare {}" rule as onBeforeSendHeaders above: a
       // response whose `details.responseHeaders` was undefined must not be
       // answered with an explicit empty header set, which Electron reads as
       // "strip everything" rather than "nothing to say."
-      }).then((result: ResponseHeadersResult) => { callback(result === seed ? {} : result) }, (error: unknown) => {
+      composeWebRequest(headersReceived, details, details.url, seed, cancelled, failed('onHeadersReceived')).then((result: ResponseHeadersResult) => { callback(result === seed ? {} : result) }, (error: unknown) => {
         logHandlerError('onHeadersReceived', error, -1)
         callback({})
       })
@@ -250,22 +274,27 @@ function makeOwner (target: Session): WebRequestOwner {
   const { webRequest } = target
   return {
     onSendHeaders: makeObserverEvent<OnSendHeadersListenerDetails>('onSendHeaders', (r) => {
+      if (isReserved(target, 'onSendHeaders')) return
       if (r === null) webRequest.onSendHeaders(null)
       else webRequest.onSendHeaders(r.filter, r.listener)
     }),
     onResponseStarted: makeObserverEvent<OnResponseStartedListenerDetails>('onResponseStarted', (r) => {
+      if (isReserved(target, 'onResponseStarted')) return
       if (r === null) webRequest.onResponseStarted(null)
       else webRequest.onResponseStarted(r.filter, r.listener)
     }),
     onBeforeRedirect: makeObserverEvent<OnBeforeRedirectListenerDetails>('onBeforeRedirect', (r) => {
+      if (isReserved(target, 'onBeforeRedirect')) return
       if (r === null) webRequest.onBeforeRedirect(null)
       else webRequest.onBeforeRedirect(r.filter, r.listener)
     }),
     onCompleted: makeObserverEvent<OnCompletedListenerDetails>('onCompleted', (r) => {
+      if (isReserved(target, 'onCompleted')) return
       if (r === null) webRequest.onCompleted(null)
       else webRequest.onCompleted(r.filter, r.listener)
     }),
     onErrorOccurred: makeObserverEvent<OnErrorOccurredListenerDetails>('onErrorOccurred', (r) => {
+      if (isReserved(target, 'onErrorOccurred')) return
       if (r === null) webRequest.onErrorOccurred(null)
       else webRequest.onErrorOccurred(r.filter, r.listener)
     }),

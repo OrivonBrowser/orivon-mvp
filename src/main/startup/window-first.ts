@@ -52,11 +52,13 @@ export function startTail (steps: TailSteps): Promise<TailOutcome> {
 /**
  * Ends the start: waits for the tail and for the first window to exist, fills the window (the restored session, the
  * addresses on the command line, What's new, the other windows), and only then lets a second launch be answered, so it never
- * meets a window with no tabs or opens a second one. A start that failed before its window existed still lets a launch in;
+ * meets a window with no tabs or opens a second one. A start that failed before its window existed still lets a launch in, and calls `noWindow`;
  * one that ended the process answers no launch queued behind it.
  */
-export async function endStart (tail: Promise<TailOutcome>, firstWindow: Promise<{ readonly fill: () => Promise<void> }>, started: () => void): Promise<void> {
+export async function endStart (tail: Promise<TailOutcome>, firstWindow: Promise<{ readonly fill: () => Promise<void> }>, started: () => void, noWindow: () => void = () => {}): Promise<void> {
   let stopped = false
+  // No window will show: what waits for one (./after-window.ts) is run now, ahead of the tail, whose gate waits for it.
+  firstWindow.catch(() => { noWindow() })
   try {
     const [outcome, window] = await Promise.all([tail, firstWindow])
     stopped = outcome.stopped

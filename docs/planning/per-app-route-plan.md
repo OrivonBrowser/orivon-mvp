@@ -24,8 +24,8 @@ names, so another kind of provider plugs in later without changing a caller.
   (`src/protocols/swarm-node/node-net.ts`), so they stay as they are.
 - **T20** (`docs/architecture/security-model.md`). Every `orivon.net` entry point asks the
   default session whether a proxy applies (`src/broker/transport/proxy-probe.ts`,
-  `policy/proxy-guard.ts`) and is `denied` unless the answer is `DIRECT`. That includes loopback
-  listens. Unit tests: `src/broker/tests/net-proxy-guard.test.ts`.
+  `policy/proxy-guard.ts`) and is `denied` unless the answer is `DIRECT`. A TCP listener on
+  loopback alone is not refused. Unit tests: `src/broker/tests/net-proxy-guard.test.ts`.
 - **An installed app's session.** `partitionFor(origin)` (`src/broker/grants/origin-hash.ts:76`).
   `protocol.handle` on it (`src/loader/electron/serve.ts:365-379`) serves same-origin files from
   the pin and sends every other `https` request to `reach`

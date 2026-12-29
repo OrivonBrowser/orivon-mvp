@@ -1,7 +1,8 @@
 import { writeFileSync } from 'node:fs'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LocalFileApps, MAX_RECORDED_FILES, installLocalFileApps, isRecordedLocalFile, isRecordedLocalPath, isUnrecordedLocalFile } from '../local-file-apps.js'
 
@@ -103,6 +104,34 @@ describe('the installed record, as the rest of the shell asks it', () => {
     expect(isRecordedLocalFile(SIBLING)).toBe(false)
     expect(isRecordedLocalPath('/home/u/notes/app.html')).toBe(true)
     expect(isRecordedLocalPath('/home/u/notes/other.html')).toBe(false)
+  })
+})
+
+describe('isRecordedLocalPath -- one file, however its name is spelled', () => {
+  const record = (key: string): void => {
+    const apps = new LocalFileApps(path)
+    expect(apps.add(key)).toBe(true)
+    installLocalFileApps(apps)
+  }
+
+  it('matches a key that encodes characters a path holds as they are', () => {
+    record(`${pathToFileURL(join(dir, 'x')).href.slice(0, -1)}a%2Cb%40c.html`)
+    expect(isRecordedLocalPath(join(dir, 'a,b@c.html'))).toBe(true)
+    expect(isRecordedLocalPath(join(dir, 'a,b.html'))).toBe(false)
+  })
+
+  it('takes no account of case or Unicode form where the file system takes none', () => {
+    record(pathToFileURL(join(dir, 'Caf\u00e9.html')).href)
+    expect(isRecordedLocalPath(join(dir, 'CAFE\u0301.html'), 'darwin')).toBe(true)
+    expect(isRecordedLocalPath(join(dir, 'CAF\u00c9.html'), 'win32')).toBe(true)
+    expect(isRecordedLocalPath(join(dir, 'CAF\u00c9.html'), 'linux')).toBe(false)
+  })
+
+  it('follows a linked folder to the file it holds', async () => {
+    await mkdir(join(dir, 'real'))
+    await symlink(join(dir, 'real'), join(dir, 'link'))
+    record(pathToFileURL(join(dir, 'real', 'app.html')).href)
+    expect(isRecordedLocalPath(join(dir, 'link', 'app.html'))).toBe(true)
   })
 })
 

@@ -3,7 +3,7 @@
 import { faviconElement } from '../../icons.js'
 import { h } from '../../pages/shared/dom.js'
 import { viewIcon } from './view-icons.js'
-import { chevronDownIcon, puzzleIcon } from '../../pages/shared/icons.js'
+import { agentIcon, chevronDownIcon, puzzleIcon } from '../../pages/shared/icons.js'
 import type { GuestMeta, ViewMeta } from './shown.js'
 
 export interface Picker {
@@ -15,6 +15,10 @@ export interface Picker {
 }
 
 interface Choice { id: string, title: string, icon: () => Element }
+
+/** The mark of an entry Orivon does not draw: the AI agent's own, an extension's icon, or the generic one. */
+const guestMark = (entry: { readonly id: string, readonly icon?: string | undefined }): Element =>
+  entry.id.startsWith('ai:') ? agentIcon() : entry.icon === undefined ? puzzleIcon() : faviconElement(entry.icon)
 
 /** `toggled` hears the list open and close, so main can lift a view that would cover it. */
 export function createPicker (choose: (id: string) => void, toggled: (open: boolean) => void = () => {}): Picker {
@@ -100,9 +104,9 @@ export function createPicker (choose: (id: string) => void, toggled: (open: bool
       const entries = guest !== null && !guests.some((entry) => entry.id === guest.id) ? [...guests, guest] : guests
       choices = [
         ...views.map((view): Choice => ({ id: view.id, title: view.title, icon: () => viewIcon(view.icon) })),
-        ...entries.map((entry): Choice => ({ id: entry.id, title: entry.title, icon: () => entry.icon === undefined ? puzzleIcon() : faviconElement(entry.icon) }))
+        ...entries.map((entry): Choice => ({ id: entry.id, title: entry.title, icon: () => guestMark(entry) }))
       ]
-      const shown = choices.find((choice) => choice.id === now) ?? (guest === null ? choices[0] : { id: guest.id, title: guest.title, icon: () => guest.icon === undefined ? puzzleIcon() : faviconElement(guest.icon) })
+      const shown = choices.find((choice) => choice.id === now) ?? (guest === null ? choices[0] : { id: guest.id, title: guest.title, icon: () => guestMark(guest) })
       label.textContent = shown?.title ?? ''
       mark.replaceChildren(...(shown === undefined ? [] : [shown.icon()]))
       options.replaceChildren(...choices.map((choice, at) => {

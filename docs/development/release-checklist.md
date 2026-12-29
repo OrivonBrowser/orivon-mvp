@@ -241,7 +241,11 @@ forgotten.
 - [ ] **The eth canary is green on the release candidate** ([`scripts/ci/README.md`](../../scripts/ci/README.md) section
       The eth canary): run the workflow on the branch or `main` about to be tagged and read its table. A red row is a
       computer on which this release would open no `.eth` name; its release jobs speak of the previous release.
-- [ ] **The `.og` census is cut again, just before the tag:** `node scripts/data/og-census/run.mjs --validate` takes about an hour and replaces `src/protocols/og/census.json`; commit it ([`scripts/data/og-census/README.md`](../../scripts/data/og-census/README.md)).
+- [ ] **The test networks' checkpoints are under 14 days old.** `node scripts/data/refresh-eth-checkpoint.mjs --network sepolia --write`
+      and `--network hoodi`, then commit both files; they are the fallback and the age bound, since an install asks the
+      networks' beacon servers for a fresh one each time the host starts, and a release past that ships a network off
+      when those servers cannot be asked. No scheduled workflow proposes them.
+- [ ] **The `.og` census is cut again, just before the tag:** `node scripts/data/og-census/run.mjs --validate` takes about an hour and replaces `src/packages/og/integration/census.json`; commit it ([`scripts/data/og-census/README.md`](../../scripts/data/og-census/README.md)).
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the

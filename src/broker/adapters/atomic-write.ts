@@ -4,8 +4,12 @@
 // writer per process -- DebouncedWriter gives every async store that, and a
 // sync store is only ever called from its one owning object -- so the temp
 // name only needs to be unique per process, not per call.
+//
+// `groupNewFiles` (below) lets a caller make several writes durable together
+// for the files it names that did not exist: what it gives up is only for
+// those, and only if the computer itself stops before the group closes.
 
-import { closeSync, fsyncSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, openSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { open, rename, unlink } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
@@ -13,7 +17,79 @@ import { dirname } from 'node:path'
  * one, writes another profile's `profile.json` from whichever process the person is renaming or deleting it
  * from -- and a name shared between them would let one process's temp file collide with, or its failure
  * cleanup unlink, the other's. */
-const tmpPathFor = (path: string): string => `${path}.${String(process.pid)}.tmp`
+export const tmpPathFor = (path: string): string => `${path}.${String(process.pid)}.tmp`
+
+/** How many files or folders a closing group makes durable at once. */
+const GROUP_SYNCS_AT_ONCE = 8
+
+/** The open groups, each with the question that says which paths it may defer. */
+const openGroups = new Set<{ readonly defers: (path: string) => boolean }>()
+/** What the open groups have met, and whether each path was new then. Emptied when the last of them closes. */
+const metInGroup = new Map<string, boolean>()
+
+/** Whether this write of `path` is left for a group to make durable: decided the first time an open group meets the path, and kept until the last one closes. */
+function isDeferred (path: string): boolean {
+  const known = metInGroup.get(path)
+  if (known !== undefined) return known
+  if (![...openGroups].some((group) => group.defers(path))) return false
+  const isNew = !existsSync(path)
+  metInGroup.set(path, isNew)
+  return isNew
+}
+
+/**
+ * Opens a group. While one is open, `writeFileAtomic` of a path that `defers` accepts and that did not exist when a group first met it
+ * renames the temp file into place with neither fsync, so a reader and a crash of the process still see whole files; the path is remembered.
+ * A path that existed, and one no open group accepts, is written as always. Groups that overlap are one group: nothing is made durable until
+ * the last of them closes, which only lengthens the time the earlier one's files wait.
+ *
+ * Answers the function that closes it. The last close stops the remembering at once (a write after it is durable as always), then makes each
+ * remembered file durable once and each of their folders once, off the main thread, however often each was written, and answers how many files
+ * it made durable. A file that is gone is skipped, a failure is logged once and never thrown, and closing again does nothing.
+ *
+ * Name only files the next start can lose, or find empty, with no harm: if the computer stops before the close, such a file may be either.
+ */
+export function groupNewFiles (defers: (path: string) => boolean): () => Promise<number> {
+  const group = { defers }
+  openGroups.add(group)
+  return async () => {
+    if (!openGroups.delete(group) || openGroups.size > 0) return 0
+    const files = [...metInGroup].filter(([, isNew]) => isNew).map(([path]) => path)
+    metInGroup.clear()
+    return await makeDurable(files)
+  }
+}
+
+async function eachInTurn<T> (items: readonly T[], each: (item: T) => Promise<void>): Promise<void> {
+  const rest = items.values()
+  await Promise.all(Array.from({ length: GROUP_SYNCS_AT_ONCE }, async () => {
+    for (const item of rest) await each(item)
+  }))
+}
+
+async function makeDurable (files: readonly string[]): Promise<number> {
+  const folders = new Set<string>()
+  let synced = 0
+  const failures: unknown[] = []
+  await eachInTurn(files, async (path) => {
+    try {
+      // `r+`: Windows flushes only a handle opened for writing.
+      const handle = await open(path, 'r+')
+      try {
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+      synced += 1
+      folders.add(dirname(path))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') failures.push(error)
+    }
+  })
+  await eachInTurn([...folders], async (dir) => { await fsyncDirectoryAsync(dir).catch((error: unknown) => { failures.push(error) }) })
+  if (failures.length > 0) console.warn(`[files] ${String(failures.length)} of the files or folders of a group of writes could not be made durable: ${String(failures[0])}`)
+  return synced
+}
 
 /**
  * Windows answers a rename onto a file that another program holds open (antivirus, a backup, a sync client) with one of
@@ -72,12 +148,13 @@ function heldWait (error: unknown, tried: number, platform: NodeJS.Platform): nu
  * is, not even for the moment before a later chmod.
  */
 export function writeFileAtomic (path: string, text: string | Uint8Array, mode?: number): void {
+  const deferred = openGroups.size > 0 && isDeferred(path)
   const tmp = tmpPathFor(path)
   try {
     const fd = openSync(tmp, 'w', mode)
     try {
       writeFileSync(fd, text)
-      fsyncSync(fd)
+      if (!deferred) fsyncSync(fd)
     } finally {
       closeSync(fd)
     }
@@ -91,7 +168,7 @@ export function writeFileAtomic (path: string, text: string | Uint8Array, mode?:
     }
     throw error
   }
-  fsyncDirectory(dirname(path))
+  if (!deferred) fsyncDirectory(dirname(path))
 }
 
 /**

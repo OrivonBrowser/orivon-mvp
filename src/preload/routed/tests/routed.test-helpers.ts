@@ -45,6 +45,10 @@ export interface FakeSocket extends FetchRouteSocket {
   /** Pushes more bytes from the "peer"; `end()` closes its side. */
   push: (chunk: Uint8Array) => void
   end: () => void
+  /** The broker ending the socket under the page, as a revoked grant or a changed route does: the read side errors, and a write fails. */
+  fail: (error: unknown) => void
+  /** Makes every later write fail, with the read side left as it is: a socket the broker has closed that the page has not heard of yet. */
+  breakWrites: (error: unknown) => void
 }
 
 /**
@@ -52,7 +56,7 @@ export interface FakeSocket extends FetchRouteSocket {
  * `hold`, the readable stays open for `push`/`end` instead of closing.
  */
 export function fakeSocket (chunks: Uint8Array[], hold = false): FakeSocket {
-  const state = { written: [] as Uint8Array[], closed: false }
+  const state = { written: [] as Uint8Array[], closed: false, writeError: undefined as unknown }
   let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined
   const readable = new ReadableStream<Uint8Array>({
     start (controller) {
@@ -61,7 +65,12 @@ export function fakeSocket (chunks: Uint8Array[], hold = false): FakeSocket {
       if (!hold) controller.close()
     }
   })
-  const writable = new WritableStream<Uint8Array>({ write (chunk) { state.written.push(chunk) } })
+  const writable = new WritableStream<Uint8Array>({
+    write (chunk) {
+      if (state.writeError !== undefined) throw state.writeError
+      state.written.push(chunk)
+    }
+  })
   return {
     readable,
     writable,
@@ -73,7 +82,12 @@ export function fakeSocket (chunks: Uint8Array[], hold = false): FakeSocket {
     get closed () { return state.closed },
     get sent () { return state.written.map((c) => new TextDecoder().decode(c)).join('') },
     push: (chunk) => { controllerRef?.enqueue(chunk) },
-    end: () => { try { controllerRef?.close() } catch { /* already closed */ } }
+    end: () => { try { controllerRef?.close() } catch { /* already closed */ } },
+    fail: (error) => {
+      state.writeError ??= error
+      try { controllerRef?.error(error) } catch { /* already closed */ }
+    },
+    breakWrites: (error) => { state.writeError = error }
   }
 }
 
@@ -107,8 +121,8 @@ export function fakeTarget (opts: {
 }
 
 /** An OrivonError-shaped refusal, as `orivon.net` rejects with one. */
-export function refusal (code: string): Error {
-  return Object.assign(new Error(`orivon: ${code}`), { code })
+export function refusal (code: string, platformCode?: string): Error {
+  return Object.assign(new Error(`orivon: ${code}`), { code, ...(platformCode !== undefined && { platformCode }) })
 }
 
 export const OK_RESPONSE = bytes('HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\n\r\nhello')

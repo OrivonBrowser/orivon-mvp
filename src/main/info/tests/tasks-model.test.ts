@@ -29,7 +29,7 @@ describe('the task list', () => {
       [metric(10, 'Tab'), metric(11, 'Tab'), metric(12, 'Tab')],
       [page(10, 'app', 'mail.example', 't1'), page(11, 'extension', 'Ad filter'), page(12, 'internal', 'Settings', 't2')]
     )
-    expect(find(rows, 10)?.name).toBe('App: mail.example')
+    expect(find(rows, 10)?.name).toBe('Site: mail.example')
     expect(find(rows, 11)?.name).toBe('Extension: Ad filter')
     expect(find(rows, 12)?.name).toBe('Internal page: Settings')
   })
@@ -78,7 +78,7 @@ describe('the task list', () => {
 
   it('lists a tab with no process as not running, without memory, and leaves Orivon\'s own pages out', () => {
     const rows = buildTasks([metric(1, 'Browser')], [page(0, 'tab', 'Gone', 't9'), page(0, 'shell', ''), page(999, 'app', 'stale.example', 't8')])
-    expect(rows.map((row) => row.name)).toEqual(['Browser', 'Tab: Gone (not running)', 'App: stale.example (not running)'])
+    expect(rows.map((row) => row.name)).toEqual(['Browser', 'Tab: Gone (not running)', 'Site: stale.example (not running)'])
     expect(rows[1]).toMatchObject({ pid: 0, memoryKb: null, cpu: null, endable: false, tabId: 't9' })
   })
 

@@ -32,6 +32,8 @@ export function settingsMayRunCode (status: MirrorStatus, env: Environment): boo
     // Where the desktop gave Chromium no proxy it reads the environment: KDE with none set, and GNOME's manual mode with no server (read as none too). The environment's own reader says exactly what `auto_proxy` came to, and none is nothing.
     case 'none': return (status.source === 'gnome' || status.source === 'kde') && environmentNamesScript(env)
     case 'detect': return status.probe !== 'direct'
+    // The environment's manual variables are the one unsupported setting that runs nothing: they name proxies, and `no_proxy` leaves the names out of them.
+    case 'unsupported': return status.source !== 'environment'
     case 'unknown': return status.source !== 'environment' || status.reason !== 'no-reader' || environmentNamesScript(env)
     default: return true
   }

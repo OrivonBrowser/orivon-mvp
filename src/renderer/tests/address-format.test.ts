@@ -34,6 +34,26 @@ describe('formatAddress', () => {
     expect(plain('https://vitalik.eth/')).toEqual(['*vitalik.eth'])
   })
 
+  it('draws a name with no scheme like a trimmed https address: the name strong, the path quiet', () => {
+    expect(plain('vitalik.eth')).toEqual(['*vitalik.eth'])
+    expect(plain('vitalik.eth/')).toEqual(['*vitalik.eth'])
+    expect(plain('vitalik.eth/blog/a?x=1#top')).toEqual(['*vitalik.eth', './blog/a?x=1#top'])
+    expect(plain('www.vitalik.eth/blog')).toEqual(['*vitalik.eth', './blog'])
+    expect(plain('sub.vitalik.eth/blog')).toEqual(['.sub.', '*vitalik.eth', './blog'])
+    expect(plain('vitalik.eth?x=1')).toEqual(['*vitalik.eth', '.?x=1'])
+  })
+
+  it('shows the literal text of a name with no scheme in full mode', () => {
+    expect(plain('www.vitalik.eth/', true)).toEqual(['.www.', '*vitalik.eth', './'])
+    expect(plain('vitalik.eth/blog', true)).toEqual(['*vitalik.eth', './blog'])
+  })
+
+  it('shows text that is not a bare name whole', () => {
+    expect(plain('some words.eth')).toEqual(['*some words.eth'])
+    expect(plain('localhost')).toEqual(['*localhost'])
+    expect(plain('name.eth:80/x')).toEqual(['*name.eth:80/x'])
+  })
+
   it('shows an address that has no scheme separator whole', () => {
     expect(plain('about:blank')).toEqual(['*about:blank'])
     expect(plain('view-source:https://example.com/')).toEqual(['*view-source:https://example.com/'])
@@ -85,4 +105,26 @@ describe('the part of an address a long run of labels or text must not push out 
     const parts = formatAddress(`https://${'u'.repeat(900)}@evil.example/`, { full: true })
     expect(parts.some((part) => part.fixed === true && part.text === 'evil.example')).toBe(true)
   })
+})
+
+describe('a blob: address', () => {
+  it('is named by the site inside it, which is never shortened away', () => {
+    const parts = formatAddress('blob:https://a.very.long.sub.example.com/0b7c', { full: false })
+    expect(parts).toEqual([
+      { text: 'blob:https://a.very.long.sub.', tone: 'dim' },
+      { text: 'example.com', tone: 'strong', fixed: true },
+      { text: '/0b7c', tone: 'dim' }
+    ])
+  })
+
+  it('with no site inside it is shown as it is', () => {
+    expect(formatAddress('blob:null/0b7c', { full: false })).toEqual([{ text: 'blob:null/0b7c', tone: 'strong' }])
+  })
+})
+
+it('draws a text of many dots that is no name at once', () => {
+  const text = `a${'.a'.repeat(200)}:x`
+  const started = performance.now()
+  expect(formatAddress(text, { full: false }).map((part) => part.text).join('')).toContain('a.a.a')
+  expect(performance.now() - started).toBeLessThan(1000)
 })

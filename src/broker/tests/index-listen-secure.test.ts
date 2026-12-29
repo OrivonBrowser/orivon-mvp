@@ -65,10 +65,11 @@ describe('listenSecure -- the grant ledger decides, as for listen', () => {
     expect((await rejection(broker.net.listenSecure(APP, { port: 30000, scope: 'network', ...TLS }))).code).toBe('denied')
   })
 
-  it('refuses while a system proxy is configured, as listen does', async () => {
-    const broker = await listeningBroker(baseDeps({ proxyConfigured: async () => true }))
+  it('refuses a network listener while a system proxy is configured, and opens a local one, as listen does', async () => {
+    const broker = await listeningBroker(baseDeps({ proxyConfigured: async () => true }), ['local', 'network'])
 
     expect((await rejection(broker.net.listenSecure(APP, { port: 30000, scope: 'network', ...TLS }))).code).toBe('denied')
+    await expect(broker.net.listenSecure(APP, { port: 30000, ...TLS })).resolves.toMatchObject({ localPort: expect.any(Number) })
   })
 })
 
@@ -80,7 +81,7 @@ describe('listenSecure -- what reaches the adapter', () => {
 
     const server = await broker.net.listenSecure(APP, { port: 30005, scope: 'network', ...tls })
 
-    expect(listenSecure).toHaveBeenCalledExactlyOnceWith([{ lo: 30005, hi: 30005 }], expect.anything(), 'network', tls)
+    expect(listenSecure).toHaveBeenCalledExactlyOnceWith([{ lo: 30005, hi: 30005 }], expect.anything(), 'network', tls, undefined)
     expect(server.localPort).toBe(30007)
     expect(server.id).toEqual(expect.any(String))
   })
@@ -91,7 +92,7 @@ describe('listenSecure -- what reaches the adapter', () => {
 
     await broker.net.listenSecure(APP, { port: 30000, ...TLS })
 
-    expect(listenSecure).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', TLS)
+    expect(listenSecure).toHaveBeenCalledWith(expect.anything(), expect.anything(), 'local', TLS, undefined)
   })
 
   it('rejects with the adapter\'s own refusal for credentials it cannot load, and holds no handle after it', async () => {

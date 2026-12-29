@@ -10,13 +10,16 @@
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
 import { parseResourcePattern, RESOURCE_MEMBERS } from './resource-pattern.js'
+import { MAX_PATTERNS } from './connect-preflight.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
+import { lanPortRejection } from './lan-send.js'
+import { parsePrincipal } from './principal.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
 const CAPABILITY_KINDS: readonly CapabilityKind[] = [
-  'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network',
-  'udp.send', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
-  'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'resources'
+  'tcp.connect', 'tcp.listen.local', 'tcp.listen.network', 'tcp.router', 'udp.bind.local', 'udp.bind.network',
+  'udp.send', 'udp.send.lan', 'udp.discovery', 'https.connect', 'fs', 'id', 'web.context', 'web.embed', 'secrets', 'trust.score',
+  'fetch', 'integrations.list', 'install.id', 'media.camera', 'media.microphone', 'media.screen', 'devices.hid', 'resources', 'native.run'
   // clipboard.read (ADR-0032) has no app door, so it is not one of these.
 ]
 
@@ -44,6 +47,12 @@ export function isCapabilityKind (value: string): value is CapabilityKind {
   return (CAPABILITY_KINDS as readonly string[]).includes(value)
 }
 
+/**
+ * The kinds only an integration's own principal may hold. `tcp.router` names the ports its holder may ask the person's router to open: an integration's host has the
+ * `router` door that opens them, and a site has none, so a site granted it would gain nothing under a question that promises a port on the router. `native.run` starts a program that acts as the person, which no site may.
+ */
+const INTEGRATION_ONLY: ReadonlySet<CapabilityKind> = new Set(['tcp.router', 'native.run'])
+
 /** A `resources` request names at least one member, each once, above its safe value and in the order a manifest writes them. */
 function areCanonicalResources (patterns: readonly Pattern[]): boolean {
   let last = -1
@@ -66,6 +75,34 @@ export interface GrantRequestDecision {
   readonly patterns: readonly Pattern[]
 }
 
+function covers (capability: CapabilityKind, held: readonly Pattern[], wanted: readonly Pattern[]): boolean {
+  return !widensAuthority({ [capability]: held }, { [capability]: wanted })
+}
+
+/** True when what an origin holds of `capability` already reaches everything in `wanted`: there is nothing to ask. */
+export const grantCovers = covers
+
+/**
+ * What an origin holds after a yes to `wanted`: what it held that the manifest still covers, and `wanted`. A grant of
+ * a kind replaces the one before it, so leaving the held patterns out would take them away. The oldest held ones go
+ * when the list would pass MAX_PATTERNS: a grant longer than that reaches nothing at all.
+ */
+export function mergedGrantPatterns (
+  manifest: Manifest,
+  capability: CapabilityKind,
+  held: readonly Pattern[],
+  wanted: readonly Pattern[]
+): readonly Pattern[] {
+  const kept = held.filter((pattern) => decideGrantRequest(manifest, capability, [pattern]).allowed)
+  if (capability !== 'resources') {
+    const asked = new Set(wanted)
+    const before = kept.filter((pattern) => !asked.has(pattern))
+    return [...before.slice(Math.max(0, before.length + asked.size - MAX_PATTERNS)), ...asked]
+  }
+  const byMember = new Map([...kept, ...wanted].map((pattern) => [parseResourcePattern(pattern)?.member, pattern]))
+  return RESOURCE_MEMBERS.flatMap((member) => byMember.get(member) ?? [])
+}
+
 /**
  * Decides whether a `requestGrant(capability, patterns)` call may proceed to
  * a person at all.
@@ -74,6 +111,10 @@ export interface GrantRequestDecision {
  * declares for this capability" -- the natural default for a capability like
  * `fs`/`id` that carries none, and for a caller that just wants everything
  * its own manifest already promised.
+ *
+ * `holder` is the principal the grant would be made to, for the kinds only an
+ * integration may hold (`INTEGRATION_ONLY`). A caller that makes a grant
+ * passes it; a caller that only shows what a manifest offers has none to name.
  *
  * THE SUBSET CHECK IS `widensAuthority` (./update.ts), REUSED, NOT
  * REIMPLEMENTED -- one capability's declared patterns stand in for
@@ -98,7 +139,8 @@ export interface GrantRequestDecision {
 export function decideGrantRequest (
   manifest: Manifest,
   capability: CapabilityKind,
-  requestedPatterns: readonly Pattern[] | undefined
+  requestedPatterns: readonly Pattern[] | undefined,
+  holder?: string
 ): GrantRequestDecision {
   // NOT where ADR-0019's "web.context is declared-in-the-manifest-only"
   // rule lives, despite this being the obvious-looking place for it: this
@@ -112,6 +154,9 @@ export function decideGrantRequest (
   // belongs in main/request-grant.ts's own requestGrant, the one caller
   // that actually is app.requestGrant, checked before this function is
   // ever reached from there.
+  // A kind only an integration may hold is refused to any other holder the caller names, whatever the manifest declares (a caller that names none gets the manifest's word alone,
+  // as before): the loader already refuses such a declaration in a site's manifest, and this is the second place that says so, where a grant is made.
+  if (holder !== undefined && INTEGRATION_ONLY.has(capability) && parsePrincipal(holder)?.kind !== 'integration') return { allowed: false, patterns: [] }
   const declared = patternSetFromCapabilities(manifest.capabilities)
   const declaredForKind = declared[capability]
   // Absent means "not declared" -- capability-api.ts's own wording, and the
@@ -127,6 +172,11 @@ export function decideGrantRequest (
     isConnectShaped(capability) &&
     requestedPatterns.some((pattern) => !isDeclarableConnectPattern(pattern, capability))
   ) {
+    return { allowed: false, patterns: [] }
+  }
+
+  // The same rule for `udp.send.lan`: a declared "*" covers "5351" as a port range, yet that port alone is a request the grammar refuses.
+  if (capability === 'udp.send.lan' && requestedPatterns?.some((pattern) => lanPortRejection(pattern) !== null) === true) {
     return { allowed: false, patterns: [] }
   }
 

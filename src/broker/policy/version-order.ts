@@ -11,9 +11,11 @@
  * successful install (`max(floor, version)`). A second, divergent comparator
  * written at that call site is exactly how a floor decays into decoration.
  *
- * Build metadata (`+sha.abc`) is stripped and ignored, per semver: it is
- * explicitly not part of the ordering, so `1.2.3+a` and `1.2.3+b` are the same
- * version and neither is a rollback of the other.
+ * Build metadata (`+sha.abc`) is ignored by the ordering, per semver: it is
+ * explicitly not part of it, so `1.2.3+a` and `1.2.3+b` are the same version
+ * and neither is a rollback of the other. It must still be semver's own
+ * grammar (dot-separated `[0-9A-Za-z-]` identifiers): anything else is free
+ * text that would reach the pages that print a version, so it is not orderable.
  */
 export function compareVersions (a: string, b: string): number | null {
   const left = parseVersion(a)
@@ -43,7 +45,8 @@ function parseVersion (raw: string): ParsedVersion | null {
   const text = raw.trim()
   if (text.length === 0) return null
 
-  const withoutBuild = splitOnce(text, '+')[0]
+  const [withoutBuild, build] = splitOnce(text, '+')
+  if (build !== undefined && !build.split('.').every((identifier) => PRERELEASE_IDENTIFIER.test(identifier))) return null
   const [core, prereleaseText] = splitOnce(withoutBuild, '-')
 
   const components = core.split('.')

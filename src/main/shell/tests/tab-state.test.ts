@@ -2,6 +2,15 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubsystemContext } from '../../registry.js'
 import { openWebContent } from '../../startup/web-ready.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 // Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
 openWebContent()
@@ -47,6 +56,7 @@ function makeFakeWebContents (): FakeContents {
   return emitter
 }
 
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({
   nativeTheme: { shouldUseDarkColors: false },
   WebContentsView: vi.fn().mockImplementation(function (this: RecordedView, options?: { webPreferences?: { partition?: string } }) {
@@ -71,7 +81,7 @@ const { closeOthers, closeToRight, duplicateTab, newTabToRight, othersToClose, r
 beforeEach(() => { createdViews.length = 0 })
 afterEach(() => { provideVerifierAccess({ start: () => {}, ready: async () => {} }) })
 
-const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {} } } as unknown as SubsystemContext
+const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {}, endVisit: async () => {} } } as unknown as SubsystemContext
 
 function newManager (ctx: SubsystemContext = {} as SubsystemContext): InstanceType<typeof TabManager> {
   return new TabManager({ children: [], addChildView: vi.fn(), removeChildView: vi.fn() } as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx)
@@ -658,6 +668,15 @@ describe('a blank page that is no new tab', () => {
     expect(stateOf('https://news.example/', { view, popupWithOpener: view })).not.toHaveProperty('blankPage')
     expect(stateOf('', { view: {}, popupWithOpener: view })).not.toHaveProperty('blankPage')
     expect(stateOf('', { view })).not.toHaveProperty('blankPage')
+  })
+
+  it('does not dress a blank page a page opened and can write into as the new tab', () => {
+    const view = {}
+    for (const wc of [{ opener: {} }, {}]) {
+      const record = { isDashboardTab: false, view, ...('opener' in wc ? {} : { popupWithOpener: view }) }
+      const state = buildTabState('t1', record as never, { getURL: () => 'about:blank', getTitle: () => '', isLoading: () => false, navigationHistory: { canGoBack: () => false, canGoForward: () => false }, ...wc } as never, env)
+      expect(state).toMatchObject({ isNewTab: false, blankPage: true, displayUrl: 'about:blank' })
+    }
   })
 
   it('is not flagged on the dashboard tab while it shows the dashboard', () => {

@@ -62,4 +62,28 @@ describe('TabOpener.openTrusted: a tab with a tunnel choice', () => {
     opener.openTrusted('view-source:https://a.example/', 'persist:tunnel-profile', 'nym')
     expect(trusted).toHaveBeenCalledWith('view-source:https://a.example/', 'persist:tunnel-profile', 'nym')
   })
+  it('leaves a tab asked for behind where it is', () => {
+    const host: TabOpenerHost = { add: vi.fn(), activate: vi.fn(), changed: vi.fn(), atCapacity: () => false, activeId: () => 'front', records: () => [], freshTabInFront: vi.fn() }
+    const built = { id: 't1', target: 'x', record: { view: { webContents: { loadURL: vi.fn(() => Promise.resolve()) } } } }
+    const opener = new TabOpener(host, { content: () => built, trusted: () => built } as unknown as TabFactory)
+    expect(opener.openTrusted('https://a.example/', undefined, undefined, false)?.[0]).toBe('t1')
+    opener.openTrusted(undefined, undefined, undefined, false)
+    expect(host.activate).not.toHaveBeenCalled()
+    expect(host.freshTabInFront).not.toHaveBeenCalled()
+    expect(host.changed).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('TabOpener.openInternal in a kiosk', () => {
+  it('opens no page of the browser\'s own, and does outside one', () => {
+    const open = (kiosk: boolean): ReturnType<typeof vi.fn> => {
+      const add = vi.fn()
+      const host: TabOpenerHost = { add, activate: vi.fn(), changed: vi.fn(), atCapacity: () => false, activeId: () => 'front', records: () => [], kiosk: () => kiosk }
+      const internal = vi.fn(() => ({ id: 'i1', record: { view: { webContents: { loadURL: vi.fn(() => Promise.resolve()) } } } }))
+      new TabOpener(host, { internal } as unknown as TabFactory).openInternal('settings')
+      return add
+    }
+    expect(open(true)).not.toHaveBeenCalled()
+    expect(open(false)).toHaveBeenCalledTimes(1)
+  })
 })

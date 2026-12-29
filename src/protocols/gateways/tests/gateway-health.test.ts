@@ -95,6 +95,20 @@ describe('GatewayHealth', () => {
     expect(health.readyAt()).toBe(1_000 + 2_000 + 4_000)
   })
 
+  it('a Retry-After of 0, or none that can be read, cools by the backoff and never for 0 ms', () => {
+    const c = clock()
+    const health = new GatewayHealth(c.now)
+    health.note({ kind: 'rate-limited', retryAfterMs: 0 })
+    expect(health.cooling()).toBe(true)
+    expect(health.readyAt()).toBe(1_000)
+    c.set(1_000)
+    health.note({ kind: 'rate-limited', retryAfterMs: retryAfterMs('0', c.now()) })
+    expect(health.readyAt()).toBe(1_000 + 2_000)
+    c.set(3_000)
+    health.note({ kind: 'rate-limited', retryAfterMs: retryAfterMs('Thu, 01 Jan 1970 00:00:00 GMT', c.now()) })
+    expect(health.readyAt()).toBe(3_000 + 4_000)
+  })
+
   it('an unreachable outcome cools immediately, starting at 2s and doubling', () => {
     const c = clock()
     const health = new GatewayHealth(c.now)

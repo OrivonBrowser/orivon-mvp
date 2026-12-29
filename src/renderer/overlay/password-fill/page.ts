@@ -9,7 +9,7 @@ import { chooserFrom, DOTS, selectionFrom, stepFor } from './model.js'
 import type { Chooser } from './model.js'
 import './password-fill.css'
 
-type Choice = { kind: 'login', id: string } | { kind: 'generate' }
+type Choice = { kind: 'login', accountId: string, id: string } | { kind: 'generate' }
 
 export const passwordFillPage: OverlayPage = {
   mount (content, overlay: Overlay) {
@@ -38,12 +38,14 @@ export const passwordFillPage: OverlayPage = {
     function choose (index: number): void {
       const choice = choices[index]
       if (choice === undefined) return
-      void overlay.request(choice.kind === 'login' ? { type: 'fill', id: choice.id } : { type: 'generate' })
+      void overlay.request(choice.kind === 'login' ? { type: 'fill', accountId: choice.accountId, id: choice.id } : { type: 'generate' })
     }
 
-    function row (index: number, icon: Node, title: Node | string, sub: Node | string): HTMLElement {
+    function row (index: number, icon: Node, title: Node | string, sub: Node | string, account?: string): HTMLElement {
       const el = h('li', { className: 'listbox-item', id: `pf-option-${String(index)}`, role: 'option' },
         h('span', { className: 'item-icon' }, icon), h('span', { className: 'item-title' }, title), h('span', { className: 'item-sub' }, sub))
+      // Which vault holds the login, for a person who keeps logins in more than one.
+      if (account !== undefined) el.append(h('span', { className: 'item-sub pf-account' }, account))
       el.addEventListener('click', () => { choose(index) })
       // Hover moves the selection, so Enter always does what the highlighted row says. Under a box main reads Enter,
       // so it is told too.
@@ -65,10 +67,10 @@ export const passwordFillPage: OverlayPage = {
       for (const login of chooser.logins) {
         const name = login.username === '' ? h('span', { className: 'pf-none' }, 'No username') : login.username
         const title = login.username === '' ? '' : login.username
-        const el = row(rows.length, keyIcon(), name, DOTS)
+        const el = row(rows.length, keyIcon(), name, DOTS, login.account)
         if (title !== '') el.title = title
         rows.push(el)
-        choices.push({ kind: 'login', id: login.id })
+        choices.push({ kind: 'login', accountId: login.accountId, id: login.id })
       }
       list.replaceChildren(...rows)
       // Under a box the page keeps the keyboard and nothing is chosen until the arrow keys, which main reads, say so.
@@ -102,6 +104,7 @@ export const passwordFillPage: OverlayPage = {
         field = chooser.mode === 'field'
         content.dataset['mode'] = chooser.mode
         render(chooser)
+        void overlay.request({ type: 'drawn' })
         if (!field) list.focus()
       }
     }

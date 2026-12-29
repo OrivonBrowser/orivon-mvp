@@ -1,17 +1,23 @@
 // The first-visit question is one panel of switches (Grant all, Close), and the key says when an app's permissions are
 // not all granted: a dot on the key. Close keeps the rows left on (none on is a refusal), Escape is "not now", and the
-// key popup of an app that was never let in offers the question back with Review permissions. Driven through the test
-// seam's gateway.
+// key popup of an app that was never let in offers the question back with Review permissions. Each site is published under a
+// name of its own in the web3 update rig and visited by that name.
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { FIRST_PROMPT_LINE } from '../../src/main/consent/first-prompt-note.js'
 import { pageAt, savedGrants, watchPages, withDeclaredTree } from './first-visit-support.js'
+import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
+
+/** The names the three sites are published under, and the origin each one's page runs at. */
+const PARTIAL = 'visit-partial.eth'
+const NONE = 'visit-none.eth'
+const LATER = 'visit-later.eth'
+const originOf = (name: string): string => `https://${name}`
 
 const files = (name: string, id: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
@@ -27,27 +33,19 @@ afterAll(async () => {
 
 it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-visit-review-permissions] asks with a switch per permission, keeps the rows left on at Close, dots the key while any is off, and gives the question back from the key popup', async () => {
   await runPhase('first-visit-switches', async (check) => {
-    const gateway = await startFixtureGateway({
+    const rig = await startRig({
       partial: await withDeclaredTree(files('Partial app', 'first.visit.partial')),
       none: await withDeclaredTree(files('None app', 'first.visit.none')),
       later: await withDeclaredTree(files('Later app', 'first.visit.later'))
-    })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    }, {})
+    let app: Awaited<ReturnType<typeof launchPhase>> | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
-      })
+      app = await launchPhase(rig, { names: { [PARTIAL]: 'partial', [NONE]: 'none', [LATER]: 'later' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
       await watchPages(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       const dotShown = async (): Promise<boolean> => (await chrome.getAttribute('#site-permissions-btn', 'data-missing')) !== null
       const keyLabel = async (): Promise<string> => (await chrome.getAttribute('#site-permissions-btn', 'aria-label')) ?? ''
@@ -65,8 +63,8 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       }
 
       // 1. Some rows on, then Close: let in holding only those, and the key is dotted.
-      const partialOrigin = `https://${gateway.roots['partial']!}.ipfs.orivon`
-      await clickAddressBarRetrying(chrome, `ipfs://${gateway.roots['partial']!}`)
+      const partialOrigin = originOf(PARTIAL)
+      await clickAddressBarRetrying(chrome, `${partialOrigin}/`)
       const panel = await waitQuestion(running, 60_000)
       await panel.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(panel)
@@ -88,7 +86,7 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       const afterSwitch = JSON.stringify(await readSwitches(shownAgain))
       check(`the switch turned on is still on after the question is shown again (${afterSwitch})`, afterSwitch === JSON.stringify([{ capability: 'fs', on: false }, { capability: 'id', on: true }]) || afterSwitch === JSON.stringify([{ capability: 'id', on: true }, { capability: 'fs', on: false }]))
       await answerQuestion(running, 'Close')
-      const entered = await waitForTab(chrome, { address: `ipfs://${gateway.roots['partial']!}/`, title: 'Partial app' }, 60_000)
+      const entered = await waitForTab(chrome, { address: shownOnRig(`${partialOrigin}/`), title: 'Partial app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check(`it holds only what was switched on (${JSON.stringify(savedGrants(userData, partialOrigin))})`, await waitFor(() => JSON.stringify(savedGrants(userData, partialOrigin)) === '["id"]', 20_000))
       check('the key wears the dot', await waitFor(dotShown, 20_000))
@@ -100,12 +98,11 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       await closeKeyPopup()
 
       // 2. Nothing on, then Close: a refusal. A plain website, a dotted key, and a way back in the popup.
-      const noneRoot = gateway.roots['none']!
-      const noneOrigin = `https://${noneRoot}.ipfs.orivon`
-      await clickAddressBarRetrying(chrome, `ipfs://${noneRoot}`)
+      const noneOrigin = originOf(NONE)
+      await clickAddressBarRetrying(chrome, `${noneOrigin}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Close')
-      const plain = await waitForTab(chrome, { address: `ipfs://${noneRoot}/`, title: 'None app' }, 60_000)
+      const plain = await waitForTab(chrome, { address: shownOnRig(`${noneOrigin}/`), title: 'None app' }, 60_000)
       check(`the refused site opened (${JSON.stringify(plain.info)})`, plain.ok)
       let facts = null as Awaited<ReturnType<typeof pageAt>>
       await waitFor(async () => { facts = await pageAt(running, `${noneOrigin}/`); return facts?.ran === 'ran' }, 20_000)
@@ -122,14 +119,14 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       check(`the second question does not carry the line (${JSON.stringify(second.detail)})`, !second.detail.includes(FIRST_PROMPT_LINE) && second.detail.startsWith('Claims to be'))
       check(`its buttons are the same (${JSON.stringify(second.buttons)})`, JSON.stringify(second.buttons) === JSON.stringify(asked.buttons))
       await answerQuestion(running, 'Grant all')
-      const entering = await waitForTab(chrome, { address: `ipfs://${noneRoot}/`, title: 'None app' }, 60_000)
+      const entering = await waitForTab(chrome, { address: shownOnRig(`${noneOrigin}/`), title: 'None app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(entering.info)})`, entering.ok)
       check(`it holds everything it asked for (${JSON.stringify(savedGrants(userData, noneOrigin))})`, await waitFor(() => JSON.stringify([...savedGrants(userData, noneOrigin)].sort()) === '["fs","id"]', 20_000))
       check('the dot is gone', await waitFor(async () => !(await dotShown()), 20_000))
 
       // 3. Escape: not now. Nothing is recorded, the key is dotted, and the popup gives the question back.
-      const laterRoot = gateway.roots['later']!
-      await clickAddressBarRetrying(chrome, `ipfs://${laterRoot}`)
+      const laterOrigin = originOf(LATER)
+      await clickAddressBarRetrying(chrome, `${laterOrigin}/`)
       const escaping = await waitQuestion(running, 60_000)
       await escaping.keyboard.press('Escape').catch((error: unknown) => { if (!/closed|destroyed/.test(String(error))) throw error })
       check('Escape takes the panel away', await waitFor(() => questionGone(running), 10_000))
@@ -141,14 +138,14 @@ it('[app:first-visit-asks-with-switches] [app:first-visit-key-dot] [app:first-vi
       await waitQuestion(running, 60_000)
       check('Review permissions asks the question again', true)
       await answerQuestion(running, 'Grant all')
-      const laterEntered = await waitForTab(chrome, { address: `ipfs://${laterRoot}/`, title: 'Later app' }, 60_000)
+      const laterEntered = await waitForTab(chrome, { address: shownOnRig(`${laterOrigin}/`), title: 'Later app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(laterEntered.info)})`, laterEntered.ok)
       check('the dot is gone', await waitFor(async () => !(await dotShown()), 20_000))
 
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

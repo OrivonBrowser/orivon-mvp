@@ -1,38 +1,57 @@
-// The tunnel button's list on a website sets the TAB; "Always use for this site" is what makes the tunnel the website's own. A
-// `.eth` name stands for the website because its origin is written to disk, which a plain http fixture's never is: the file is
+// The tunnel button's list on a website sets the TAB; "Always use for this site" is what makes the tunnel the website's own. An
+// https website stands for the website because its origin is written to disk, which a plain http fixture's never is: the file is
 // where the difference between the two shows. A row writes nothing and the tunnel leaves with the tab; Always writes the entry,
 // which outlives the tab and opens a new tab on the site with the switch on; turning Always off takes the entry away without
-// loading the page again; a popup that names another website than the tab's is refused. The gateway the verifier host reads
-// has a decoy on the same port, so a read that skipped the SOCKS5 fixture would be counted.
+// loading the page again; a popup that names another website than the tab's is refused. The site's name is served by a decoy
+// on the same port as the one the SOCKS5 fixture maps it to, so a read that skipped the fixture would be counted.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-website-tunnel-always.test.ts
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:https'
+import type { Server } from 'node:https'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findViewShowing, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { alwaysIsOn, closeTunnelList, openTunnelList, pickTunnelForWebsite, pressAlways, pressRow } from '../support/tunnel-popup.js'
 
-const GATEWAY = 'gw.always.test'
-const ORIGIN = 'https://tunnelled.eth'
-const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
+const SITE_HOST = 'tunnelled.always.test'
+const TITLE = 'website fixture'
+/** The website's origin: its name on the port of the decoy, which the browser reaches directly and the SOCKS5 fixture maps to the real server. */
+let ORIGIN = ''
 
 let dir: string
 let profile = ''
 let socks: Socks5Fixture
-let real: Awaited<ReturnType<typeof startFixtureGateway>>
-let decoy: Awaited<ReturnType<typeof startFixtureGateway>>
+/** An https server and the page requests it has answered: the website itself, not its favicon. */
+interface Hosted { readonly server: Server, readonly port: number, pages: number }
+let real: Hosted
+let decoy: Hosted
 let app: ElectronApplication
 let chrome: Page
 
-const blocksAsked = (gateway: typeof real): number => gateway.requests.filter((request) => request.endsWith('?format=raw')).length
+/** How many times the website's page was asked of `host`: through the tunnel for the real one, directly for the decoy. */
+const blocksAsked = (host: Hosted): number => host.pages
+
+async function hostWebsite (tls: { cert: string, key: string }): Promise<Hosted> {
+  const hosted: { server?: Server, port: number, pages: number } = { port: 0, pages: 0 }
+  const server = createServer(tls, (request, response) => {
+    if (request.url === '/') hosted.pages += 1
+    response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(`<!doctype html><meta charset="utf-8"><title>${TITLE}</title><body>${TITLE}</body>`)
+  })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  hosted.server = server
+  hosted.port = (server.address() as AddressInfo).port
+  return hosted as Hosted
+}
 
 /** What routes.json says of the website: its entry, and whether it records storage kept apart for it. Undefined while the file does not exist. */
 function saved (): { entry: 'nym' | 'socks5' | 'off' | undefined, apart: boolean } | undefined {
@@ -54,7 +73,7 @@ const sessionOfSite = async (): Promise<'shared' | 'profile' | null> => await ap
 /** Opens the website in the tab in front and waits for it, with the session it ended in. */
 async function openSite (): Promise<void> {
   await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
-  expect((await waitForTab(chrome, { title: 'eth fixture' }, 60_000)).ok, 'the website loaded').toBe(true)
+  expect((await waitForTab(chrome, { title: TITLE }, 60_000)).ok, 'the website loaded').toBe(true)
   expect(await waitFor(async () => await sessionOfSite() !== null, 30_000)).toBe(true)
 }
 
@@ -78,19 +97,16 @@ async function fromPopup (list: Page, command: 'always' | 'row', shown: string):
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-website-tunnel-always-e2e-'))
-  decoy = await startFixtureGateway({ tunnelled: SITE })
-  real = await startFixtureGateway({ tunnelled: SITE })
-  const decoyPort = new URL(decoy.url).port
+  const tls = selfSigned(dir, [SITE_HOST])
+  decoy = await hostWebsite(tls)
+  real = await hostWebsite(tls)
+  ORIGIN = `https://${SITE_HOST}:${String(decoy.port)}`
   socks = await startSocks5Fixture({
     preferAuth: true,
-    names: { [`${GATEWAY}:${decoyPort}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) } }
+    names: { [`${SITE_HOST}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } }
   })
   const launched = await launchShell({
-    env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${real.roots['tunnelled']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${decoyPort}`
-    },
-    args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    args: [`--host-resolver-rules=MAP ${SITE_HOST} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (userDataDir: string) => {
       profile = userDataDir
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
@@ -98,21 +114,18 @@ beforeAll(async () => {
   })
   app = launched.app
   chrome = launched.chrome
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
 }, 240_000)
 
 afterAll(async () => {
   await app.close().catch(() => {})
-  await decoy.close()
-  await real.close()
+  for (const hosted of [decoy, real]) await new Promise<void>((resolve) => { hosted.server.close(() => { resolve() }); hosted.server.closeAllConnections() })
   await socks.close()
   rmSync(dir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
 it('[app:website-tunnel-always-a-row-sets-the-tab-only] a row on a website moves the tab into the tunnel and writes no entry for the website, "Always use for this site" stays off, and a tab opened after that tab closes is direct again', async () => {
-  await navigateToFixture(app, `${ORIGIN}/`, 'eth fixture')
+  await openSite()
   expect(await waitFor(async () => await sessionOfSite() === 'shared', 30_000), 'the website starts in the shared session').toBe(true)
   const before = await openTunnelList(app, chrome, 'socks5')
   expect(await before.locator('#tunnel-tab-first').textContent(), 'the list is the tab\'s').toBe('This tab')
@@ -123,7 +136,7 @@ it('[app:website-tunnel-always-a-row-sets-the-tab-only] a row on a website moves
   await before.waitForSelector('.tunnel-notice')
   await before.click('#tunnel-notice-confirm')
   expect(await waitFor(async () => await sessionOfSite() === 'profile', 30_000), 'the tab moved into the tunnel profile').toBe(true)
-  expect(await waitFor(() => blocksAsked(real) > 0, 30_000), 'and the gateway was asked through the tunnel').toBe(true)
+  expect(await waitFor(() => blocksAsked(real) > 0, 30_000), 'and the website was asked through the tunnel').toBe(true)
 
   const after = await openTunnelList(app, chrome, 'socks5')
   expect(await after.locator('#tunnel-switch-socks5').getAttribute('aria-checked'), 'the row is lit').toBe('true')
@@ -133,12 +146,12 @@ it('[app:website-tunnel-always-a-row-sets-the-tab-only] a row on a website moves
   expect(saved()?.entry, 'routes.json names no tunnel for the website').toBeUndefined()
   expect(await waitFor(() => saved()?.apart === true), 'the visit is recorded as storage kept apart, as for any tab choice').toBe(true)
 
-  // The tab closes with its choice: the same website in a new tab goes to the gateway directly.
+  // The tab closes with its choice: the same website in a new tab goes to the website directly.
   const tunnelled = blocksAsked(real)
   await freshTab()
   await openSite()
   expect(await sessionOfSite(), 'the website is in the shared session again, which this browser sends direct').toBe('shared')
-  expect(blocksAsked(real), 'and the tunnel\'s gateway was not asked for it again').toBe(tunnelled)
+  expect(blocksAsked(real), 'and the tunnel was not asked for it again').toBe(tunnelled)
   expect(saved()?.entry).toBeUndefined()
 }, 6 * QA_TEST_TIMEOUT_MS)
 
@@ -156,7 +169,7 @@ it('[app:website-tunnel-always-keeps-the-tunnel-for-the-site] "Always use for th
   expect(saved()?.apart, 'and keeps recording the storage it has in the profile').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(await view?.evaluate(() => (window as unknown as { __kept?: boolean }).__kept), 'the page was not loaded again').toBe(true)
-  expect(blocksAsked(real), 'and the gateway was not asked again').toBe(asked)
+  expect(blocksAsked(real), 'and the website was not asked again').toBe(asked)
   expect(await sessionOfSite(), 'nor moved').toBe('profile')
 
   // The tab closes; the entry stays and carries the next tab.
@@ -164,7 +177,7 @@ it('[app:website-tunnel-always-keeps-the-tunnel-for-the-site] "Always use for th
   await freshTab()
   await openSite()
   expect(await sessionOfSite(), 'a tab with no choice follows the entry into the tunnel profile').toBe('profile')
-  expect(blocksAsked(decoy), 'without reading the gateway directly').toBe(direct)
+  expect(blocksAsked(decoy), 'without reading the website directly').toBe(direct)
   expect(saved()?.entry).toBe('socks5')
 }, 6 * QA_TEST_TIMEOUT_MS)
 

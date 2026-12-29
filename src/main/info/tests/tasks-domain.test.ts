@@ -7,17 +7,17 @@ const CALLER = { page: 'tasks', contents: {} } as unknown as InternalCaller
 function setup (): { call: (command: unknown) => unknown, end: ReturnType<typeof vi.fn>, focus: ReturnType<typeof vi.fn> } {
   const end = vi.fn(() => true)
   const focus = vi.fn(() => true)
-  const domain = tasksDomain({ list: () => ({ rows: [], totals: { memoryKb: 0, cpu: null } }), end, focus })
+  const domain = tasksDomain({ list: async () => ({ rows: [], totals: { memoryKb: 0, cpu: null }, memoryNote: 'Memory note.' }), end, focus })
   return { call: (command) => domain.handle(command, CALLER), end, focus }
 }
 
 describe('the tasks domain', () => {
   it('is for the task manager page alone', () => {
-    expect(setup() && tasksDomain({ list: () => ({ rows: [], totals: { memoryKb: 0, cpu: null } }), end: () => false, focus: () => false }).pages).toEqual(['tasks'])
+    expect(setup() && tasksDomain({ list: async () => ({ rows: [], totals: { memoryKb: 0, cpu: null }, memoryNote: 'Memory note.' }), end: () => false, focus: () => false }).pages).toEqual(['tasks'])
   })
 
-  it('answers the list', () => {
-    expect(setup().call({ type: 'list' })).toEqual({ rows: [], totals: { memoryKb: 0, cpu: null } })
+  it('answers the list', async () => {
+    expect(await setup().call({ type: 'list' })).toEqual({ rows: [], totals: { memoryKb: 0, cpu: null }, memoryNote: 'Memory note.' })
   })
 
   it('hands the process number to the ending function unchecked, which decides against its own fresh reading', () => {
@@ -28,7 +28,7 @@ describe('the tasks domain', () => {
   })
 
   it('reports a refusal from the ending function', () => {
-    const domain = tasksDomain({ list: () => ({ rows: [], totals: { memoryKb: 0, cpu: null } }), end: () => false, focus: () => false })
+    const domain = tasksDomain({ list: async () => ({ rows: [], totals: { memoryKb: 0, cpu: null }, memoryNote: 'Memory note.' }), end: () => false, focus: () => false })
     expect(domain.handle({ type: 'end', pid: 1 }, CALLER)).toEqual({ ok: false })
     expect(domain.handle({ type: 'focus', tabId: 'nope' }, CALLER)).toEqual({ ok: false })
   })

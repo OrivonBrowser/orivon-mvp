@@ -13,21 +13,22 @@ export type SecretsControlMethod = Extract<ControlMethod, `secrets.${string}`>
 /** `secrets.*`'s dispatch cases, unchanged from ../ipc.ts's own switch. Every
  * one is a plain Uint8Array/boolean response, exactly `id.*`'s shape. */
 export async function dispatchSecrets (
-  broker: Broker,
+  broker: Pick<Broker, 'secrets'>,
   origin: string,
   method: SecretsControlMethod,
-  payload: unknown
+  payload: unknown,
+  route?: string
 ): Promise<unknown> {
   switch (method) {
     case 'secrets.available':
       return await broker.secrets.available(origin)
     case 'secrets.encrypt': {
       if (!isSecretsEncryptParams(payload)) throw fail('invalid', 'secrets.encrypt requires { plaintext: Uint8Array }')
-      return await broker.secrets.encrypt(origin, payload.plaintext)
+      return await broker.secrets.encrypt(origin, payload.plaintext, route)
     }
     case 'secrets.decrypt': {
       if (!isSecretsDecryptParams(payload)) throw fail('invalid', 'secrets.decrypt requires { ciphertext: Uint8Array }')
-      return await broker.secrets.decrypt(origin, payload.ciphertext)
+      return await broker.secrets.decrypt(origin, payload.ciphertext, route)
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ./id.ts's own.

@@ -1,26 +1,30 @@
 // An app with many files: its first page imports many small modules, and large files sit beside them. After Allow the
 // page is served live while the same app is downloaded to be pinned, so both read from the same sources. The page's
-// files go first, the download still gets a share, and nothing is downloaded twice. Read from the gateway's own record
-// of the blocks it was asked for, never from a clock.
+// files go first, the download still gets a share, and nothing is downloaded twice. Read from the content store's own record
+// of the blocks it was asked for, never from a clock. The app is published under a name in the web3 update rig and visited by that name.
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { afterAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { pageValue, pinPath, withDeclaredTree } from './first-visit-support.js'
+import { launchPhase, readsOfBlock, startRig } from './app-update-support.js'
+
+/** The name the app is published under, and the origin its page runs at. */
+const SITE = 'visit-many.eth'
+const ORIGIN = `https://${SITE}`
 
 const MODULES = Array.from({ length: 80 }, (_, i) => `m/m${String(i).padStart(3, '0')}.js`)
 const LARGE = Array.from({ length: 4 }, (_, i) => `large${String(i)}.bin`)
 const LARGE_BYTES = 6 * 1024 * 1024
-/** The size the fixture gateway's importer cuts a file into. */
+/** The size the content store's importer cuts a file into. */
 const BLOCK_BYTES = 262_144
-/** How long the gateway holds each block back, as a distant one does: the reads then wait on its slots, not on the disk. */
+/** How long the content store holds each block back, as a distant one does: the reads then wait on its slots, not on the disk. */
 const BLOCK_DELAY_MS = 250
 
 const files = (large: Record<string, string>): Record<string, string> => ({
@@ -32,7 +36,7 @@ const files = (large: Record<string, string>): Record<string, string> => ({
   '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: 'first.visit.page.ahead', name: 'Many files app', version: '1.0.0', entry: 'index.html', assets: ['main.js', ...MODULES, ...LARGE], capabilities: { fs: { quotaBytes: 1_048_576 } } })
 })
 
-/** The CIDs of the blocks that hold a file's bytes, as the gateway's importer makes them. */
+/** The identifiers of the blocks that hold a file's bytes, as the content store's importer makes them. */
 async function leavesOf (contents: string): Promise<string[]> {
   const bytes = new TextEncoder().encode(contents)
   const leaves: string[] = []
@@ -50,29 +54,20 @@ it('[app:first-visit-page-reads-ahead-of-the-download] serves the page\'s many m
   await runPhase('first-visit-page-ahead', async (check) => {
     const large = Object.fromEntries(LARGE.map((path) => [path, randomBytes(LARGE_BYTES / 2).toString('hex')]))
     const largeBlocks = (await Promise.all(Object.values(large).map(leavesOf))).flat()
-    const gateway = await startFixtureGateway({ many: await withDeclaredTree(files(large)) }, { blockDelayMs: BLOCK_DELAY_MS })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ many: await withDeclaredTree(files(large)) }, {}, {}, undefined, { blockDelayMs: BLOCK_DELAY_MS })
+    let app: Awaited<ReturnType<typeof launchPhase>> | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-      })
+      app = await launchPhase(rig, { names: { [SITE]: 'many' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
-      const root = gateway.roots['many']!
-      const origin = `https://${root}.ipfs.orivon`
-      /** How often the gateway has been asked for each of the large files' blocks, in the order of `largeBlocks`. */
-      const timesAsked = (): number[] => largeBlocks.map((cid) => gateway.requests.filter((request) => request.split('?')[0] === `/ipfs/${cid}`).length)
+      const origin = ORIGIN
+      /** How often the content store has been asked for each of the large files' blocks, in the order of `largeBlocks`. */
+      const timesAsked = (): number[] => largeBlocks.map((cid) => readsOfBlock(rig, cid))
 
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, `${origin}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
 
@@ -87,7 +82,7 @@ it('[app:first-visit-page-reads-ahead-of-the-download] serves the page\'s many m
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

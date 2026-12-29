@@ -163,6 +163,32 @@ function sameOrigin (source: URL, target: string): boolean {
   }
 }
 
+/** Whether the page's note says the navigation `initiator` started to `target` posts a form. */
+export function carriesBody (initiator: string, target: string, report: NavigationReport | undefined): boolean {
+  return report !== undefined && report.post === true && report.href === initiator && sameAddress(report.destination, target)
+}
+
+/**
+ * The referrer to load `target` with so that its page reads what the request already sent for it carried: `sent` is that request's
+ * `Referer` header, which Chromium worked out under the policy in force, so nothing is worked out again here and nothing is added. Undefined
+ * when the request sent none, or when it names no web address or `target` is none. The policy is the browser's default when applying
+ * it to `sent` gives `sent` back (a redirect of the load then follows the policy the original did), and the whole address otherwise: a
+ * page that asked for more than the default, and got it, is sent what it was sent.
+ */
+export function referrerAlreadySent (sent: string | undefined, target: string): NavigationReferrer | undefined {
+  if (sent === undefined) return undefined
+  const source = webAddress(sent)
+  const destination = webAddress(target)
+  if (source === undefined || destination === undefined) return undefined
+  source.hash = ''
+  source.username = ''
+  source.password = ''
+  // The default policy sends the whole address within an origin, the origin across origins, and nothing from https to http.
+  const keptByDefault = source.origin === destination.origin ||
+    (!(source.protocol === 'https:' && destination.protocol === 'http:') && source.href === `${source.origin}/`)
+  return { url: source.href, policy: keptByDefault ? 'default' : 'unsafe-url' }
+}
+
 /**
  * Whether the navigation `initiator` started to `target` is known to carry no body: the page's note is about this navigation
  * and says no form was submitted. A navigation the page did not report, or reported without saying, is not known to be one.

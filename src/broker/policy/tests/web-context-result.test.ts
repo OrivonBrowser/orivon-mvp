@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LIMITS } from '../../../contracts/index.js'
 import { isJsonCompatibleResult, webContextResultRejection } from '../web-context-result.js'
 
 // WebContext.evaluate's own strict grammar (contracts/handles.ts): null,
@@ -131,5 +132,29 @@ describe('webContextResultRejection -- cycles and depth', () => {
     let value: unknown = 1
     for (let i = 0; i < 10_000; i += 1) value = { next: value }
     expect(webContextResultRejection(value)).toBe('too-deep')
+  })
+})
+
+describe('webContextResultRejection -- the size of what is walked', () => {
+  // Each level holds the one below twice: a few objects, and 2^60 paths through them.
+  function doubled (levels: number): unknown {
+    let value: unknown = 'x'
+    for (let i = 0; i < levels; i++) value = [value, value]
+    return value
+  }
+
+  it('stops at the byte cap, however many paths lead through shared objects', () => {
+    expect(webContextResultRejection(doubled(60))).toBe('too-large')
+  })
+
+  it('accepts shared objects whose JSON fits', () => {
+    expect(webContextResultRejection(doubled(10))).toBeNull()
+  })
+
+  it('refuses nothing whose JSON is within the cap', () => {
+    const atCap = 'a'.repeat(LIMITS.webContextResultBytes - 2)
+    expect(webContextResultRejection(atCap)).toBeNull()
+    expect(webContextResultRejection([atCap])).toBe('too-large')
+    expect(webContextResultRejection({ key: atCap })).toBe('too-large')
   })
 })

@@ -1,10 +1,21 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { handleOpenUrl } from '../open-url.js'
+
+// A link to a `.eth` name is read only while a name resolver of `.eth` is on the integration path, and one to an `ipns://` address while the IPFS package's claim is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 function run (url: string): { queue: ReturnType<typeof vi.fn>, prevented: () => boolean } {
   const queue = vi.fn()
   let prevented = false
-  handleOpenUrl({ preventDefault: () => { prevented = true } }, url, queue)
+  let offered: string | undefined
+  handleOpenUrl({ preventDefault: () => { prevented = true } }, url, (read) => {
+    const urls = read()
+    if (urls.length > 0) queue(...offered === undefined ? [urls] : [urls, offered])
+  }, (flavour) => { offered = flavour })
   return { queue, prevented: () => prevented }
 }
 
@@ -35,6 +46,34 @@ describe('a link handed to a running macOS app', () => {
       expect(queue, url).not.toHaveBeenCalled()
       expect(prevented(), url).toBe(true)
     }
+  })
+
+  it('queues the address of a link of a scheme an integration serves, which the computer hands over once Orivon is its app for the scheme', () => {
+    const { queue, prevented } = run('mynet://hello/page?x=1')
+    expect(queue).not.toHaveBeenCalled()
+    expect(prevented()).toBe(true)
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(run('mynet://hello/page?x=1').queue).toHaveBeenCalledWith(['https://mynet.orivon/hello/page?x=1'])
+    expect(run('MyNet://hello').queue).toHaveBeenCalledWith(['https://mynet.orivon/hello/'])
+  })
+
+  it('drops the link of a scheme nothing serves now, one held for a single site\'s pages, and one that climbs out of its name', () => {
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }, { scheme: 'scoped', followsNames: false, onlyFrom: 'https://site.example', by: { row: 'pscoped', name: 'One site\'s' } }])
+    for (const url of ['othernet://hello', 'scoped://hello', 'mynet://hello/../x', 'mynet://hello/a%2Fb', 'mynet://', 'mynet:hello', 'mynet://he llo']) {
+      const { queue, prevented } = run(url)
+      expect(queue, url).not.toHaveBeenCalled()
+      expect(prevented(), url).toBe(true)
+    }
+    ADDRESSES.claimSchemes([])
+    expect(run('mynet://hello').queue).not.toHaveBeenCalled()
+  })
+
+  it('reads the link when the queue asks, so a scheme claimed after it arrived opens', () => {
+    let read: () => string[] = () => ['not asked']
+    handleOpenUrl({ preventDefault: () => {} }, 'orivon:open?u=mynet://hello', (later) => { read = later })
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(read()).toEqual(['https://mynet.orivon/hello/'])
+    ADDRESSES.claimSchemes([])
   })
 
   it('still claims an event it dropped, so the system does not offer it elsewhere', () => {

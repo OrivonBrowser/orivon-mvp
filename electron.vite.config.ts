@@ -6,11 +6,12 @@ import { defineConfig } from 'electron-vite'
 import { build, normalizePath, type Plugin } from 'vite'
 import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/build/shim-package.js'
 import { asciiOutput } from './scripts/build/bundles/ascii-output-plugin.js'
+import { strictInPage } from './scripts/build/bundles/strict-in-page-plugin.js'
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
-import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
-import { heliosChunk, heliosManualChunks } from './scripts/build/bundles/helios-chunk.js'
+import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
+import { heliosChunk } from './scripts/build/bundles/helios-chunk.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -103,10 +104,10 @@ const PAGE_BUFFER_SOURCE = normalizePath(resolve(root, 'src/preload/page-buffer.
  * more layer of function scope around the whole chunk defuses this for any such name, not just
  * `Buffer`.
  */
-export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host'])): Plugin {
+export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set(['child-host', 'integration-host', 'integration-component-host', 'integration-worker'])): Plugin {
   return {
     name: 'orivon:wrap-sandboxed-preload-body',
-    // Only the preloads that bundle shim code (today the child host's) need it; every other
+    // Only the preloads that bundle shim code or run in a hidden host need it; every other
     // preload's output stays exactly what it was.
     renderChunk (code, chunk) {
       if (!entries.has(chunk.name)) return null
@@ -157,42 +158,11 @@ export function pageBufferPackage (): Plugin {
   }
 }
 
-/** The name the verifier host's entry gives the code of its chunk check thread, which the main build replaces with that code as a string. */
-export const CHUNK_CHECK_WORKER_PLACEHOLDER = '__ORIVON_CHUNK_CHECK_WORKER__'
-const VERIFIER_HOST_ENTRY = normalizePath(resolve(root, 'src/protocols/verifier-host/entry.ts'))
-
-/**
- * Inlines the chunk check thread's code into the verifier host's entry, which starts the thread from the string: a file beside
- * the host could not be read by a thread from inside app.asar. Fails the build rather than ship the placeholder, or a host
- * entry it never saw: a host without the thread checks every chunk in its own thread and says so only in its log.
- */
-export function chunkCheckWorker (): Plugin {
-  let code: Promise<string> | undefined
-  let inlined = false
-  return {
-    name: 'orivon:chunk-check-worker',
-    enforce: 'post',
-    buildStart () {
-      // Built again on each build, so a watched rebuild never pairs a new host with the thread of an older one.
-      code = undefined
-      inlined = false
-      this.addWatchFile(resolve(root, CHUNK_CHECK_WORKER_SOURCE))
-    },
-    async transform (source, id) {
-      if (normalizePath(id.split('?')[0] ?? id) !== VERIFIER_HOST_ENTRY) return null
-      const uses = source.split(CHUNK_CHECK_WORKER_PLACEHOLDER).length - 1
-      if (uses !== 1) throw new Error(`${VERIFIER_HOST_ENTRY} must name ${CHUNK_CHECK_WORKER_PLACEHOLDER} exactly once, not ${String(uses)} times`)
-      code ??= chunkCheckWorkerCode(root)
-      const worker = JSON.stringify(await code)
-      inlined = true
-      return { code: source.replace(CHUNK_CHECK_WORKER_PLACEHOLDER, () => worker), map: null }
-    },
-    generateBundle (_options, bundle) {
-      const chunks = Object.values(bundle).filter((output) => output.type === 'chunk')
-      if (chunks.some((chunk) => chunk.code.includes(CHUNK_CHECK_WORKER_PLACEHOLDER))) throw new Error(`${CHUNK_CHECK_WORKER_PLACEHOLDER} is left in the build`)
-      if (!inlined && chunks.some((chunk) => chunk.isEntry && chunk.name === 'verifier-host')) throw new Error(`the verifier host was built without its chunk check thread: ${VERIFIER_HOST_ENTRY} was never transformed`)
-    }
-  }
+/** The built-in integration whose files the main build embeds, in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
+function builtinBundles (): Plugin[] {
+  return [
+    embedPreinstalled(root)
+  ]
 }
 
 // electron-vite 5's isolatedEntries reporter (preload, below) calls
@@ -222,24 +192,8 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [shimTypeScript(), chunkCheckWorker(), heliosChunk(), licenceNotices(root), asciiOutput()],
+    plugins: [shimTypeScript(), heliosChunk(), licenceNotices(root), ...builtinBundles(), asciiOutput()],
     esbuild: shimEsbuild,
-    // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
-    // declares to the real vendored files, for BUNDLING only -- tsc never
-    // sees this file, so it resolves those specifiers through the .d.ts's
-    // ambient declarations instead of opening the real, more loosely typed
-    // vendor source (that file's own header has the full reasoning).
-    resolve: {
-      alias: {
-        'orivon:crx-extensions': resolve(root, 'vendor/electron-chrome-extensions/src/browser/index.ts'),
-        'orivon:crx-extensions-partition': resolve(root, 'vendor/electron-chrome-extensions/src/browser/partition.ts'),
-        'orivon:crx-extensions-router': resolve(root, 'vendor/electron-chrome-extensions/src/browser/router.ts'),
-        'orivon:crx-extensions-cookies': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/cookies.ts'),
-        'orivon:crx-extensions-tabs': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/tabs.ts'),
-        'orivon:crx-extensions-browser-action': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/browser-action.ts'),
-        'orivon:crx-extensions-tab-capture': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/tab-capture.ts')
-      }
-    },
     // Folds src/main/dev-grant.ts's compiled-in flag to a literal boolean --
     // `false` unless ORIVON_ENABLE_DEV_GRANT=1 was set (scripts/build/build-e2e.mjs
     // is the only caller that sets it) -- so the production minifier can
@@ -253,26 +207,24 @@ export default defineConfig({
       __ORIVON_RELEASE_NOTES__: JSON.stringify(bundledReleaseNotes())
     },
     build: {
-      // Five entries: the process start (small, so a second start of an open profile exits early),
-      // the browser it loads once it is the process that stays (index), and the verifier host, the
-      // local node host (any kind of node) and the Nym tunnel host it forks as utility processes
-      // (src/protocols/verifier-host/, src/protocols/local-node/, src/protocols/nym-tunnel/).
+      // Four entries: the process start (small, so a second start of an open profile exits early),
+      // the browser it loads once it is the process that stays (index), and the verifier host and
+      // the decoder host it forks as utility processes (src/protocols/verifier-host/,
+      // src/main/standards/decoder-host/).
       // Keys are the output names in out/main/, which src/main/verifier/ forks by name.
       rollupOptions: {
         input: {
           start: resolve(root, 'src/main/start.ts'),
           index: resolve(root, 'src/main/index.ts'),
           'verifier-host': resolve(root, 'src/protocols/verifier-host/entry.ts'),
-          'local-node-host': resolve(root, 'src/protocols/local-node/entry.ts'),
-          'nym-tunnel-host': resolve(root, 'src/protocols/nym-tunnel/entry.ts')
-        },
-        output: { manualChunks: heliosManualChunks }
+          'decoder-host': resolve(root, 'src/main/standards/decoder-host/entry.ts')
+        }
       },
       // Every dependency is bundled into the entry that imports it; only `electron` and the Node builtins stay
       // external (docs/development/packaging.md section Bundled dependencies).
       externalizeDeps: false,
       // undici asks for `node:sqlite` only when its SQLite cache store is made: left a `require` call there, the
-      // Nym tunnel host and the local node host do not load SQLite at start. (Its `node:zlib` and
+      // local node host does not load SQLite at start. (Its `node:zlib` and
       // `node:worker_threads` are loaded at start wherever they are required.)
       commonjsOptions: { ignore: ['node:sqlite'] }
     }
@@ -289,7 +241,7 @@ export default defineConfig({
     // decides a bare Node specifier is a builtin with nothing to bundle --
     // its own header has the full reasoning. Order after pageBufferPackage
     // is not load-bearing (different id, `enforce: 'post'` besides).
-    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
+    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), strictInPage(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the
@@ -315,6 +267,7 @@ export default defineConfig({
           shell: resolve(root, 'src/preload/shell.ts'),
           newtab: resolve(root, 'src/preload/newtab.ts'),
           networks: resolve(root, 'src/preload/networks.ts'),
+          'wallet-popover': resolve(root, 'src/preload/wallet-popover.ts'),
           internal: resolve(root, 'src/preload/internal.ts'),
           'site-info': resolve(root, 'src/preload/site-info.ts'),
           overlay: resolve(root, 'src/preload/overlay.ts'),
@@ -323,6 +276,14 @@ export default defineConfig({
           'storage-carry': resolve(root, 'src/preload/storage-carry.ts'),
           embed: resolve(root, 'src/preload/embed.ts'),
           'child-host': resolve(root, 'src/preload/child-host.ts'),
+          'integration-host': resolve(root, 'src/preload/integration-host.ts'),
+          'integration-component-host': resolve(root, 'src/preload/integration-component-host.ts'),
+          'integration-shared-host': resolve(root, 'src/preload/integration-shared-host.ts'),
+          // Not a preload: the script each Worker of that page starts from, wrapped so none of its names is a global the integration's script sees.
+          'integration-worker': resolve(root, 'src/preload/integration-worker.ts'),
+          'integration-panel': resolve(root, 'src/preload/integration-panel.ts'),
+          'integration-gui': resolve(root, 'src/preload/integration-gui.ts'),
+          'agent-panel': resolve(root, 'src/preload/agent-panel.ts'),
           'extension-api': resolve(root, 'src/preload/extension-api.ts'),
           'web-store': resolve(
             root,
@@ -365,18 +326,20 @@ export default defineConfig({
           newtab: resolve(root, 'src/renderer/newtab/index.html'),
           intro: resolve(root, 'src/renderer/intro/index.html'),
           networks: resolve(root, 'src/renderer/networks/index.html'),
+          'wallet-popover': resolve(root, 'src/renderer/wallet-popover/index.html'),
           'page-about': resolve(root, 'src/renderer/pages/about/index.html'),
           'page-settings': resolve(root, 'src/renderer/pages/settings/index.html'),
           'page-bookmarks': resolve(root, 'src/renderer/pages/bookmarks/index.html'),
           'page-downloads': resolve(root, 'src/renderer/pages/downloads/index.html'),
           'page-history': resolve(root, 'src/renderer/pages/history/index.html'),
           'page-import': resolve(root, 'src/renderer/pages/import/index.html'),
+          'page-package-gui': resolve(root, 'src/renderer/pages/package-gui/index.html'),
           'page-profiles': resolve(root, 'src/renderer/pages/profiles/index.html'),
           'page-private': resolve(root, 'src/renderer/pages/private/index.html'),
           'page-reader': resolve(root, 'src/renderer/pages/reader/index.html'),
-          'page-extensions': resolve(root, 'src/renderer/pages/extensions/index.html'),
           'page-tasks': resolve(root, 'src/renderer/pages/tasks/index.html'),
           'page-report': resolve(root, 'src/renderer/pages/report/index.html'),
+          'page-wallet': resolve(root, 'src/renderer/pages/wallet/index.html'),
           'site-info': resolve(root, 'src/renderer/site-info/index.html'),
           overlay: resolve(root, 'src/renderer/overlay/index.html'),
           'split-frame': resolve(root, 'src/renderer/split-frame/index.html'),

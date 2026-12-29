@@ -14,9 +14,14 @@ import { wayForWork, wayOfPage } from '../sessions/page-way.js'
 import { childRequestsFor } from './child-requests.js'
 import { createChildHostPool } from './child-host.js'
 import { createPageTracker } from './page-tracker.js'
+import type { PageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
 import { createChildHostRegistry } from './registry.js'
+import { isIntegrationHost } from '../integration-host/host-view.js'
 import { quitHeld } from '../shell/closing/quit-gate.js'
+
+/** The live pages of every origin in this process, fed from the real windows once this subsystem has started: what ends a site's own integration with the site's last page. */
+export const pageTracker: PageTracker = createPageTracker()
 
 export const childrenSubsystem: Subsystem = {
   name: 'children',
@@ -26,8 +31,10 @@ export const childrenSubsystem: Subsystem = {
       return ctx.broker
     }
 
+    watchPages(app, pageTracker, isIntegrationHost)
+    // Counted apart, by way: the children of a page end with the last page that leaves as it does, and everything else with the last page of the origin.
     const tracker = createPageTracker()
-    watchPages(app, tracker, wayOfPage)
+    const countAs = watchPages(app, tracker, isIntegrationHost, wayOfPage)
 
     const pool = createChildHostPool(getBroker, {
       // The host confines WebRTC itself (child-host.ts), so only its proxy is the route's to set.
@@ -41,12 +48,11 @@ export const childrenSubsystem: Subsystem = {
           const partition = profilePartitionFor(tunnel, site)
           ensureSiteSession(partition, false)
           return session.fromPartition(partition)
-        },
-        isRouted: (site) => ctx.routes?.hub.isRouted(site) === true
+        }
       }),
       routeNow: (origin, way) => way !== 'own' ? way : ctx.routes === undefined || ctx.routes.hub.isApp(origin) ? 'the app\'s own' : ctx.routes.hub.kindOf(origin) ?? 'none'
     })
-    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed, (sender, origin) => wayForWork(ctx, sender as WebContents, origin))
+    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed, (sender, origin) => wayForWork(ctx, sender as WebContents, origin), (sender, origin, way) => { countAs(sender as WebContents, origin, way) })
     // A host's session is pointed for the route its page had. An app's is pointed again by the routes themselves; that of a website
     // that follows the browser onto a tunnel, or off it, is closed with its children, and the next child starts on the new route.
     ctx.routes?.hub.onChange(() => { pool.closeRerouted().catch((error: unknown) => { console.error('[children] closing the child processes of a changed route failed:', error) }) })

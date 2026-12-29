@@ -10,7 +10,7 @@ import { uptime } from 'node:os'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DEFAULT_PROFILE_ID, PROFILE_ID } from './launch-context.js'
 import { copyPublicSeed } from './public-seed.js'
-import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
+import { isPidRecordAlive, machineBootId, pidRecordFor, pidRecordFrom, processIsAlive } from './pid-liveness.js'
 
 const DELETING_PREFIX = '.deleting-'
 
@@ -49,7 +49,8 @@ export class ProfileStore {
     private readonly home: string,
     private readonly now: () => number = Date.now,
     private readonly isAlive: (pid: number) => boolean = processIsAlive,
-    private readonly uptimeSec: () => number = uptime
+    private readonly uptimeSec: () => number = uptime,
+    private readonly bootId: () => string | undefined = machineBootId
   ) {}
 
   /** The directory every profile's `profile.json` sits under, directly for
@@ -164,10 +165,8 @@ export class ProfileStore {
     const dir = this.dirOf(id)
     if (dir === null) return false
     try {
-      const marker = JSON.parse(readFileSync(join(dir, RUNNING_FILE), 'utf8')) as { pid?: unknown, bootTime?: unknown }
-      if (typeof marker.pid !== 'number') return false
-      const record = typeof marker.bootTime === 'number' ? { pid: marker.pid, bootTime: marker.bootTime } : { pid: marker.pid }
-      return isPidRecordAlive(record, this.isAlive, this.now(), this.uptimeSec())
+      const record = pidRecordFrom(readFileSync(join(dir, RUNNING_FILE), 'utf8'))
+      return record !== null && isPidRecordAlive(record, this.isAlive, this.now(), this.uptimeSec(), this.bootId())
     } catch {
       return false
     }
@@ -180,7 +179,7 @@ export class ProfileStore {
     if (dir === null) return
     try {
       mkdirSync(dir, { recursive: true })
-      writeFileSync(join(dir, RUNNING_FILE), JSON.stringify({ pid, bootTime: bootTimeMs(this.now(), this.uptimeSec()) }))
+      writeFileSync(join(dir, RUNNING_FILE), JSON.stringify(pidRecordFor(pid, this.now(), this.uptimeSec(), this.bootId())))
     } catch {
       // Not being able to say so must not stop the browser starting.
     }

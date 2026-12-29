@@ -1,13 +1,12 @@
 // Keeps a utility process running: forks it, hands it its config, restarts it
 // with backoff after it exits, and puts it to sleep on request. What the
 // process says, and what a caller may ask of it, is the subclass's
-// (host-supervisor.ts for the verifier host, local-node-supervisor.ts for a
-// local node).
+// (host-supervisor.ts for the verifier host).
 
 /** The slice of Electron's UtilityProcess this file uses. */
 export interface HostProcess {
   postMessage: (message: unknown) => void
-  on: ((event: 'message', listener: (message: unknown) => void) => unknown) & ((event: 'exit', listener: (code: number) => void) => unknown)
+  on: ((event: 'message', listener: (message: unknown) => void) => unknown) & ((event: 'exit', listener: (code: number) => void) => unknown) & ((event: 'spawn', listener: () => void) => unknown)
   kill: () => boolean
   /** The operating system's id of the process, once it has started. */
   readonly pid?: number | undefined
@@ -45,6 +44,13 @@ export interface ProcessNames {
   readonly noun: string
   /** `[verifier]`. */
   readonly log: string
+  /** A message the supervisor drops is logged by its `type` alone, because the process it supervises holds secrets and a dropped message may carry one. */
+  readonly quietDrops?: true
+}
+
+/** Why `idle()` was called, as far as a request in flight needs it: `forgetting` is the person's own clear of what the process held, which nothing may start the process again to answer. */
+export interface IdleCause {
+  readonly forgetting: boolean
 }
 
 /** What a config function throws when the process must not run until it is asked for again (a proxy is set, a file is bad): the supervisor reports it once and does not restart on its backoff. */
@@ -54,6 +60,8 @@ const FIRST_BACKOFF_MS = 1_000
 const MAX_BACKOFF_MS = 60_000
 /** Up this long, and the next crash is treated as a first one. */
 const STABLE_AFTER_MS = 60_000
+
+const droppedType = (message: unknown): string => typeof message === 'object' && message !== null && typeof (message as { type?: unknown }).type === 'string' ? (message as { type: string }).type.slice(0, 32) : typeof message
 
 export abstract class ProcessSupervisor<Config, Message extends { readonly type: string }, Events extends ProcessEvents = ProcessEvents> {
   protected child: HostProcess | undefined
@@ -73,6 +81,8 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
   /** Counts the restarts `idle()` cancels: a restart timer started under an older number does nothing. */
   private generation = 0
   private restartPending = false
+  /** Why `idle()` last put the process to sleep, until it is forked again: undefined when it never was, or runs, or went down on its own. */
+  private slept: IdleCause | undefined
   /** Why the running process said it could not serve, kept as the reason for its exit. */
   private failure: string | undefined
   /** Whether `failure` was already reported: the exit that follows it then says nothing more. */
@@ -90,8 +100,15 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
   /** Whether `message` is one the process may post. A message is checked structurally, never merely cast, before anything acts on it. */
   protected abstract accepts (message: unknown): message is Message
   protected abstract receive (message: Message): void
-  /** The process is gone or asleep: whatever was waiting on it is answered with `reason`. */
-  protected abandon (_reason: string): void {}
+  /** A message `accepts` refused: said in the log, by its type alone for a process that holds secrets. A subclass may say less of a kind it knows. */
+  protected dropped (message: unknown): void {
+    console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, this.names.quietDrops === true ? droppedType(message) : message)
+  }
+
+  /** The process is gone or asleep: whatever was waiting on it is answered with `reason`. `idle` is set when `idle()` put it to sleep, and says why. */
+  protected abandon (_reason: string, _idle?: IdleCause): void {}
+
+  protected get sleptFor (): IdleCause | undefined { return this.slept }
 
   start (): void {
     // A crashed process comes back on its backoff timer only: a caller asking meanwhile must not fork one at once.
@@ -103,11 +120,12 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     }
     const child = this.deps.fork()
     this.child = child
+    this.slept = undefined
     this.startedAt = this.now()
     child.on('message', (message) => {
       if (this.child !== child) return
-      if (!this.accepts(message)) { console.error(`${this.names.log} dropped a malformed message from the ${this.names.noun}:`, message); return }
-      // A handler that throws here (a checkpoint the disk refused) would otherwise end the browser.
+      if (!this.accepts(message)) { this.dropped(message); return }
+      // A handler that throws here (a name's kept scheme the disk refused) would otherwise end the browser.
       try {
         this.receive(message)
       } catch (error) {
@@ -152,7 +170,12 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.failureReported = true
     this.restartAfterFailure = restart
     this.deps.events.down(reason, restart)
-    this.child?.kill()
+    this.end(this.child)
+  }
+
+  /** Whether a process put to sleep is still exiting. */
+  protected get isLeaving (): boolean {
+    return this.leaving !== undefined
   }
 
   /** Resolves once a process that was put to sleep has exited: what it held open (a database file) is free then. At once when none is leaving. */
@@ -180,12 +203,12 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
 
   stop (): void {
     this.stopped = true
-    this.child?.kill()
+    this.end(this.child)
   }
 
   /** Puts the process to sleep: it exits, nothing counts as a crash, no restart follows, and a later `start()`
-   * forks a fresh one with the backoff reset. `stop()` stays the permanent end. */
-  idle (): void {
+   * forks a fresh one with the backoff reset. `stop()` stays the permanent end. `cause` says why when a request in flight must know. */
+  idle (cause: IdleCause = { forgetting: false }): void {
     if (this.stopped) return
     // A start queued behind a child that is still leaving is nobody's now.
     const queued = this.startAfterLeaving
@@ -200,11 +223,17 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.restartAfterFailure = true
     this.starting = undefined
     this.child = undefined
-    this.abandon(`the ${this.names.noun} is idle`)
+    this.slept = cause
+    this.abandon(`the ${this.names.noun} is idle`, cause)
     this.deps.events.idle?.()
     if (child === undefined) return
     this.leaving = child
-    child.kill()
+    this.end(child)
+  }
+
+  /** Electron cannot kill a process before it has spawned: `kill()` answers false and nothing happens, so it is ended then. */
+  private end (child: HostProcess | undefined): void {
+    if (child !== undefined && !child.kill()) child.on('spawn', () => { child.kill() })
   }
 
   private exited (child: HostProcess, exit: string): void {

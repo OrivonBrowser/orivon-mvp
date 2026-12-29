@@ -68,7 +68,7 @@ interface Vector {
   readonly scalar: string
   /**
    * Absent for secp256k1 by design: WebCrypto has no secp256k1, so point
-   * derivation lives one layer up (src/nostr/, which needs secp256k1 for
+   * derivation lives one layer up (src/packages/coin-lib/nostr/, which needs secp256k1 for
    * BIP-340 anyway). The scalar is what pins the identity -- the point is a
    * deterministic function of it.
    */

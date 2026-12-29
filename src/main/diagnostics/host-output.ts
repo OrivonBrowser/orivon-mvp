@@ -7,6 +7,9 @@ import { LOG_LINE_LIMIT } from './log-ring.js'
 /** The most lines of one host that are written as they come in a minute (more are counted, and the last few are written when the minute ends). The ring holds 1000 lines in all. */
 export const HOST_LINES_PER_MINUTE = 60
 
+/** The allowance of a host whose own code prints nothing in a run that goes well, so only a crash or a failure reaches it: the fewer lines the ring is left to hold for the hosts that talk. */
+export const QUIET_HOST_LINES_PER_MINUTE = 4
+
 /** The entries of a minute's overflow that are kept and written when the minute ends. */
 export const HOST_TAIL_ENTRIES = 5
 
@@ -37,11 +40,6 @@ export interface HostLogOptions {
   readonly write: (level: HostLevel, text: string) => void
   /** The most lines a minute that are written as they come; undefined writes all of them, repeats included. */
   readonly linesPerMinute?: number | undefined
-  /**
-   * For a host whose process also runs code that prints what it likes: set, only a line that begins with `prefix` is
-   * written. The others are counted, and one line a minute says how many came from this (`the Nym library`).
-   */
-  readonly onlyTagged?: string | undefined
   readonly now?: () => number
   readonly setTimer?: (callback: () => void, ms: number) => unknown
 }
@@ -72,7 +70,6 @@ export class HostLog {
   private repeats = 0
   private dropped = 0
   private tail: Entry[] = []
-  private untagged = 0
   private timer: unknown
   private readonly now: () => number
   private readonly setTimer: (callback: () => void, ms: number) => unknown
@@ -140,14 +137,11 @@ export class HostLog {
   }
 
   private accept (level: HostLevel, lines: readonly string[]): void {
-    const { prefix, onlyTagged, linesPerMinute } = this.options
+    const { prefix, linesPerMinute } = this.options
     const [first = '', ...rest] = lines
     const tagged = first.startsWith(prefix)
     const entry: Entry = { level, text: [tagged ? first : `${prefix} ${first}`, ...rest].join('\n'), lines: lines.length }
-    if (!tagged && onlyTagged !== undefined) {
-      this.untagged += entry.lines
-      this.arm(this.openMinute())
-    } else if (linesPerMinute === undefined) {
+    if (linesPerMinute === undefined) {
       this.write(entry)
     } else {
       this.cap(entry, linesPerMinute)
@@ -206,8 +200,8 @@ export class HostLog {
   }
 
   private closeMinute (): void {
-    const { prefix, linesPerMinute, onlyTagged } = this.options
-    const { dropped, tail, untagged } = this
+    const { prefix, linesPerMinute } = this.options
+    const { dropped, tail } = this
     this.settleRepeats()
     this.windowStart = undefined
     this.minute += 1
@@ -216,11 +210,9 @@ export class HostLog {
     this.previous = undefined
     this.dropped = 0
     this.tail = []
-    this.untagged = 0
     if (dropped > 0) {
       this.options.write('warn', `${prefix} ${dropped === 1 ? '1 more line' : `${String(dropped)} more lines`} came in the last minute after the first ${String(linesPerMinute)}; ${tail.length === 1 ? 'the last entry of them follows' : `the last ${String(tail.length)} entries of them follow`}`)
       for (const entry of tail) this.write(entry)
     }
-    if (untagged > 0) this.options.write('warn', `${prefix} ${untagged === 1 ? '1 line' : `${String(untagged)} lines`} from ${onlyTagged ?? 'elsewhere'} ${untagged === 1 ? 'was' : 'were'} left out in the last minute`)
   }
 }

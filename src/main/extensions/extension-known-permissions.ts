@@ -1,8 +1,8 @@
 // The single list of manifest permission names this app actually serves --
-// through the vendored library (`contextMenus`: api/context-menus.ts;
-// `cookies`: api/cookies.ts; `notifications`: api/notifications.ts;
-// `webNavigation`: api/web-navigation.ts; `offscreen`: api/offscreen.ts;
-// `tabCapture`: api/tab-capture.ts) or through Orivon's own code.
+// through the extension platform (`contextMenus`: apis/context-menus.ts;
+// `cookies`: apis/cookies.ts; `notifications`: apis/notifications.ts;
+// `webNavigation`: apis/web-navigation.ts; `offscreen`: apis/offscreen.ts;
+// `tabCapture`: apis/tab-capture.ts) or through Orivon's own code.
 // Electron's own native manifest parser does not recognise every one of
 // these names (it logs `ExtensionLoadWarning: Permission 'X' is unknown`
 // regardless), which reads as "this permission does not work here" for a

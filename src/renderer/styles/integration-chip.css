@@ -1,0 +1,69 @@
+/* The status chip in the address pill: what the page is waiting on from the browser, after half a second. The span is the live
+   region and takes no room itself; the button inside is the chip, in the pill's dim text colour. */
+.integration-chip { display: contents; }
+.integration-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  flex: 0 1 auto;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--wink-dim);
+  background: color-mix(in srgb, var(--wink-dim) 14%, transparent);
+  cursor: pointer;
+}
+.integration-chip-btn[hidden] { display: none; }
+.integration-chip-btn:disabled { cursor: default; }
+.integration-chip-btn:not(:disabled):hover { color: var(--wink); background: color-mix(in srgb, var(--wink-dim) 22%, transparent); }
+.integration-chip-btn:focus-visible { outline: 2px solid var(--waccent); outline-offset: 1px; }
+.integration-chip-spinner {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: integration-chip-spin 0.8s linear infinite;
+}
+/* About twenty-eight letters of the words show; the whole text is in the tooltip and is what a screen reader hears. */
+.integration-chip-text {
+  max-width: 28ch;
+  /* Tall enough that clipping the line at the ellipsis leaves the descenders whole. */
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes integration-chip-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .integration-chip-spinner { animation: none; border-top-color: color-mix(in srgb, currentColor 30%, transparent); }
+}
+/* A narrower window gives the address field the room: the words are cut shorter, then (as search-mode.css does, at the same
+   640px) the chip is the ring alone. The words stay in the live region for a screen reader and in the tooltip. */
+@container (max-width: 900px) {
+  .integration-chip-text { max-width: 12ch; }
+}
+@container (max-width: 640px) {
+  .integration-chip-btn { gap: 0; padding: 0 6px; }
+  .integration-chip-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    max-width: none;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* At the floor the pill has no room for the level mark after the chip (toolbar.css, the same 540px): the mark gives way
+   while the chip shows. */
+@container (max-width: 540px) {
+  .addressbar-trailing:has(.integration-chip-btn:not([hidden])) .web3-mark { display: none; }
+}

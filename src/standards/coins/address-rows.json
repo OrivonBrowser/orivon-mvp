@@ -1,0 +1,22 @@
+{
+  "ETH_0_1": [
+    {"publicKey": "024e3b81af9c2234cad09d679ce6035ed1392347ce64ce405f5dcd36228a25de6e", "path": "m/44'/60'/0'/0/0", "address": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23"},
+    {"publicKey": "02b9e72dfd423bcf95b3801ac93f4392be5ff22143f9980eb78b3a860c4843bfd0", "path": "m/44'/60'/0'/0/0", "address": "0x71CB05EE1b1F506fF321Da3dac38f25c0c9ce6E1"},
+    {"publicKey": "030947751e3022ecf3016be03ec77ab0ce3c2662b4843898cb068d74f698ccc8ad", "path": "m/44'/60'/0'/0/0", "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826"},
+    {"publicKey": "030947751e3022ecf3016be03ec77ab0ce3c2662b4843898cb068d74f698ccc8ad", "path": "m/44'/60'/0'/0/0", "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826"}
+  ],
+  "BTC_0_1": [
+    {"publicKey": "0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c", "path": "m/84'/0'/0'/0/0", "format": "p2wpkh", "address": "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"},
+    {"publicKey": "03e775fd51f0dfb8cd865d9ff1cca2a158cf651fe997fdc9fee9c1d3b5e995ea77", "path": "m/84'/0'/0'/0/1", "format": "p2wpkh", "address": "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g"},
+    {"publicKey": "03025324888e429ab8e3dbaf1f7802648b9cd01e9b418485c5fa4c1b9b5700e1a6", "path": "m/84'/0'/0'/1/0", "format": "p2wpkh", "address": "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el"},
+    {"publicKey": "02cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115", "path": "m/86'/0'/0'/0/0", "format": "p2tr", "address": "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"},
+    {"publicKey": "0283dfe85a3151d2517290da461fe2815591ef69f2b18a2ce63f01697a8b313145", "path": "m/86'/0'/0'/0/1", "format": "p2tr", "address": "bc1p4qhjn9zdvkux4e44uhx8tc55attvtyu358kutcqkudyccelu0was9fqzwh"},
+    {"publicKey": "02399f1b2f4393f29a18c937859c5dd8a77350103157eb880f02e8c08214277cef", "path": "m/86'/0'/0'/1/0", "format": "p2tr", "address": "bc1p3qkhfews2uk44qtvauqyr2ttdsw7svhkl9nkm9s9c3x4ax5h60wqwruhk7"}
+  ],
+  "NOSTR_0_1": [
+    {"publicKey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917", "path": "m/44'/1237'/0'/0/0", "address": "npub1zutzeysacnf9rru6zqwmxd54mud0k44tst6l70ja5mhv8jjumytsd2x7nu"},
+    {"publicKey": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573", "path": "m/44'/1237'/0'/0/0", "address": "npub16sdj9zv4f8sl85e45vgq9n7nsgt5qphpvmf7vk8r5hhvmdjxx4es8rq74h"},
+    {"publicKey": "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d", "path": "m/44'/1237'/0'/0/0", "address": "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"},
+    {"publicKey": "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e", "path": "m/44'/1237'/0'/0/0", "address": "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg"}
+  ]
+}

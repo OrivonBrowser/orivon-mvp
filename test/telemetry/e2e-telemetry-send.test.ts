@@ -10,13 +10,14 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, HERMETIC_RESOLVER, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { startIngest, telemetryHomeFolder, type Ingest, type IngestRequest } from '../support/telemetry-ingest.js'
 import { PAYLOAD_SCHEMA } from '../../src/telemetry/disclosure.js'
 import { NOTICE_VERSION } from '../../src/telemetry/consent.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import type { Rig as Published } from '../web3/app-update-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -28,8 +29,8 @@ interface Rig {
   readonly ingest: Ingest
   readonly home: string
   readonly ordinaryUrl: string
-  readonly gatewayUrl: string
-  readonly levelRoot: string
+  /** The `.eth` site the launch opens, published as a name the browser verifies. */
+  readonly published: Published
   stop: () => Promise<void>
 }
 
@@ -37,39 +38,31 @@ async function rig (consent: unknown): Promise<Rig> {
   const ingest = await startIngest()
   const folder = await telemetryHomeFolder()
   if (consent !== undefined) await writeFile(join(folder.home, 'consent.json'), JSON.stringify(consent), 'utf8')
-  const gateway = await startFixtureGateway({ level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' } })
+  const published = await startRig({ level: { 'index.html': '<!doctype html><meta charset="utf-8"><title>level fixture</title><body>level</body>' } }, {})
   const ordinary = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary page</title><body>ordinary</body>') })
   await new Promise<void>((resolve) => { ordinary.listen(0, '127.0.0.1', resolve) })
   return {
     ingest,
     home: folder.home,
     ordinaryUrl: `http://127.0.0.1:${String((ordinary.address() as AddressInfo).port)}/`,
-    gatewayUrl: gateway.url,
-    levelRoot: gateway.roots['level'] as string,
-    stop: async () => { await ingest.close(); await gateway.close(); ordinary.close(); await folder.remove() }
+    published,
+    stop: async () => { await ingest.close(); await published.close(); ordinary.close(); await folder.remove() }
   }
 }
 
 async function launchWith (r: Rig, env: Record<string, string> = {}, seedProfile?: (dir: string) => Promise<void>): Promise<ElectronApplication> {
-  const app = await launchElectron({
-    appPath: '.',
-    args: [HERMETIC_RESOLVER],
-    ...(seedProfile === undefined ? {} : { seedProfile }),
+  return await launchPhase(r.published, {
+    names: { 'level.eth': 'level' },
+    ...(seedProfile === undefined ? {} : { seed: seedProfile }),
     env: {
       ORIVON_TELEMETRY: 'on',
       ORIVON_TELEMETRY_HOME: r.home,
       ORIVON_TELEMETRY_URL: r.ingest.url,
       ORIVON_TELEMETRY_TICK_MS: '300',
       ORIVON_TELEMETRY_ASSUME_ACTIVE: '1',
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'level.eth': `ipfs://${r.levelRoot}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: r.gatewayUrl,
-      ORIVON_TEST_DOH: `${r.gatewayUrl}/dns-query`,
       ...env
     }
   })
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
-  return app
 }
 
 const posted = (r: Rig, path: string): IngestRequest[] => r.ingest.requests.filter((request) => request.path === path)

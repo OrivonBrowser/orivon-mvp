@@ -1,13 +1,14 @@
 // The Home page: what `home.url` names, and what the Home button and Alt+Home do with it.
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { isNameOutsideDns } from '../route/outside-dns.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import type { TabManager } from './tabs.js'
 
 /** The address `home.url` names, resolved as the address bar would resolve the same text ("example.com" is
  * https://example.com/); null when it is empty or names nothing the bar would load as an address. */
 export function homeAddress (settings: Pick<SettingsStore, 'get'>): string | null {
-  const parsed = parseOmniboxInput(settings.get('home.url'), isDevEthName)
+  const parsed = parseOmniboxInput(settings.get('home.url'), isDevEthName, undefined, isNameOutsideDns)
   return parsed.kind === 'url' ? parsed.url : null
 }
 

@@ -7,7 +7,7 @@ function makeParts (window: unknown): WindowParts {
   return {
     entry: entry as never,
     services: {} as never,
-    panels: { networks: { close: vi.fn() }, siteInfo: { close: vi.fn() } } as never,
+    panels: { networks: { close: vi.fn() }, siteInfo: { close: vi.fn() }, wallet: { close: vi.fn(), toggle: vi.fn() } } as never,
     closeOverlays: vi.fn(),
     openWindow: vi.fn(),
     topHeight: 0,
@@ -70,6 +70,42 @@ describe('shellActions press', () => {
     actions.press('networks')
     actions.openNetworks(anchor)
     expect(networks.toggle).toHaveBeenCalledExactlyOnceWith(anchor, expect.any(Number))
+  })
+})
+
+describe('shellActions openWallet', () => {
+  const anchor = { x: 860, y: 40, width: 30, height: 30 }
+
+  it('opens the wallet popover under its button with the stamp of the press, and closes the other popups first', () => {
+    const parts = makeParts({})
+    const networks = { close: vi.fn() }
+    const siteInfo = { close: vi.fn() }
+    const wallet = { close: vi.fn(), toggle: vi.fn() }
+    Object.assign(parts.panels, { networks, siteInfo, wallet })
+    const actions = shellActions(parts)
+    actions.press('wallet')
+    actions.openWallet(anchor)
+    expect(wallet.toggle).toHaveBeenCalledExactlyOnceWith(anchor, expect.any(Number))
+    expect(networks.close).toHaveBeenCalled()
+    expect(siteInfo.close).toHaveBeenCalled()
+    expect(parts.closeOverlays).toHaveBeenCalled()
+  })
+
+  it('opens nothing for an anchor that is not a rectangle of numbers', () => {
+    const parts = makeParts({})
+    const wallet = { close: vi.fn(), toggle: vi.fn() }
+    Object.assign(parts.panels, { wallet })
+    const actions = shellActions(parts)
+    for (const bad of [undefined, null, 'x', { x: Number.NaN, y: 1, width: 2, height: 3 }, { x: 1, y: 1, width: 2 }]) actions.openWallet(bad as never)
+    expect(wallet.toggle).not.toHaveBeenCalled()
+  })
+
+  it('is closed by opening the Available networks popup, so only one popup is open', () => {
+    const parts = makeParts({})
+    const wallet = { close: vi.fn(), toggle: vi.fn() }
+    Object.assign(parts.panels, { networks: { close: vi.fn(), toggle: vi.fn() }, wallet })
+    shellActions(parts).openNetworks(anchor)
+    expect(wallet.close).toHaveBeenCalled()
   })
 })
 

@@ -3,11 +3,13 @@
 // nothing stays installed. See README.md in this folder.
 import { execFile, spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, basename, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { READY_PREFIX, REPLUGGED_PREFIX, bytesToHex } from './uhid.ts'
+import { acquireMachineLock } from './lock.ts'
+import type { MachineLock } from './lock.ts'
+import { READY_PREFIX, REPLUGGED_PREFIX, bytesToHex, inInitialUserNamespace } from './uhid.ts'
 import type { VirtualHidDeviceOptions } from './uhid.ts'
 
 const run = promisify(execFile)
@@ -51,6 +53,42 @@ export async function virtualHidAvailable (): Promise<true | string> {
   return true
 }
 
+/**
+ * True when a device plugged in while Chromium runs reaches it, else the reason it does not. A device that was there before the
+ * app started is listed everywhere; only the hotplug event needs the initial user namespace (see {@link inInitialUserNamespace}).
+ * A spec that plugs a device in, or re-plugs one, after it launched the app asks this on top of {@link virtualHidAvailable}.
+ */
+export function virtualHidHotplugHeard (): true | string {
+  let uidMap = ''
+  try { uidMap = readFileSync('/proc/self/uid_map', 'utf8') } catch { return true }
+  return inInitialUserNamespace(uidMap)
+    ? true
+    : 'this process runs in a user namespace, where the kernel sends no hotplug event, so a device plugged in after the app started is never seen: run it outside the namespace'
+}
+
+// The machine's own /tmp, never os.tmpdir(): a run can have a private one, and the devices are the machine's.
+const LOCK_PATH = process.env['ORIVON_VIRTUAL_HID_LOCK'] ?? '/tmp/orivon-virtual-hid.lock'
+const LOCK_WAIT_S = Number(process.env['ORIVON_VIRTUAL_HID_LOCK_WAIT_S'] ?? 3600)
+let holding: Promise<MachineLock> | undefined
+
+/**
+ * Takes this machine's virtual HID lock for the rest of this process, once: a second call, from any module, waits for the
+ * same one. Chromium lists every hidraw device the machine has, so a run whose strips and lists are read exactly calls this
+ * before it launches the app, and the run of another worktree or another shard that makes devices waits until this process
+ * ends or calls {@link releaseVirtualHid}. `startVirtualHidDevice` calls it too, for the run that did not.
+ */
+export async function holdVirtualHid (): Promise<void> {
+  holding ??= acquireMachineLock(LOCK_PATH, LOCK_WAIT_S, () => { console.warn(`[virtual-hid] waiting for another run's virtual devices to go (lock ${LOCK_PATH})`) })
+  await holding
+}
+
+/** Lets the lock go before the process ends; a spec calls it in its last `afterAll`. */
+export async function releaseVirtualHid (): Promise<void> {
+  const lock = await holding?.catch(() => undefined)
+  holding = undefined
+  lock?.release()
+}
+
 async function ensureImage (image: string): Promise<void> {
   try {
     await run('docker', ['image', 'inspect', image], { timeout: 15_000 })
@@ -64,6 +102,7 @@ function nodeGone (node: string): boolean {
 }
 
 export async function startVirtualHidDevice (options: StartVirtualHidOptions): Promise<VirtualHidDevice> {
+  await holdVirtualHid()
   const image = options.image ?? DEFAULT_IMAGE
   const name = `orivon-vhid-${process.pid}-${randomBytes(4).toString('hex')}`
   const config: VirtualHidDeviceOptions = {

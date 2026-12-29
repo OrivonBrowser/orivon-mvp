@@ -10,7 +10,7 @@ import { createTabSetup, RELOAD_COVER_LIMIT_MS } from '../tab-screens.js'
 const WINDOW = {} as unknown as ShellWindow
 const ADDRESS = 'https://abc.ipfs.orivon/'
 
-function rig (options: { blankNavigates?: boolean } = {}): { contents: EventEmitter & { isDestroyed: () => boolean, loading: boolean }, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, navigated: string[], acted: string[], setup: ReturnType<typeof createTabSetup> } {
+function rig (options: { blankNavigates?: boolean, successor?: () => unknown } = {}): { contents: EventEmitter & { isDestroyed: () => boolean, loading: boolean }, asks: SlotAsk[], cancels: Array<ReturnType<typeof vi.fn>>, navigated: string[], acted: string[], setup: ReturnType<typeof createTabSetup> } {
   const state = Object.assign(new EventEmitter(), { isDestroyed: () => false, loading: false })
   const contents = Object.assign(state, { isLoading: () => state.loading })
   const acted: string[] = []
@@ -37,7 +37,8 @@ function rig (options: { blankNavigates?: boolean } = {}): { contents: EventEmit
       ;(target as unknown as EventEmitter).emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
     },
     stop: () => { acted.push('stop') },
-    reload: () => { acted.push('reload') }
+    reload: () => { acted.push('reload') },
+    liveContents: () => options.successor?.() as WebContents | undefined
   })
   return { contents, asks, cancels, navigated, acted, setup }
 }
@@ -147,7 +148,7 @@ describe('createTabSetup', () => {
     const answer = screens.sheet({ kind: 'download-failed', name: 'Ledger', reason: 'gateway 502' })
     const sheet = asks.find((ask) => ask.slot === 'center')!
     expect(sheet.overlay).toBe('app-setup-sheet')
-    expect(sheet.payload).toMatchObject({ token: 'token-0', kind: 'download-failed', canRetry: true })
+    expect(sheet.payload).toMatchObject({ token: 'token-0', kind: 'download-failed', canRetry: true, problem: { area: 'app-setup', code: 'download-failed' } })
     expect(asks.at(-2)!.payload).toMatchObject({ text: { busy: false } })
     expect(answerSheet('token-0', 'retry')).toBe(true)
     await expect(answer).resolves.toBe('retry')
@@ -296,7 +297,7 @@ describe('createTabSetup', () => {
       const screens = setup(asContents(contents), ADDRESS)!
       screens.cover(words)
       const cover = asks.find((ask) => ask.slot === 'cover')!
-      expect(cover.payload).toMatchObject({ url: ADDRESS, text: { title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The app reloads when the new version is ready.', busy: true } })
+      expect(cover.payload).toMatchObject({ url: ADDRESS, text: { title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The site reloads when the new version is ready.', busy: true } })
       expect(isCoverClaimed(contents)).toBe(true)
       screens.end()
       expect(isCoverClaimed(contents)).toBe(false)
@@ -314,7 +315,7 @@ describe('createTabSetup', () => {
       expect(cancels[0]).not.toHaveBeenCalled()
       contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: ADDRESS })
       expect(cancels[0]).not.toHaveBeenCalled()
-      contents.emit('did-navigate')
+      contents.emit('did-navigate', {}, ADDRESS)
       contents.emit('dom-ready')
       expect(cancels[0]).toHaveBeenCalledTimes(1)
       expect(isCoverClaimed(contents)).toBe(false)
@@ -330,6 +331,22 @@ describe('createTabSetup', () => {
       screens.cover(words)
       screens.reloadFresh()
       happen(contents)
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the cover when the renderer was ended before the reload began, and takes the reload\'s own new document as its end', () => {
+      const { contents, cancels, acted, setup } = rig()
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      // The page's renderer is ended on purpose while the update installs: the cover has no reload to watch yet.
+      contents.emit('render-process-gone')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      screens.reloadFresh()
+      expect(acted).toEqual(['reload'])
+      contents.emit('did-start-loading')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      contents.emit('did-navigate', {}, ADDRESS)
+      contents.emit('dom-ready')
       expect(cancels[0]).toHaveBeenCalledTimes(1)
     })
 
@@ -374,5 +391,157 @@ describe('createTabSetup', () => {
       contents.emit('destroyed')
       expect(cancels[0]).toHaveBeenCalledTimes(1)
     })
+  })
+
+  describe('endWhenReady', () => {
+    const words = { kind: 'opening', name: '' } as const
+    /** What the tab holds after its contents were replaced: it has a page that is loading, and nothing of its own to watch yet. */
+    const successor = (state: { url: string, loading: boolean, destroyed?: boolean }): EventEmitter & { getURL: () => string, isLoading: () => boolean, isDestroyed: () => boolean } =>
+      Object.assign(new EventEmitter(), { getURL: () => state.url, isLoading: () => state.loading, isDestroyed: () => state.destroyed === true })
+
+    it('keeps the cover over a tab whose renderer was ended until the document the load brings is ready, and reloads nothing', () => {
+      const { contents, cancels, acted, setup } = rig()
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      contents.emit('render-process-gone')
+      screens.endWhenReady()
+      expect(acted).toEqual([])
+      contents.emit('dom-ready')
+      contents.emit('did-start-loading')
+      contents.emit('did-navigate', {}, ADDRESS)
+      expect(cancels[0]).not.toHaveBeenCalled()
+      contents.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+      expect(isCoverClaimed(contents)).toBe(false)
+    })
+
+    it('follows the tab when its contents are replaced, and ends the cover at the replacement\'s own ready document', () => {
+      const next = successor({ url: '', loading: true })
+      const { contents, cancels, setup } = rig({ successor: () => next })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('destroyed')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      next.emit('dom-ready')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      next.emit('did-navigate', {}, ADDRESS)
+      next.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+      expect(next.listenerCount('dom-ready')).toBe(0)
+    })
+
+    it('follows the tab when its view is retired on an empty page instead of destroyed, and the retired view\'s loads after that end nothing', () => {
+      const next = successor({ url: '', loading: true })
+      const { contents, cancels, setup } = rig({ successor: () => next })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).not.toHaveBeenCalled()
+      contents.emit('did-navigate', {}, 'about:blank')
+      contents.emit('dom-ready')
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).not.toHaveBeenCalled()
+      expect(contents.listenerCount('dom-ready')).toBe(0)
+      next.emit('dom-ready')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      next.emit('did-navigate', {}, ADDRESS)
+      next.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('follows the tab when all that is seen of the retired view is the commit of its empty page', () => {
+      const next = successor({ url: '', loading: true })
+      const { contents, cancels, setup } = rig({ successor: () => next })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('did-navigate', {}, 'about:blank')
+      expect(screens.moved()).toBe(false)
+      expect(cancels[0]).not.toHaveBeenCalled()
+      next.emit('did-navigate', {}, ADDRESS)
+      next.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the cover when the tab itself loads an empty page in the contents it still holds', () => {
+      const { contents, cancels, setup } = rig({ successor: () => undefined })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'about:blank' })
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the cover at once when the tab holds no contents after its own are destroyed (it was closed)', () => {
+      const { contents, cancels, setup } = rig()
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('destroyed')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('ends the cover at once when the replacement already shows a document that has stopped loading', () => {
+      const { contents, cancels, setup } = rig({ successor: () => successor({ url: ADDRESS, loading: false }) })
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      contents.emit('destroyed')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['a failed load', (c: EventEmitter) => c.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', ADDRESS, true)],
+      ['a load that stopped', (c: EventEmitter) => { c.emit('did-start-loading'); c.emit('did-stop-loading') }],
+      ['the tab leaving the site', (c: EventEmitter) => c.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'https://elsewhere.example/' })]
+    ])('uncovers the tab on %s', (_label, happen) => {
+      const { contents, cancels, setup } = rig()
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      screens.endWhenReady()
+      happen(contents)
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
+    it('gives the cover up after a load that never comes, and does nothing to a tab that moved on', () => {
+      vi.useFakeTimers()
+      try {
+        const { contents, cancels, setup } = rig()
+        const screens = setup(asContents(contents), ADDRESS)!
+        screens.cover(words)
+        screens.endWhenReady()
+        vi.advanceTimersByTime(RELOAD_COVER_LIMIT_MS)
+        expect(cancels[0]).toHaveBeenCalledTimes(1)
+        const { contents: left, setup: leftSetup } = rig()
+        const gone = leftSetup(asContents(left), ADDRESS)!
+        left.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, url: 'https://elsewhere.example/' })
+        gone.endWhenReady()
+        expect(left.listenerCount('dom-ready')).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  it('knows the tab moved on when a document of another origin commits, though no start of it was seen', async () => {
+    const { contents, setup } = rig()
+    const screens = setup(asContents(contents), ADDRESS)!
+    const answer = screens.sheet({ kind: 'blocked', name: 'L', differing: [], differingCount: 0, rootMatches: false })
+    contents.emit('did-navigate', {}, `${ADDRESS}other`)
+    expect(screens.moved()).toBe(false)
+    contents.emit('did-navigate', {}, 'https://elsewhere.example/')
+    expect(screens.moved()).toBe(true)
+    expect(screens.signal.aborted).toBe(true)
+    await expect(answer).resolves.toBe('leave')
+  })
+
+  it('does not take the commit of the empty page it put there for the person moving on', async () => {
+    const { contents, setup } = rig()
+    const screens = setup(asContents(contents), ADDRESS)!
+    await screens.blank()
+    contents.emit('did-navigate', {}, 'about:blank')
+    expect(screens.moved()).toBe(false)
   })
 })

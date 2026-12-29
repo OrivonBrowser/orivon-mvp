@@ -87,12 +87,33 @@ export function linkFileName (name: string): string {
 }
 
 /** The argument string of a Windows shortcut or task: each argument in double quotes. An address the URL parser produced holds no
- * quote, and a profile id is hexadecimal, so a quote here is refused rather than escaped. */
+ * quote, and a profile id is hexadecimal, so a quote here is refused rather than escaped. Backslashes at an argument's end are
+ * doubled, or the last would escape the closing quote. */
 export function windowsArguments (all: readonly string[]): string {
   if (all.some((argument) => argument.includes('"') || NO_CONTROL.test(argument))) throw new Error('an argument cannot be quoted')
-  return all.map((argument) => `"${argument}"`).join(' ')
+  return all.map((argument) => `"${argument.replace(/\\+$/, '$&$&')}"`).join(' ')
 }
 
-export function linkArguments (input: Pick<EntryInput, 'address' | 'leading' | 'profileId'>): string {
-  return windowsArguments(launchArguments(input))
+/** Characters an address reads the same written as %XX. */
+const UNRESERVED = /[A-Za-z0-9._~-]/
+
+/**
+ * `address` with nothing Windows would fill in from the environment when the shortcut is opened: a `%` that opens no
+ * escape is written `%25`, which no variable's name starts after; a variable of this computer that still stands between
+ * two `%` (its name starts like an escape) has its next character escaped, until none does.
+ */
+function withoutVariables (address: string, env: NodeJS.ProcessEnv): string {
+  const names = new Set(Object.keys(env).map((name) => name.toUpperCase()))
+  const parts = address.replace(/%(?![0-9A-Fa-f]{2})/g, '%25').split('%')
+  for (let at = 1; at < parts.length - 1; at += 1) {
+    const part = parts[at] as string
+    const next = Array.from(part).findIndex((character, index) => index >= 2 && UNRESERVED.test(character))
+    if (next === -1 || !names.has(part.toUpperCase())) continue
+    parts.splice(at, 1, part.slice(0, next), `${part.charCodeAt(next).toString(16).toUpperCase()}${part.slice(next + 1)}`)
+  }
+  return parts.join('%')
+}
+
+export function linkArguments (input: Pick<EntryInput, 'address' | 'leading' | 'profileId'>, env: NodeJS.ProcessEnv = process.env): string {
+  return windowsArguments(launchArguments({ ...input, address: withoutVariables(input.address, env) }))
 }

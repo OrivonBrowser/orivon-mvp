@@ -1,12 +1,12 @@
-// The shell callbacks the vendored library calls to act on Orivon's tabs and
+// The shell callbacks the extension platform calls to act on Orivon's tabs and
 // windows (createTab, selectTab, removeTab, assignTabDetails, createWindow,
 // removeWindow, navigateTab). Every URL an extension hands over goes through
 // extension-url-policy.ts first. The shell is reached through a getter: the
-// library is constructed before the first window exists, and a callback made
+// platform is constructed before the first window exists, and a callback made
 // before then must reject cleanly.
 import { screen, session } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { HostCallbacks } from '../extension-platform/types.js'
 import { createShellWindow } from '../shell/window.js'
 import { isPageWindow } from '../shell/page-window/open-page-window.js'
 import { defaultWindowSize, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH } from '../shell/window-frame.js'
@@ -25,8 +25,8 @@ import type { Rect } from './extension-window-geometry.js'
 
 export interface ShellBridge { ctx: SubsystemContext, services: ShellServices }
 
-/** What the library takes besides its license, session and preload path. */
-export type HostImpl = Omit<ConstructorParameters<typeof ElectronChromeExtensions>[0], 'license' | 'session' | 'preloadPath'>
+/** What the platform takes besides its session and preload path. */
+export type HostImpl = HostCallbacks
 
 /** Held for exactly the duration of a shell-initiated selectTab/removeTab
  * call (extension-host.ts's `notifyShell`) -- what the selectTab/removeTab
@@ -43,7 +43,7 @@ export const shellInitiated = new Set<WebContents>()
  * extension can activate a tab, and neither recurses into the other. */
 let tabActivationFromExtension = false
 
-/** Who activated a tab, and where: the extension (when the library names it) and the window the tab is in. */
+/** Who activated a tab, and where: the extension (when the platform names it) and the window the tab is in. */
 interface Activation { extensionId: string | undefined, window: BaseWindow }
 let activating: Activation | undefined
 let lastActivation: (Activation & { at: number }) | undefined
@@ -114,8 +114,8 @@ function windowFor (bridge: ShellBridge, windowId: number | undefined): BaseWind
 }
 
 /**
- * `callerOf` names the extension whose `chrome.tabs` call is running, when one is. `own` is the session the library instance
- * serves: a page of the extension that the instance opens is a tab of that session, so that it talks to the copy of the
+ * `callerOf` names the extension whose `chrome.tabs` call is running, when one is. `own` is the session the platform
+ * serves: a page of the extension that the platform opens is a tab of that session, so that it talks to the copy of the
  * extension the call came from and not to the default session's.
  */
 export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerOf: () => string | undefined = () => undefined, own: Session = session.defaultSession): HostImpl {
@@ -134,16 +134,19 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     if (win === undefined) throw new Error('extensions: no window to open a tab in')
     const shellWindow = bridge.services.windows.all().find((w) => w.window === win)
     if (shellWindow === undefined) throw new Error('extensions: window has no tabs')
-    return activatingTab<[WebContents, BaseWindow]>({ extensionId: callerOf(), window: win }, () => {
-      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target))
+    const active = details.active !== false
+    const open = (): [WebContents, BaseWindow] => {
+      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target), active)
       if (opened === undefined) throw new Error('extensions: tab capacity reached')
       return [opened[1], win]
-    })
+    }
+    // A tab left behind changes nothing in front, so it is no activation by the extension.
+    return active ? activatingTab({ extensionId: callerOf(), window: win }, open) : open()
   },
 
-  // The library calls selectTab/removeTab for an extension-initiated
+  // The platform calls selectTab/removeTab for an extension-initiated
   // change (chrome.tabs.update({active:true})/chrome.tabs.remove()) AND
-  // for the shell's own ElectronChromeExtensions.selectTab()/removeTab()
+  // for the shell's own platform's selectTab()/removeTab()
   // calls below (attachExtensionShell's tabActivated/tabClosed) -- the
   // shellInitiated guard there is what tells the two apart, so a tab the
   // shell itself just activated or closed is never re-activated/re-closed
@@ -173,13 +176,20 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     const urls = raw
       .map((u) => extensionOpenedUrl(u, isLoadedExtension))
       .filter((u): u is string => u !== undefined)
+    // In a private session every window is private already.
+    if (details.incognito === true && !bridge.services.isPrivate) {
+      // Chrome answers no window for this call. Nothing may open here instead: it would be signed in and recorded.
+      if (urls.length < raw.length || urls.some((u) => !/^https?:/i.test(u))) throw new Error('extensions: a private window opens web addresses only')
+      if (!bridge.services.profiles.openPrivate(urls)) throw new Error('extensions: could not open a private window')
+      return undefined
+    }
     const popup = extensionWindowType(details) === 'popup'
-    // Its first tabs are pages, and the library asks the new window for them: it opens once web pages may load.
+    // Its first tabs are pages, and the platform asks the new window for them: it opens once web pages may load.
     if (urls.length > 0) await webContentReady()
     return createShellWindow(bridge.ctx, bridge.services, {
       place: placeExtensionWindow(details, displayAreas(), MINIMUM_WINDOW, defaultWindowSize(screen.getPrimaryDisplay().bounds)),
       ...(details.focused === false ? { inactive: true } : {}),
-      // Before the first tab: the library hears of the window with that tab, and asks its type then.
+      // Before the first tab: the platform hears of the window with that tab, and asks its type then.
       created: (win) => { if (popup) popupWindows.add(win) },
       first: (tabs) => { if (urls.length === 0) tabs.createTab(); else for (const u of urls) openExtensionTab(tabs, u, partitionOf(u)) }
     })
@@ -224,7 +234,8 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     // An extension loaded early in the start must not send a tab to a page before every enabled extension is loaded.
     await webContentReady()
     markExtensionOpened(wc, target)
-    await wc.loadURL(target)
+    // Answered once the navigation is under way, as Chrome does: a load may take long, or fail. The code alone is logged, the message quotes the address.
+    wc.loadURL(target).catch((error: unknown) => { console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code) })
   }
   }
 }

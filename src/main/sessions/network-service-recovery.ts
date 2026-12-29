@@ -15,8 +15,13 @@ export interface ServiceSetting {
 /** One thing Orivon set on a session's network context that the next one starts without. */
 export interface SessionSetting<Target> {
   readonly name: string
-  /** Sends the setting again to `target`, once that session's own context answers; a throw is logged and the other settings still go. */
-  readonly reapply: (target: Target) => void
+  /** Sends the setting again to `target`, once that session's own context answers; a throw or a rejection is logged and the other settings still go. The session counts as sent when the promise ends. */
+  readonly reapply: (target: Target) => void | Promise<void>
+  /**
+   * Sent the moment the session's own context answers, ahead of the service's first answer and of `beforeSending`, which every other setting waits for. The route of a session is one: until it is
+   * back the launch's dead end carries every request of the session, so a request let go at the bound would be refused where the settings that are still missing would only leave the defaults.
+   */
+  readonly early?: boolean
 }
 
 export interface RecoveryDeps<Target> {
@@ -75,10 +80,11 @@ export class NetworkServiceRecovery<Target> {
     let open: () => void = () => {}
     const sendingOpen = new Promise<void>((resolve) => { open = resolve })
 
-    const sendTo = (target: Target): void => {
+    const sendTo = async (target: Target, early: boolean): Promise<void> => {
       for (const setting of this.deps.sessionSettings()) {
+        if ((setting.early === true) !== early) continue
         try {
-          setting.reapply(target)
+          await setting.reapply(target)
           sentTo.set(setting.name, (sentTo.get(setting.name) ?? 0) + 1)
         } catch (error) {
           failed.add(setting.name)
@@ -94,9 +100,11 @@ export class NetworkServiceRecovery<Target> {
       whyNot.set(target, answer)
       followed.set(target, answer.then(async (why) => {
         if (why !== undefined) { standing.set(target, 'silent'); return }
+        if (!current()) return
+        await sendTo(target, true)
         await sendingOpen
         if (!current()) return
-        sendTo(target)
+        await sendTo(target, false)
         standing.set(target, 'sent')
       }))
     }

@@ -1,146 +1,115 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-files.js'
-import { HOST_EXIT_WAIT_MS, forgetNodeData, removeSwarmChunkFiles } from '../forget-node-data.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HOST_EXIT_WAIT_MS, forgetNodeData } from '../forget-node-data.js'
 import type { ForgetDeps } from '../forget-node-data.js'
 
-const SALT = 'ab'.repeat(32)
-const OTHER = 'cd'.repeat(32)
-const NEW_SALT = 'ef'.repeat(32)
+afterEach(() => { vi.useRealTimers() })
 
-let dir: string
-
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'orivon-forget-node-')) })
-afterEach(() => {
-  vi.useRealTimers()
-  rmSync(dir, { recursive: true, force: true })
-})
-
-const touch = (name: string): void => { writeFileSync(join(dir, name), 'x') }
-const swarmFiles = (): string[] => readdirSync(dir).filter((name) => name.startsWith('swarm-chunks-')).sort()
-
-describe('forgetting the Swarm chunks the host keeps', () => {
-  it('deletes every database and journal file of kept chunks, and nothing else', async () => {
-    const old = swarmChunkFile(OTHER)
-    for (const name of [old, `${old}-wal`, `${old}-shm`, `${old}-journal`, swarmChunkFile(SALT), 'checkpoint.json', 'ipfs-node-partition-salt.json']) touch(name)
-    await removeSwarmChunkFiles(dir)
-    expect(readdirSync(dir).sort()).toEqual(['checkpoint.json', 'ipfs-node-partition-salt.json'])
-  })
-
-  it('keeps the files of the salt it is told to keep', async () => {
-    touch(swarmChunkFile(SALT))
-    touch(`${swarmChunkFile(SALT)}-wal`)
-    touch(swarmChunkFile(OTHER))
-    await removeSwarmChunkFiles(dir, SALT)
-    expect(readdirSync(dir).sort()).toEqual([swarmChunkFile(SALT), `${swarmChunkFile(SALT)}-wal`].sort())
-  })
-
-  it('finds nothing to do in a directory that does not exist', async () => {
-    await expect(removeSwarmChunkFiles(join(dir, 'missing'))).resolves.toBeUndefined()
-  })
-
-  it('tries every file before it reports one it could not delete', async () => {
-    const stuck = swarmChunkFile(OTHER)
-    mkdirSync(join(dir, stuck))
-    writeFileSync(join(dir, stuck, 'inside'), 'x')
-    touch(`${stuck}-wal`)
-    touch(swarmChunkFile(SALT))
-    await expect(removeSwarmChunkFiles(dir)).rejects.toBeDefined()
-    expect(existsSync(join(dir, `${stuck}-wal`))).toBe(false)
-    expect(existsSync(join(dir, swarmChunkFile(SALT)))).toBe(false)
-  })
-})
-
-describe('forgetting what the nodes and the host kept', () => {
-  function deps (events: string[], hostGone: () => Promise<void> = async () => { events.push('host exited') }, currentSalt: () => string = () => NEW_SALT): ForgetDeps {
+describe('forgetting what the host kept', () => {
+  function deps (events: string[], hostGone: () => Promise<void> = async () => { events.push('host exited') }): ForgetDeps {
     return {
-      forgetIpfsNode: async () => { events.push('ipfs node forgotten') },
       replaceSalt: () => { events.push('salt replaced') },
-      currentSalt,
       sleepHost: () => { events.push('host asleep') },
-      hostGone,
-      directory: () => dir
+      hostGone
     }
   }
 
-  it('replaces the salt, puts the host to sleep, waits for it to exit and only then deletes the chunk files', async () => {
-    const old = swarmChunkFile(SALT)
-    touch(old)
-    touch(`${old}-wal`)
-    touch('checkpoint.json')
+  it('replaces the salt, puts the host to sleep, and is over only once the host has exited', async () => {
     const events: string[] = []
     let exit!: () => void
     const exited = new Promise<void>((resolve) => { exit = resolve })
-    const done = forgetNodeData(deps(events, async () => { events.push('waiting'); await exited; events.push('host exited') }))
-    await vi.waitFor(() => { expect(events).toEqual(['ipfs node forgotten', 'salt replaced', 'host asleep', 'waiting']) })
-    expect(swarmFiles()).toHaveLength(2)
+    let over = false
+    const done = forgetNodeData({ ...deps(events, async () => { events.push('waiting'); await exited; events.push('host exited') }), cleared: () => { over = true } })
+    await vi.waitFor(() => { expect(events).toEqual(['salt replaced', 'host asleep', 'waiting']) })
+    expect(over).toBe(false)
     exit()
     await done
     expect(events.at(-1)).toBe('host exited')
-    expect(swarmFiles()).toEqual([])
-    expect(existsSync(join(dir, 'checkpoint.json'))).toBe(true)
+    expect(over).toBe(true)
   })
 
-  it('does not wait for ever on a host that does not exit, and still deletes', async () => {
+  it('says the clear has begun before it replaces the salt, so a quit between the two still owes the hosts the clear', async () => {
+    const events: string[] = []
+    await forgetNodeData({ ...deps(events), clearing: () => { events.push('clear begun') }, cleared: () => { events.push('cleared') } })
+    expect(events).toEqual(['clear begun', 'salt replaced', 'host asleep', 'host exited', 'cleared'])
+  })
+
+  it('goes on with every step when saying the clear has begun failed, and then reports it', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), clearing: () => { throw new Error('the mark could not be written') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('the mark could not be written')
+    expect(events).toEqual(['salt replaced', 'host asleep', 'host exited'])
+  })
+
+  it('does not wait for ever on a host that does not exit', async () => {
     vi.useFakeTimers()
-    touch(swarmChunkFile(SALT))
-    const done = forgetNodeData(deps([], async () => await new Promise<void>(() => {})))
+    let over = false
+    const done = forgetNodeData({ ...deps([], async () => await new Promise<void>(() => {})), cleared: () => { over = true } })
     await vi.advanceTimersByTimeAsync(HOST_EXIT_WAIT_MS - 1)
-    expect(swarmFiles()).toHaveLength(1)
+    expect(over).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     await done
-    expect(swarmFiles()).toEqual([])
+    expect(over).toBe(true)
   })
 
-  it('leaves the file of the new salt, which a host started meanwhile may already hold open', async () => {
-    touch(swarmChunkFile(SALT))
-    touch(swarmChunkFile(NEW_SALT))
-    await forgetNodeData(deps([]))
-    expect(swarmFiles()).toEqual([swarmChunkFile(NEW_SALT)])
-  })
-
-  it('spares the salt in force when the files go, not the one it set: a second clear may have replaced it while the host was leaving', async () => {
-    const SECOND = '12'.repeat(32)
-    touch(swarmChunkFile(SALT))
-    touch(swarmChunkFile(NEW_SALT))
-    touch(swarmChunkFile(SECOND))
-    let salt = NEW_SALT
-    await forgetNodeData(deps([], async () => { salt = SECOND }, () => salt))
-    expect(swarmFiles()).toEqual([swarmChunkFile(SECOND)])
-  })
-
-  it('still puts the host to sleep and deletes every chunk file, the current salt\'s too, when the salt could not be replaced, and then reports it', async () => {
-    touch(swarmChunkFile(SALT))
-    touch(`${swarmChunkFile(SALT)}-wal`)
-    touch(swarmChunkFile(OTHER))
-    touch('checkpoint.json')
+  it('still puts the host to sleep when the salt could not be replaced, and then reports it', async () => {
     const events: string[] = []
-    const failing = { ...deps(events, async () => { events.push('host exited') }, () => SALT), replaceSalt: () => { throw new Error('the salt file is read-only') } }
+    const failing = { ...deps(events), replaceSalt: () => { throw new Error('the salt file is read-only') } }
     await expect(forgetNodeData(failing)).rejects.toThrow('the salt file is read-only')
-    expect(events).toEqual(['ipfs node forgotten', 'host asleep', 'host exited'])
-    expect(swarmFiles()).toEqual([])
-    expect(existsSync(join(dir, 'checkpoint.json'))).toBe(true)
+    expect(events).toEqual(['host asleep', 'host exited'])
   })
 
-  it('reports the first failure when the IPFS node and the salt both fail', async () => {
-    touch(swarmChunkFile(SALT))
+  it('reports the first failure when saying the clear has begun and the salt both fail', async () => {
     const failing = {
       ...deps([]),
-      forgetIpfsNode: async () => { throw new Error('locked') },
+      clearing: () => { throw new Error('the mark could not be written') },
       replaceSalt: () => { throw new Error('read-only') }
     }
-    await expect(forgetNodeData(failing)).rejects.toThrow('locked')
-    expect(swarmFiles()).toEqual([])
+    await expect(forgetNodeData(failing)).rejects.toThrow('the mark could not be written')
   })
 
-  it('still replaces the salt and deletes the chunk files when the IPFS node could not be forgotten, and then reports it', async () => {
-    touch(swarmChunkFile(SALT))
+  it('tells the sender the salt was replaced in the same turn, before the host is put to sleep and before anything is awaited, so a stamp named after it is not one the clear retires', async () => {
     const events: string[] = []
-    const failing = { ...deps(events), forgetIpfsNode: async () => { throw new Error('locked') } }
-    await expect(forgetNodeData(failing)).rejects.toThrow('locked')
-    expect(events).toContain('salt replaced')
-    expect(swarmFiles()).toEqual([])
+    await forgetNodeData({
+      ...deps(events),
+      replaceSalt: () => { events.push('salt replaced'); queueMicrotask(() => { events.push('a turn later') }) },
+      saltReplaced: () => { events.push('sender told') }
+    })
+    expect(events).toEqual(['salt replaced', 'sender told', 'host asleep', 'host exited', 'a turn later'])
+  })
+
+  it('tells the sender nothing when the salt could not be replaced: every stamp is still the one a site is named with', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), replaceSalt: () => { throw new Error('the salt file is read-only') }, saltReplaced: () => { events.push('sender told') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('the salt file is read-only')
+    expect(events).not.toContain('sender told')
+  })
+
+  it('ends the clear when the host could not be put to sleep, and then reports it', async () => {
+    const events: string[] = []
+    const failing = { ...deps(events), sleepHost: () => { throw new Error('no host to stop') }, cleared: () => { events.push('cleared') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('no host to stop')
+    expect(events.at(-1)).toBe('cleared')
+  })
+
+  it('ends the clear when waiting for the host fails, whether it rejects or throws, and then reports it', async () => {
+    for (const hostGone of [async () => { throw new Error('the supervisor failed') }, () => { throw new Error('the supervisor failed') }]) {
+      const events: string[] = []
+      await expect(forgetNodeData({ ...deps(events, hostGone), cleared: () => { events.push('cleared') } })).rejects.toThrow('the supervisor failed')
+      expect(events.at(-1)).toBe('cleared')
+    }
+  })
+
+  it('reports the first failure when the host could not be put to sleep and the clear\'s end also fails', async () => {
+    const failing = { ...deps([]), sleepHost: () => { throw new Error('no host to stop') }, cleared: () => { throw new Error('a listener failed') } }
+    await expect(forgetNodeData(failing)).rejects.toThrow('no host to stop')
+  })
+
+  it('tells that cached data was cleared, and also when a step failed, so what remembers what was published forgets it too', async () => {
+    const events: string[] = []
+    await forgetNodeData({ ...deps(events), cleared: () => { events.push('cleared') } })
+    expect(events.at(-1)).toBe('cleared')
+    const failing: string[] = []
+    await expect(forgetNodeData({ ...deps(failing), replaceSalt: () => { throw new Error('read-only') }, cleared: () => { failing.push('cleared') } })).rejects.toThrow('read-only')
+    expect(failing.at(-1)).toBe('cleared')
   })
 })

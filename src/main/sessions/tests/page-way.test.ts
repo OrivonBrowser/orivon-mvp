@@ -10,10 +10,12 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({ isAppSession: (ta
 
 const SITE = 'https://site.example'
 const { announceWebsiteSession } = await import('../website-sessions.js')
-const { noteWorksFor, wayForWork, wayOfPage } = await import('../page-way.js')
+const { markDashboardSession } = await import('../../newtab/dashboard-sessions.js')
+const { setTabTunnelSource } = await import('../../route/tab-tunnel.js')
+const { noteTunnelledPage, noteWorksFor, tunnelOfContents, wayForWork, wayOfPage, wayOfReadsIn } = await import('../page-way.js')
 
 const sessionOf = (name: string): Session => ({ name }) as unknown as Session
-const pageIn = (running: object, destroyed = false): WebContents => ({ session: running, isDestroyed: () => destroyed }) as unknown as WebContents
+const pageIn = (running: object, destroyed = false, id = 1): WebContents => ({ id, session: running, isDestroyed: () => destroyed }) as unknown as WebContents
 
 const nym = sessionOf('nym profile')
 const proxy = sessionOf('proxy profile')
@@ -23,7 +25,7 @@ announceWebsiteSession(nym, 'nym', 'persist:tunnel-profile')
 announceWebsiteSession(proxy, 'socks5', 'proxy-profile-memory')
 announceWebsiteSession(direct, undefined, 'persist:direct-profile')
 announceWebsiteSession(temporary, 'nym')
-beforeEach(() => { appSessions.clear() })
+beforeEach(() => { appSessions.clear(); setTabTunnelSource(undefined) })
 
 describe('wayOfPage', () => {
   it('is the tunnel of the profile the page runs in, and the origin\'s own in every other session of an origin', () => {
@@ -43,6 +45,54 @@ describe('wayOfPage', () => {
     const host = pageIn(sessionOf('a child host\'s'))
     noteWorksFor(host, 'nym')
     expect(wayOfPage(host, SITE)).toBe('nym')
+  })
+})
+
+describe('the way of an integration\'s dashboard, which runs as its site in a sealed session', () => {
+  const sealed = sessionOf('a dashboard\'s')
+  markDashboardSession(sealed, SITE)
+  /** The tabs that hold a dashboard, by its web contents, each with its choice. */
+  const tabs = (choices: Record<number, string | undefined>): void => {
+    setTabTunnelSource({ choiceOfContents: (id) => choices[id], choiceOfPage: (id) => choices[id], isInTab: (id) => id in choices, kindShowing: () => undefined, choiceShowing: () => undefined } as Parameters<typeof setTabTunnelSource>[0])
+  }
+
+  it('is its tab\'s tunnel, else the site\'s own, and cannot be told once it is in no tab', () => {
+    tabs({ 1: undefined, 2: 'socks5', 3: 'direct' })
+    expect([1, 2, 3, 4].map((id) => wayOfPage(pageIn(sealed, false, id), SITE))).toEqual(['own', 'socks5', 'own', 'unknown'])
+    expect(wayOfPage(pageIn(sealed), 'https://other.example'), 'it is no page of another site').toBe('unknown')
+  })
+
+  it('is what works for it takes too, by the site\'s own tunnel when it has one', () => {
+    tabs({ 1: undefined, 2: 'socks5' })
+    const hub = (profile?: string): Parameters<typeof wayForWork>[0] => ({ senderAttributed: () => true, routes: { hub: { isApp: () => false, profileFor: () => profile as never } } })
+    expect(wayForWork(hub(), pageIn(sealed, false, 1), SITE)).toBe('own')
+    expect(wayForWork(hub(), pageIn(sealed, false, 2), SITE)).toBe('socks5')
+    expect(wayForWork(hub('nym'), pageIn(sealed, false, 1), SITE)).toBe('nym')
+  })
+})
+
+describe('wayOfReadsIn', () => {
+  it('is the page\'s tunnel, else its tab\'s, else its website\'s own; nothing is said for an app, a page of the browser\'s own or no page, and one that is gone cannot be told', () => {
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: (id) => id === 41 ? 'nym' : id === 42 ? 'socks5' : undefined, isInTab: () => true, kindShowing: () => undefined, choiceShowing: () => undefined })
+    const app = sessionOf('an app\'s partition')
+    appSessions.add(app)
+    expect([pageIn(nym, false, 41), pageIn(defaultSession, false, 42), pageIn(defaultSession, false, 43), pageIn(app, false, 44), pageIn(sessionOf('settings'), false, 45), undefined, pageIn(nym, true, 41)].map(wayOfReadsIn))
+      .toEqual(['nym', 'socks5', 'own', undefined, undefined, undefined, 'unknown'])
+  })
+})
+
+describe('tunnelOfContents', () => {
+  it('is the tunnel a page ran in, still told once it is gone, and none for a page in no profile', () => {
+    noteTunnelledPage({ id: 1, session: nym })
+    noteTunnelledPage({ id: 2, session: direct })
+    noteTunnelledPage({ id: 3, session: temporary })
+    expect([1, 2, 3, 4].map(tunnelOfContents)).toEqual(['nym', undefined, undefined, undefined])
+  })
+
+  it('is the tunnel of the page a process works for', () => {
+    noteWorksFor(Object.assign(pageIn(sessionOf('a child host\'s')), { id: 5 }), 'socks5')
+    noteWorksFor(Object.assign(pageIn(sessionOf('another child host\'s')), { id: 6 }), 'own')
+    expect([5, 6].map(tunnelOfContents)).toEqual(['socks5', undefined])
   })
 })
 

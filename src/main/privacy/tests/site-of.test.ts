@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sameSite, siteOf } from '../site-of.js'
+import { registrableDomainOf, sameSite, siteOf } from '../site-of.js'
 
 describe('siteOf', () => {
   it.each([
@@ -57,5 +57,30 @@ describe('sameSite', () => {
   it('is false when either address has no host', () => {
     expect(sameSite('about:blank', 'about:blank')).toBe(false)
     expect(sameSite('https://shop.example/', 'nonsense')).toBe(false)
+  })
+})
+
+describe('registrableDomainOf', () => {
+  it('is the registrable domain, as siteOf reduces it', () => {
+    expect(registrableDomainOf('https://www.shop.example:8443/a')).toBe('shop.example')
+    expect(registrableDomainOf('https://news.bbc.co.uk/')).toBe('bbc.co.uk')
+  })
+
+  it.each(['http://127.0.0.1:8080/x', 'http://[::1]:3000/', 'http://localhost:5173/', 'http://intranet/', 'not an address', ''])('is nothing for %s, which has none', (url) => {
+    expect(registrableDomainOf(url)).toBeNull()
+  })
+})
+
+describe('the addresses Orivon serves content at', () => {
+  it.each(['ipfs', 'ipns', 'bzz'])('are each their own site: the domain above them is a namespace shared by every %s site', (scheme) => {
+    const one = `https://bafyone.${scheme}.orivon/`
+    const two = `https://bafytwo.${scheme}.orivon/`
+    expect(siteOf(one)).toBe(`bafyone.${scheme}.orivon`)
+    expect(sameSite(one, two)).toBe(false)
+  })
+
+  it('keeps the parent\'s own cookies as a site of their own, and a name\'s subdomains one site', () => {
+    expect(siteOf('http://ipfs.orivon/')).toBe('ipfs.orivon')
+    expect(sameSite('https://app.example.eth/', 'https://example.eth/')).toBe(true)
   })
 })

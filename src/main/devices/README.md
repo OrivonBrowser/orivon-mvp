@@ -12,11 +12,12 @@ Chromium does the device I/O, and these files are the gates in front of it.
 | `hid-asker.ts` | Pure over its dependencies: "Connect this device to this app?", one open question per origin and device |
 | `hid-select.ts`, `hid-chooser.ts` | `navigator.hid.requestDevice()`: Orivon's chooser in place of Electron's pick of the first device, and the pick as the approval |
 | `hid-site-asker.ts` | The `hid` permission check, joined to the per-site asker registry |
-| `hid-grant-watch.ts` | Revoking the app's grant forgets its devices |
+| `hid-grant-watch.ts` | Revoking the app's grant forgets its devices; an Account losing its USB grant (revoked, no filters left, removed) forgets the devices filed under its principal; nothing is said of the grant of a principal the broker has not registered |
+| `hid-integration.ts` | `createIntegrationHid`: what an installed Account's session is answered, by its principal: the permission and device checks from the gate, `requestDevice()` through the strip the confirmation sheet draws (the pick is the approval), `forget()`, and the names of the approved devices for the integration's page. Pure; no `electron` |
 | `hid-rows.ts` | The approved devices as Settings shows them, under an app's card and under a site |
 | `install-choosers.ts` | The installer that wires all of the above to the sessions and the tabs |
 
-**What it depends on.** `electron` (the installer only), [`../shell/`](../shell/) (`ShellInstaller`, `ShellServices`, `askQuestion`),
+**What it depends on.** `electron` (the installer only), [`../shell/`](../shell/) (`ShellInstaller`, `ShellServices`, `askQuestion`), [`../integrations/hid-grant.ts`](../integrations/hid-grant.ts) (the filters an installed Account may be offered now, read at every decision) and [`../sessions/integration-hid.ts`](../sessions/integration-hid.ts) (the slot the Account's session asks, and the strip's types),
 [`../auth/`](../auth/) (`askChooser`), [`../sessions/`](../sessions/) (`site-asks.ts`, `device-permission-handler.ts`),
 [`../site-settings/`](../site-settings/) (`app-origin.ts`), [`../../broker/policy/`](../../broker/policy/) (the filter grammar).
 
@@ -52,3 +53,12 @@ then checked where it is known: `hid-select.ts` serves only a tab's top frame.
 and no page, and the gate installs the same handler on every session, so the web-context session, the child-host session and
 each embed partition each set `setDevicePermissionHandler(() => false)` next to their deny-all permission handlers. Without
 it a document there, at an origin a tab was given a device for, would be handed that device by `getDevices()`.
+
+**An installed Account is a third party to the gate, by its principal.** `hid-gate.ts` answers for `{ kind: 'integration', principal, patterns }` as it does for an app, with three differences: the
+decision is never `ask`, so an unapproved device is simply not listed, and neither is a device with no serial number (it has no identity to approve); the approvals are filed under the principal in
+`hid-integration-devices.json` and keyed by vendor, model (the product id's high byte) and serial number, so a device that re-enumerates
+with another interface keeps its approval; and `requestDevice()` is answered only through the strip in the confirmation sheet, served by
+[`../integration-host/hid-panel-route.ts`](../integration-host/hid-panel-route.ts) for a panel that is placed and visible. The session's
+handlers close over the principal when the session is made, so nothing a page says names another, and `install-choosers.ts`'s listeners for
+`select-hid-device` and `hid-device-revoked` skip an integration's session: a tab's approval is never forgotten by an Account's `forget()`,
+nor the reverse. A private session keeps the approvals in memory.

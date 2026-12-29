@@ -2,15 +2,17 @@
 // through another script still has that program read before the files nothing names. Content only
 // reorders the declared list, and the result is what it was.
 
-import { describe, expect, it } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES, bundleTree } from '../../../broker/policy/bundle-hash.js'
+import { createHash } from 'node:crypto'
+import { describe, expect, it, vi } from 'vitest'
+import { MAX_ASSET_BYTES, bundleTree } from '../../../broker/policy/bundle-hash.js'
 import { FETCH_CONCURRENCY } from '../asset.js'
 import { fetchBundle } from '../bundle.js'
 import type { Fetch } from '../bundle.js'
+import type { LibrarySource } from '../../library-modules.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../tests/test-helpers.js'
-import type { RouteSpec } from '../../tests/test-helpers.js'
+import type { MemoryStorage, RouteSpec } from '../../tests/test-helpers.js'
 
-const LIMITS = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, retryBackoffMs: [1, 1] }
+const LIMITS = { assetBytes: MAX_ASSET_BYTES, retryBackoffMs: [1, 1] }
 
 const CHUNKS = Array.from({ length: 24 }, (_, i) => `${String(1001 + i * 16)}.chunk.js`)
 const MAIN_URL = `${ORIGIN}/main.bundle.js`
@@ -183,5 +185,87 @@ describe('fetchBundle: a failed file still stops the bundle', () => {
 
     expect(result.ok).toBe(false)
     expect(asked.filter(isDeclared)).toEqual(['index.html'])
+  })
+})
+
+const MODULE_FILE = 'lib/add.wasm'
+const MODULE = Uint8Array.from([0x00, 0x61, 0x73, 0x6d, ...utf8('a library module of some length'.padEnd(4000, '.'))])
+const MODULE_SHA = createHash('sha256').update(MODULE).digest('hex')
+const HELD_AT = '/held/add.wasm'
+
+/** An app that declares `lib/add.wasm` as a library, whose bridge names it right after the program it starts. */
+function libraryApp (): { files: Record<string, string>, routes: Record<string, RouteSpec>, manifest: string } {
+  const files = {
+    ...appFiles(),
+    'bridge.js': 'document.write(\'<script defer src="./main.bundle.js"></script>\'); fetch("lib/add.wasm")'
+  }
+  const assets = [...Object.keys(files).filter((path) => path !== 'index.html'), MODULE_FILE].sort()
+  const manifest = manifestJson({ entry: 'index.html', assets, integrations: [{ type: 'library', id: 'add', name: 'Add', library: 'lib.add@1.0.0', module: MODULE_FILE, hash: MODULE_SHA }] })
+  const routes: Record<string, RouteSpec> = { [MANIFEST_URL]: { body: utf8(manifest) }, [`${ORIGIN}/${MODULE_FILE}`]: { body: MODULE } }
+  for (const [path, content] of Object.entries(files)) routes[`${ORIGIN}/${path}`] = { body: utf8(content) }
+  return { files, routes, manifest }
+}
+
+/** A storage that stages a copy of the held module as a file of its own, and the shared copies that offer it. */
+function holding (): { storage: MemoryStorage, libraries: LibrarySource } {
+  const storage = memoryStorage()
+  const stageCopy = vi.fn(async (origin: string, area: string, from: string) => {
+    if (from !== HELD_AT) throw new Error(`nothing is held at ${from}`)
+    const writer = await storage.openStaged(origin, area)
+    await writer.write(MODULE)
+    await writer.close()
+    return { id: writer.id, linked: true }
+  })
+  const libraries: LibrarySource = {
+    open: async () => undefined,
+    pathOf: (sha256) => sha256 === MODULE_SHA ? HELD_AT : undefined,
+    keep: async () => ({ ok: true }),
+    noteUse: async () => {},
+    markUnusable: async () => {}
+  }
+  return { storage: Object.assign(storage, { stageCopy }), libraries }
+}
+
+describe('fetchBundle: a library module the computer holds is staged from the held copy', () => {
+  it('never asks the site for it, keeps the order of the other files, and gives the tree a download gives', async () => {
+    const { files, routes } = libraryApp()
+    const held = holding()
+    const { fetchFn, asked } = recording(routes, isChunk, (url) => url === MAIN_URL)
+
+    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, held.storage, LIMITS, undefined, held.libraries)
+
+    expect(result.ok).toBe(true)
+    expect(asked.filter(isDeclared).sort()).toEqual(Object.keys(files).sort())
+    const chunksBefore = asked.slice(0, asked.indexOf('main.bundle.js')).filter((path) => path.endsWith('.chunk.js'))
+    expect(chunksBefore.length).toBeLessThan(FETCH_CONCURRENCY)
+    expect(held.storage.stageCopy).toHaveBeenCalledTimes(1)
+    const downloaded = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), LIMITS)
+    expect(result.ok && result.tree).toEqual(downloaded.ok && downloaded.tree)
+    expect(result.ok && result.entries.find((entry) => entry.path === `/${MODULE_FILE}`)?.byteLength).toBe(MODULE.byteLength)
+  })
+
+  it('counts against the size of the bundle as a downloaded one does', async () => {
+    const { files, routes, manifest } = libraryApp()
+    const others = utf8(manifest).byteLength + Object.values(files).reduce((total, content) => total + utf8(content).byteLength, 0)
+    const held = holding()
+
+    const roomy = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, held.storage, { ...LIMITS, bundleBytes: others + MODULE.byteLength }, undefined, held.libraries)
+    const short = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, holding().storage, { ...LIMITS, bundleBytes: others + 100 }, undefined, held.libraries)
+
+    expect(roomy.ok).toBe(true)
+    expect(short).toMatchObject({ ok: false, tooLarge: true })
+  })
+
+  it('stages nothing from the held copy when the entry fails, which is read alone before any other file', async () => {
+    const { routes } = libraryApp()
+    routes[`${ORIGIN}/index.html`] = { body: utf8(''), status: 404 }
+    const held = holding()
+    const { fetchFn, asked } = recording(routes)
+
+    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, held.storage, LIMITS, undefined, held.libraries)
+
+    expect(result.ok).toBe(false)
+    expect(asked.filter(isDeclared)).toEqual(['index.html'])
+    expect(held.storage.stageCopy).not.toHaveBeenCalled()
   })
 })

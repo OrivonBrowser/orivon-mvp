@@ -1,0 +1,181 @@
+{
+  "_warning": "FROZEN. DO NOT REGENERATE. nip06 and nip19 rows were copied from the published specifications their rows name. event rows were written once with the BIP-340 reference algorithm (a Python transcription of the specification's reference code, which reproduces the published BIP-340 rows of key-vectors.json) over the NIP-01 serialization; they are checked again by scripts/guards/vectors/nostr-vectors.mjs and by the wallet code. If a row fails, the code under test is wrong: never replace a value with what the code printed.",
+  "_checkedBy": [
+    "src/packages/coin-lib/nostr/tests/nostr-vectors.test.ts - asserts the wallet code (noble, scure, nip01.ts) reproduces every row, and every published NIP-44 vector",
+    "scripts/guards/vectors.mjs, through scripts/guards/vectors/nostr-vectors.mjs - asserts an independent node:crypto and BigInt implementation reproduces every row"
+  ],
+  "_formats": "nip06: mnemonic, derivation path, the private key and x-only public key as hex, and the npub, as published (the first two rows also stand in key-vectors.json). nip19: a public key as hex and as npub. events: a NIP-01 event, its serialization and id, and the BIP-340 signature of the id with the given auxiliary randomness. The NIP-44 vectors are in nip44.vectors.json, byte for byte as published.",
+  "nip06": [
+    {
+      "source": "NIP-06, test vector 0",
+      "phrase": "leader monkey parrot ring guide accident before fence cannon height naive bean",
+      "path": "m/44'/1237'/0'/0/0",
+      "privateKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "xOnlyPublicKey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "npub": "npub1zutzeysacnf9rru6zqwmxd54mud0k44tst6l70ja5mhv8jjumytsd2x7nu"
+    },
+    {
+      "source": "NIP-06, test vector 1",
+      "phrase": "what bleak badge arrange retreat wolf trade produce cricket blur garlic valid proud rude strong choose busy staff weather area salt hollow arm fade",
+      "path": "m/44'/1237'/0'/0/0",
+      "privateKey": "c15d739894c81a2fcfd3a2df85a0d2c0dbc47a280d092799f144d73d7ae78add",
+      "xOnlyPublicKey": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+      "npub": "npub16sdj9zv4f8sl85e45vgq9n7nsgt5qphpvmf7vk8r5hhvmdjxx4es8rq74h"
+    }
+  ],
+  "nip19": [
+    {
+      "source": "NIP-19, first example",
+      "hex": "3bf0c63fcb93463407af97a5e5ee64fa883d107ef9e558472c4eb9aaaefa459d",
+      "npub": "npub180cvv07tjdrrgpa0j7j7tmnyl2yr6yr7l8j4s3evf6u64th6gkwsyjh6w6"
+    },
+    {
+      "source": "NIP-19, decoding example",
+      "hex": "7e7e9c42a91bfef19fa929e5fda1b72e0ebc1a4c1141673e2794234d86addf4e",
+      "npub": "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg"
+    }
+  ],
+  "events": [
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "auxRand": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pubkey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "created_at": 1700000000,
+      "kind": 1,
+      "tags": [],
+      "content": "hello nostr",
+      "serialized": "[0,\"17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917\",1700000000,1,[],\"hello nostr\"]",
+      "id": "89010b2923118aab04e83d330b5b876ff875d98cd0fa34e5b32794b34d66d2eb",
+      "sig": "6f8ed4908196ea38831c9925494295922f23b9c07cb2b18888e13089bd2319380ecffc34ee6989aebaf3db29df37790d42cd119e78f6108b6145d0ffe419545c"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "auxRand": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pubkey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "created_at": 1700000100,
+      "kind": 0,
+      "tags": [],
+      "content": "{\"name\":\"alice\",\"about\":\"line one\nline \\\"two\\\"\"}",
+      "serialized": "[0,\"17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917\",1700000100,0,[],\"{\\\"name\\\":\\\"alice\\\",\\\"about\\\":\\\"line one\\nline \\\\\\\"two\\\\\\\"\\\"}\"]",
+      "id": "7fb7ecf65b1b1c68a430e18b632ec9f022336e2e31bc58953962c1634bf8bf17",
+      "sig": "19032dd537ee2c4bd05b29f08604d978fa746da583a220fceea7c23499cdca893d7097aed2fcf48f8967f27e2897331e801a50c92ce5890700fd4e9a07814c9a"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "auxRand": "1111111111111111111111111111111111111111111111111111111111111111",
+      "pubkey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "created_at": 1700000200,
+      "kind": 1,
+      "tags": [
+        [
+          "e",
+          "5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36"
+        ],
+        [
+          "p",
+          "f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca",
+          "wss://relay.example"
+        ],
+        [
+          "t",
+          "orivon"
+        ]
+      ],
+      "content": "h\u00e9llo \u2713 \ud83d\ude00\ttabbed \\ backslash",
+      "serialized": "[0,\"17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917\",1700000200,1,[[\"e\",\"5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36\"],[\"p\",\"f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca\",\"wss://relay.example\"],[\"t\",\"orivon\"]],\"h\u00e9llo \u2713 \ud83d\ude00\\ttabbed \\\\ backslash\"]",
+      "id": "4e03ea9c551ced7cc0a64b659825d08d1787e1c40afb680e1c6eac9d05eb4822",
+      "sig": "1063222631276799d4a35e227d40a9b8f0fdfeec36a6f55dc8fbe768a83108c8bb29752d692e6481251893d1562ce6670f54b3d4f32a95ce8adb1ca98c9255b9"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "c15d739894c81a2fcfd3a2df85a0d2c0dbc47a280d092799f144d73d7ae78add",
+      "auxRand": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pubkey": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+      "created_at": 1700000300,
+      "kind": 7,
+      "tags": [
+        [
+          "e",
+          "5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36"
+        ],
+        [
+          "p",
+          "f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca"
+        ]
+      ],
+      "content": "+",
+      "serialized": "[0,\"d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573\",1700000300,7,[[\"e\",\"5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36\"],[\"p\",\"f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca\"]],\"+\"]",
+      "id": "2c2ef01f6f24d497f8bffe7c32f3eba2bc8f21749366a6dc57d662cd14ede9ca",
+      "sig": "c82996bcb5f5d4518750013fd3271dcf4b2e061890e81260623f8cafb2fcce1e681594c7aa88f061ce9e239f77eb13fa18fd6d493eff891b93f62bc6a3171958"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "c15d739894c81a2fcfd3a2df85a0d2c0dbc47a280d092799f144d73d7ae78add",
+      "auxRand": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "pubkey": "d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573",
+      "created_at": 1700000400,
+      "kind": 22242,
+      "tags": [
+        [
+          "relay",
+          "wss://relay.example/"
+        ],
+        [
+          "challenge",
+          "abc123"
+        ]
+      ],
+      "content": "",
+      "serialized": "[0,\"d41b22899549e1f3d335a31002cfd382174006e166d3e658e3a5eecdb6463573\",1700000400,22242,[[\"relay\",\"wss://relay.example/\"],[\"challenge\",\"abc123\"]],\"\"]",
+      "id": "7676f431985b8477101ff9eaf0659ccb1c5a67bef6f8d04aab430ffb402db498",
+      "sig": "ffa4848b212f14bbb9bdbb9803c50ac6ad6bd24063c06e9a98ee64386fbfe67d2978bdf7532832f2e6412a04932aafb8c53a81cc7b6966d1ea93ab318245889f"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "auxRand": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pubkey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "created_at": 1700000500,
+      "kind": 3,
+      "tags": [
+        [
+          "p",
+          "f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca"
+        ],
+        [
+          "p",
+          "5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36",
+          "wss://relay.example",
+          "bob"
+        ]
+      ],
+      "content": "",
+      "serialized": "[0,\"17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917\",1700000500,3,[[\"p\",\"f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca\"],[\"p\",\"5c83da77af1dec6d7289834998ad7aafbd9e2191396d75ec3cc27f5a77226f36\",\"wss://relay.example\",\"bob\"]],\"\"]",
+      "id": "4cfd55c811e147a9461814f5f4acf3db390aff92e52ca52eff2e62d93777c22e",
+      "sig": "0410e197eccb9b219f95011b9398d61d4e6d2a0f5d3c12c7b08436dedada11a5ba74dd16a847f4d7a8e115acff5ac93af07bed8afd3c01a200624b04e0f534ee"
+    },
+    {
+      "source": "NIP-01 serialization, signed with the BIP-340 reference algorithm",
+      "secretKey": "7f7ff03d123792d6ac594bfa67bf6d0c0ab55b6b1fdb6249303fe861f1ccba9a",
+      "auxRand": "0000000000000000000000000000000000000000000000000000000000000000",
+      "pubkey": "17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917",
+      "created_at": 1700000600,
+      "kind": 1,
+      "tags": [
+        [
+          "delegation",
+          "f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca",
+          "kind=1&created_at>1700000000",
+          "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+        ]
+      ],
+      "content": "delegated",
+      "serialized": "[0,\"17162c921dc4d2518f9a101db33695df1afb56ab82f5ff3e5da6eec3ca5cd917\",1700000600,1,[[\"delegation\",\"f7234bd4c1394dda46d09f35bd384dd30cc552ad5541990f98844fb06676e9ca\",\"kind=1&created_at>1700000000\",\"abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab\"]],\"delegated\"]",
+      "id": "3607cf55bd32016b03555f23458efe91982f852bdc03b9cfb7c5d31888ec9afb",
+      "sig": "1299d17a77d37bf24680faa26988fe8b532cbfee73a52c68e1e3d8cc8918129da586d0af369d9a0f47f17e4ccb271fb7ac92b1f8954b354fa053348a200a3b2c"
+    }
+  ]
+}

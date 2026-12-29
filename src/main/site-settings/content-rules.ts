@@ -92,6 +92,16 @@ export function requestPage (details: RequestPageFacts): string | undefined {
   return undefined
 }
 
+/**
+ * The origins a site's service workers can be stored under: the browser keeps the dotted spelling of a host name
+ * (`https://x.example.`) apart from the plain one, while the site's setting is one for both.
+ */
+export function workerOrigins (origin: string): string[] {
+  const url = new URL(origin)
+  url.hostname = url.hostname.endsWith('.') ? url.hostname.slice(0, -1) : `${url.hostname}.`
+  return [...new Set([origin, url.origin])]
+}
+
 /** A second policy beside whatever the page sends: policies intersect, so this only ever removes what a script may do. Inline handlers and `javascript:` addresses are covered as well as script files. */
 export const SCRIPT_BLOCK_POLICY = "script-src 'none'"
 
@@ -102,8 +112,20 @@ export function withScriptBlock (headers: Readonly<Record<string, string[]>>): R
   return { ...headers, [existing]: [...(headers[existing] ?? []), SCRIPT_BLOCK_POLICY] }
 }
 
-/** A PDF is shown by the browser's own viewer, which a script block on the response would break. */
+/** The values of a header as the browser splits them: at commas, but not inside quotes. */
+const HEADER_VALUE = /(?:"(?:\\.|[^"\\])*"?|[^,"])+/g
+/** Where the browser ends a type: at a space, a parameter or a comment. */
+const TYPE_END = /[\s;(]/
+
+/**
+ * A PDF is shown by the browser's own viewer, which a script block on the response would break. The browser takes the
+ * last type a response names, so a response counts only when every type it names is a PDF: otherwise it is blocked.
+ */
 export function isPdf (headers: Readonly<Record<string, string[]>>): boolean {
-  const name = Object.keys(headers).find((key) => key.toLowerCase() === 'content-type')
-  return name !== undefined && (headers[name] ?? []).some((value) => value.trim().toLowerCase().startsWith('application/pdf'))
+  const types = Object.keys(headers)
+    .filter((key) => key.toLowerCase() === 'content-type')
+    .flatMap((key) => (headers[key] ?? []).flatMap((value) => value.match(HEADER_VALUE) ?? []))
+    .map((value) => value.trim().split(TYPE_END, 1)[0]?.toLowerCase() ?? '')
+    .filter((type) => type !== '*/*' && type.includes('/'))
+  return types.length > 0 && types.every((type) => type === 'application/pdf')
 }

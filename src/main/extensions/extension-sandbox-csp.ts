@@ -12,7 +12,7 @@
 
 import { session } from 'electron'
 import type { OnHeadersReceivedListenerDetails, WebRequestFilter } from 'electron'
-import { isSandboxPageUrl } from 'orivon:crx-extensions-router'
+import { isSandboxPageUrl } from '../extension-platform/sandbox-pages.js'
 import { extensionIdFromScope } from './extension-sw-preload-recovery.js'
 import { withAppendedCsp } from '../install/granted-origin-csp.js'
 import type { HeadersReceivedHandler } from '../sessions/web-request-owner.js'

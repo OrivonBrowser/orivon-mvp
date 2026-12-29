@@ -106,6 +106,22 @@ const titlesIn = async (page: Page): Promise<string[]> => await page.locator('.b
 const barTitles = async (chrome: Page): Promise<string[]> => await evaluateRetrying(chrome, () =>
   Array.from(document.querySelectorAll<HTMLElement>('#bookmarks-list .bmitem')).filter((el) => !el.hidden).map((el) => el.getAttribute('aria-label') ?? ''))
 const rowOf = (page: Page, title: string) => page.locator('.bm-row', { has: page.locator('.bm-title', { hasText: new RegExp(`^${title}$`) }) })
+/**
+ * Resolves once nothing under the page has been added or removed for `quietMs`. The page redraws its list when a change of its
+ * own is answered, and once more when the change pushed to it is let through (the pushes are coalesced for 150 ms, so a delete's
+ * can land just after an undo's own redraw): a row read between the two is gone before the next step uses it. A drag reads the
+ * rows' boxes first, so it starts only on a list that has stopped. A list still changing after `ceilingMs` is a failure.
+ */
+const untilQuiet = async (page: Page, quietMs = 600, ceilingMs = 5_000): Promise<void> => {
+  await page.evaluate(async ([quiet, ceiling]: [number, number]) => await new Promise<void>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const observer = new MutationObserver(() => { arm() })
+    const limit = setTimeout(() => { clearTimeout(timer); observer.disconnect(); reject(new Error('the list never settled')) }, ceiling)
+    const arm = (): void => { clearTimeout(timer); timer = setTimeout(() => { clearTimeout(limit); observer.disconnect(); resolve() }, quiet) }
+    observer.observe(document.body, { childList: true, subtree: true })
+    arm()
+  }), [quietMs, ceilingMs] as [number, number])
+}
 const crumbs = async (page: Page): Promise<string> => (await page.locator('.crumbs li').allInnerTexts()).map((text) => text.trim()).filter((text) => text !== '').join(' ')
 
 /** `park`: move the pointer off every control first, so no hover look is in the picture (not while a drag is on). */
@@ -229,6 +245,7 @@ it('makes a folder, files a page in it by the Move sheet, reorders by Alt+Up and
     expect(await waitFor(async () => (await titlesIn(page)).join() === 'Archive,Bravo,Charlie,Work')).toBe(true)
 
     // Drag: Charlie onto the Work folder.
+    await untilQuiet(page)
     const charlie = (await rowOf(page, 'Charlie').boundingBox()) as { x: number, y: number, width: number, height: number }
     const work = (await rowOf(page, 'Work').boundingBox()) as { x: number, y: number, width: number, height: number }
     await page.mouse.move(charlie.x + 80, charlie.y + charlie.height / 2)
@@ -242,6 +259,7 @@ it('makes a folder, files a page in it by the Move sheet, reorders by Alt+Up and
     expect(await waitFor(async () => (await fileOf(app)).roots['bar']?.find((node) => node.title === 'Work')?.children?.some((node) => node.title === 'Charlie') === true)).toBe(true)
 
     // Drag between rows: a line shows the gap, and Escape leaves everything as it was.
+    await untilQuiet(page)
     const bravo = (await rowOf(page, 'Bravo').boundingBox()) as { x: number, y: number, width: number, height: number }
     await page.mouse.move(bravo.x + 80, bravo.y + bravo.height / 2)
     await page.mouse.down()
@@ -249,10 +267,16 @@ it('makes a folder, files a page in it by the Move sheet, reorders by Alt+Up and
     await page.mouse.move(bravo.x + 90, bravo.y - 2, { steps: 6 })
     expect(await page.locator('.drop-line:not([hidden])').count()).toBe(1)
     await shoot(page, 'drag-line', false)
+    // A change made elsewhere during the drag waits for it, and shows when it ends without a drop.
+    await page.evaluate(async () => {
+      await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('bookmarks', { type: 'addFolder', parent: 'bar', title: 'Meanwhile' })
+    })
+    await delay(500)
+    expect(await titlesIn(page)).toEqual(['Archive', 'Bravo', 'Work'])
     await page.keyboard.press('Escape')
     await page.mouse.up()
     expect(await page.locator('.drop-line').count()).toBe(0)
-    expect(await titlesIn(page)).toEqual(['Archive', 'Bravo', 'Work'])
+    expect(await waitFor(async () => (await titlesIn(page)).join() === 'Archive,Bravo,Work,Meanwhile')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

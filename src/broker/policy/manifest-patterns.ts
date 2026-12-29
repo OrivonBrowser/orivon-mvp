@@ -6,10 +6,14 @@
 // src/loader/index.ts imports this directly.
 
 import { LIMITS } from '../../contracts/index.js'
-import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern } from '../../contracts/index.js'
+import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapability, Pattern, NativeCapability } from '../../contracts/index.js'
 import { hidFilterToPattern } from './hid-pattern.js'
 import { resourcesToPatterns } from './resource-pattern.js'
+import { widensAuthority } from './update.js'
 import type { PatternSet } from './update.js'
+
+/** The kinds whose declaration is the key alone: `"fetch": {}` declares `fetch`, where `trust: {}` declares nothing. */
+const PRESENCE_ONLY_KINDS = ['fs', 'id', 'secrets', 'fetch'] as const
 
 /**
  * update.ts's own convention (its PatternSet doc comment): a capability KIND
@@ -22,6 +26,12 @@ import type { PatternSet } from './update.js'
 export function patternSetFromCapabilities (capabilities: Capabilities): PatternSet {
   const set: Partial<Record<CapabilityKind, readonly Pattern[]>> = {}
 
+  // First, because this order is the order of the rows in every question, and
+  // the first-visit panel shows two or three before it scrolls: "Grant all" is
+  // pressed over what is in sight, and this row is about the person's home.
+  const sendLan = capabilities.net?.udp?.sendLan
+  if (sendLan !== undefined) set['udp.send.lan'] = sendLan
+
   const connect = capabilities.net?.tcp?.connect
   if (connect !== undefined) set['tcp.connect'] = connect
   // BindScopes (ADR-0034): a `local` list and a `network` list, one
@@ -31,6 +41,9 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   if (listenLocal !== undefined) set['tcp.listen.local'] = listenLocal
   const listenNetwork = capabilities.net?.tcp?.listen?.network
   if (listenNetwork !== undefined) set['tcp.listen.network'] = listenNetwork
+  // `tcp.router`: the ports the holder may have opened on the router, one pattern list as `listen`'s are.
+  const router = capabilities.net?.tcp?.router
+  if (router !== undefined) set['tcp.router'] = router
   const bindLocal = capabilities.net?.udp?.bind?.local
   if (bindLocal !== undefined) set['udp.bind.local'] = bindLocal
   const bindNetwork = capabilities.net?.udp?.bind?.network
@@ -47,21 +60,25 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   // the manifest named one. Found while wiring app.requestGrant, which is
   // the first caller that actually exercises this capability through this
   // function.
+  // `native.run`: one pattern for each program the declaration names.
+  const native = capabilities.native
+  if (native !== undefined) set['native.run'] = native.programs.map((program) => program.name)
   const secureConnect = capabilities.net?.https?.connect
   if (secureConnect !== undefined) set['https.connect'] = secureConnect
 
-  // Presence alone is the signal for fs/id/secrets -- none carries a pattern
+  // Presence alone is the signal for fs/id/secrets/fetch -- none carries a pattern
   // of its own (manifest.ts's FsCapability/IdCapability/SecretsCapability),
   // so an empty array is the correct "requested" value, not a placeholder
   // for a missing field. `secrets` (ADR-0033) follows `id`'s own precedent:
   // requireGrantedCurve (../capabilities/id.js) re-checks the live manifest
   // for what an empty-patterns `id` grant actually authorises, and
   // capabilities/secrets.ts needs nothing narrower than presence either.
-  if (capabilities.fs !== undefined) set.fs = []
-  if (capabilities.id !== undefined) set.id = []
-  if (capabilities.secrets !== undefined) set.secrets = []
+  for (const kind of PRESENCE_ONLY_KINDS) if (capabilities[kind] !== undefined) set[kind] = []
   // `trust.score` (ADR-0058) is presence-only too, and `trust: {}` declares nothing.
   if (capabilities.trust?.score === true) set['trust.score'] = []
+  // `integrations.list` and `install.id` are presence-only the same way.
+  if (capabilities.integrations?.list === true) set['integrations.list'] = []
+  if (capabilities.install?.id === true) set['install.id'] = []
 
   // ADR-0032, ADR-0055: each declared flag is its own kind with no patterns
   // ("which camera" is not an app's to choose). Mapped so that a manifest
@@ -151,6 +168,23 @@ export function widensInvisibleLimits (previous: InvisibleLimitFields | undefine
 }
 
 /**
+ * `widensInvisibleLimits` for the kinds an update asks about (`asked`): a limit of a kind nothing asks about (a refused
+ * `fs`, `id` or network kind the person holds nothing of) is left out of both sides, since no question or grant follows
+ * it and it must not turn a question into one about rows the person already allows.
+ */
+export function widensAskedLimits (previous: InvisibleLimitFields | undefined, next: Capabilities, asked: PatternSet): boolean {
+  const kinds = Object.keys(asked)
+  const keepFs = kinds.includes('fs')
+  const keepId = kinds.includes('id')
+  const keepNet = kinds.some((kind) => kind.startsWith('tcp.') || kind.startsWith('udp.') || kind.startsWith('https.'))
+  const { id, fs, net, ...rest } = next
+  return widensInvisibleLimits(
+    { id: keepId ? previous?.id : undefined, fs: keepFs ? previous?.fs : undefined, net: keepNet ? previous?.net : undefined },
+    { ...rest, ...(keepId && id !== undefined ? { id } : {}), ...(keepFs && fs !== undefined ? { fs } : {}), ...(keepNet && net !== undefined ? { net } : {}) }
+  )
+}
+
+/**
  * The site-info popover's "off" switch (../../main/permissions/site-
  * switches.js) must stick across the origin's next visit: `decideUpdate`'s
  * widening check (./update.ts) sees only what a manifest DECLARES, with no
@@ -174,4 +208,27 @@ export function withoutSwitchedOffCapabilities (declared: PatternSet, granted: P
     if (!Object.hasOwn(granted, capability)) delete result[capability]
   }
   return result
+}
+
+/**
+ * Whether a program of `next` is described as no program of `previous` was. A pattern holds the name alone, and the file, the command lines and the rest
+ * are what the name runs, so a description that changed in any of them is asked about again. Both sides are read by one reader, which orders their members alike.
+ */
+function describesProgramsAnew (previous: NativeCapability | undefined, next: NativeCapability | undefined): boolean {
+  const known = new Set((previous?.programs ?? []).map((program) => JSON.stringify(program)))
+  return (next?.programs ?? []).some((program) => !known.has(JSON.stringify(program)))
+}
+
+/**
+ * The kinds `next` declares that reach further than `previous` did, by T19's subset rule: a kind `previous` did not declare, a pattern no pattern
+ * of the same kind in `previous` covers, or a limit the kind is bounded by (a quota, a socket count, a curve) that grew. A narrower declaration, or one
+ * that drops a kind, widens nothing. Either side may declare no capabilities at all.
+ */
+export function widenedKinds (previous: Capabilities | undefined, next: Capabilities | undefined): readonly CapabilityKind[] {
+  const was = patternSetFromCapabilities(previous ?? {})
+  const now = patternSetFromCapabilities(next ?? {})
+  return (Object.keys(now) as CapabilityKind[]).filter((kind) => {
+    const asked: PatternSet = { [kind]: now[kind] }
+    return widensAuthority(was, asked) || widensAskedLimits(previous, next ?? {}, asked) || (kind === 'native.run' && describesProgramsAnew(previous?.native, next?.native))
+  })
 }

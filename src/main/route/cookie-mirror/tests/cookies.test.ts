@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { addressOf, followsChange, identityOf, planSet, sameCookie, siteOfCookie, wouldSend } from '../cookies.js'
 import { signIn } from './fake-cookie-store.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const NOW = 1_800_000_000
 

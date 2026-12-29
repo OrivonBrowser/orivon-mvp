@@ -3,7 +3,8 @@
 // app.ts - What an app can ask about itself
 //
 // Held in its own file so capability-api.ts stays under the source-size
-// limit; `Orivon.app` there is the only member that points here.
+// limit; `Orivon.app` and `Orivon.site` there are the only members that
+// point here.
 
 import type { Grant, Manifest, Pattern } from './manifest.js'
 import type { ResourcesCapability } from './resources.js'
@@ -47,6 +48,23 @@ export interface OrivonApp {
   /** Whether the person has chosen this app as the default for `scheme`. False for a scheme the manifest does not declare. */
   isSchemeHandler(scheme: string): Promise<boolean>
   /**
+   * This computer's id for this site: 64 lower-case hex characters, the same on
+   * every call, every restart, in every profile and every OS account of this
+   * computer, after a reinstall, and after the person clears the site's data,
+   * and different for every other site. It is made from the install id the
+   * usage statistics already send and this origin alone, so no site can
+   * recover the install id or match its id with another site's; the statistics
+   * server, which receives the install id, can compute any site's value, to
+   * confirm that an id belongs to an install that sends usage statistics.
+   * Needs the `install.id` grant.
+   *
+   * Rejects `'denied'` with no live `install.id` grant, and `'unavailable'`
+   * while the person has usage statistics off (they never turned them on, or
+   * turned them off later), and in a private window: the id exists only where
+   * usage statistics run.
+   */
+  clientId(): Promise<string>
+  /**
    * Shows how far a long piece of work is, on the app's tab and on the
    * browser's icon in the taskbar where the system has a place for it: a
    * number from 0 to 1, `'busy'` for work of unknown length, `null` to take it
@@ -76,3 +94,10 @@ export interface CapabilityRequest {
   readonly capability: string
   readonly patterns?: readonly Pattern[]
 }
+
+/**
+ * The object `orivon.site` names: in a page, the very object `orivon.app` is,
+ * under the name of the Web3site it describes; inside a Worker each name
+ * forwards to that same object. A page may use either name.
+ */
+export type OrivonSite = OrivonApp

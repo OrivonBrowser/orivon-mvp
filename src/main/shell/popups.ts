@@ -6,13 +6,18 @@
 import { WebContentsView } from 'electron'
 import type { HandlerDetails, LoadURLOptions, WebContents, WebPreferences, WindowOpenHandlerResponse } from 'electron'
 import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
+import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
-import { askableScheme } from '../sessions/external-links.js'
+import { readableScheme } from '../sessions/external-links.js'
 import type { Leave } from '../route/leave-decision.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { LeaveChoice } from './leaving-route.js'
+import type { HeldRoute } from './held-route.js'
+import { noteOpenedByPage } from './opened-by-page.js'
+import { loadForPage, noteStarter } from './page-started-load.js'
+import { MAX_TABS } from './tab-limits.js'
 import type { GateRequest } from './page-window/gate.js'
 
 export type PopupRoute = 'adopt' | 'new-tab'
@@ -22,6 +27,8 @@ export interface PopupOpener {
   readonly partition: string | undefined
   /** True when the opener's page is a website's that was open when its origin became an app that runs where websites run: its view was built without the app-tab flag. */
   readonly websitePageOfApp?: boolean
+  /** Set when what this page opens into its own session is held there (`./held-route.ts`): the page is a routed one's, or is held itself. */
+  readonly route?: HeldRoute
 }
 
 /** Whether the open names window features: a page's own popup does, a link opened into a window (a shift-click) never does. */
@@ -47,10 +54,15 @@ export function blobMintedByOpener (url: string, opener: PopupOpener): boolean {
   return minter !== null && minter === originFromUrl(opener.url)
 }
 
+/** Whether an ordinary website this page opens is held in the page's own session (`./held-route.ts`). */
+function holdsWhatItOpens (opener: PopupOpener): boolean {
+  return opener.route !== undefined || isTemporaryRoutePartition(opener.partition)
+}
+
 /** `targetPartition` is the session a tab opened at `details.url` would get
  * on its own. A popup Chromium creates always shares its opener's. `isApp`
  * answers whether `details.url`'s origin holds a grant or is cache-served
- * (ADR-0044/ADR-0045's own gap) -- README.md's Design notes. */
+ * (ADR-0044/ADR-0045's own gap) -- DESIGN.md. */
 export function routePopup (
   details: Pick<HandlerDetails, 'url' | 'features' | 'disposition'>,
   opener: PopupOpener,
@@ -61,7 +73,13 @@ export function routePopup (
   // a fresh tab in any session would load nothing.
   if (details.url.startsWith('blob:')) return blobMintedByOpener(details.url, opener) ? 'adopt' : 'new-tab'
   // Chromium cannot load a protocol's address itself; only a new tab turns it into the URL serving it.
-  if (seversOpener(details.features) || BUILTIN_ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
+  if (ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
+  // Chromium has cut the opener link itself, so where the open stays in the opener's session it keeps the load too, which
+  // the address then receives as the page's own (cookies, Fetch Metadata) and not as one the person typed.
+  if (seversOpener(details.features)) {
+    const staysHeld = targetPartition === undefined && holdsWhatItOpens(opener) && originFromUrl(details.url) !== null
+    return targetPartition === opener.partition || staysHeld ? 'adopt' : 'new-tab'
+  }
   // A granted or cache-served origin popped open from a DIFFERENT origin
   // keeps no opener link, whatever session the two happen to share --
   // a grant alone puts no app in its own partition (ADR-0044), so
@@ -123,12 +141,20 @@ export interface PopupHost {
   appWindow?: (request: GateRequest) => WindowOpenHandlerResponse | undefined
   /** True when the pop-up blocker refuses this open (site-settings/popup-blocker.ts). Absent in a test with no blocker: nothing is refused. */
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
-  /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. Absent in a test with no gate: such an open does nothing. */
-  openExternal?: (url: string) => void
+  /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. `byPerson` says the person's own press led to the open, which is spent by now; `referrer` is the one the engine sends with the open, which names the frame that made it. Absent in a test with no gate: such an open does nothing. */
+  openExternal?: (url: string, byPerson: boolean, referrer: string) => void
+  /** Takes an `orvint:` link the page opened (`../sessions/gui-links.ts`): the door decides, by the person's own press, whether the page of a package opens. `ownPage` is `ownPageOnly`'s answer, as a window open does not say which frame made it. Absent in a test with no door: such an open does nothing. */
+  openGuiLink?: (url: string, ownPage: boolean) => void
   /** What opening `url` from a routed app's page asks the person, or undefined when nothing: the page is not a routed app's, or the address stays inside its sessions (route/leave-decision.ts). Absent in a test with no routes. */
   leaveFor?: (url: string, from: PopupOpener) => Leave | undefined
   /** Asks that question for the opener's tab and makes ready what the answer needs. Absent: such an open is cancelled. */
   chooseLeave?: (leave: Leave) => Promise<LeaveChoice>
+  /** True when the person's own click or key press in the opener's tab, recent and unspent, is what led to this open: such an open is theirs, and no page budget counts it. A read, asked before `popupBlocked` spends the input. Absent in a test with no input: every open is the page's. */
+  personInput?: () => boolean
+  /** The open that input led to is made: the next one is the page's unless the person gives new input. */
+  spendInput?: () => void
+  /** True when no frame of the opener's page is of another site, so the person's press can only have been made in the page whose script opened the window. A link to a program of the computer skips its question only then. Absent in a test: it never does. */
+  ownPageOnly?: () => boolean
 }
 
 /** The webContents Chromium already built for the open, if any -- present in the `options`
@@ -155,11 +181,13 @@ function loadOptionsFor (details: HandlerDetails): LoadURLOptions | undefined {
   if (postBody === undefined && (referrer?.url ?? '') === '') return undefined
   const options: LoadURLOptions = {}
   if (referrer?.url !== undefined && referrer.url !== '') options.httpReferrer = referrer
-  if (postBody !== undefined) {
+  // A body naming a file is never sent by the browser: this process would read the file, and the names come from the page's
+  // process. Chromium checks them on a load of its own, which is what an adopted popup makes.
+  if (postBody !== undefined && postBody.data.every((entry) => entry.type === 'rawData')) {
     options.postData = postBody.data
     options.extraHeaders = `content-type: ${postBody.contentType}${postBody.boundary !== undefined ? `; boundary=${postBody.boundary}` : ''}\n`
   }
-  return options
+  return Object.keys(options).length === 0 ? undefined : options
 }
 
 /** A `file:` target of any shape: even one `localFileKey` refuses is denied here, never handed to a tab. */
@@ -204,6 +232,81 @@ function newBudget (max: number, minSpacingMs = 0): Budget {
  * its own doc describes). Exported only so a test can `reset()` it between cases. */
 export const processWindowBudget: Budget = newBudget(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS)
 
+/** What pages may have open at once that the person did not open. A window holds `MAX_TABS` tabs and the
+ * process opens `MAX_NEW_WINDOWS_PER_MINUTE_PROCESS` windows a minute, so a page that fills every window it
+ * opens would hold the product of the two, each tab a renderer. All pages together hold at most one
+ * window's worth instead, however many windows they fan out to; one origin holds at most as many as the
+ * process opens windows in a minute, so one site cannot use all of it. It counts what is still open:
+ * closing a tab frees its slot. */
+export const MAX_PAGE_OPENED_TABS = MAX_TABS
+export const MAX_PAGE_OPENED_TABS_PER_ORIGIN = MAX_NEW_WINDOWS_PER_MINUTE_PROCESS
+const NO_ORIGIN = 'no-origin'
+
+type HeldTab = Pick<WebContents, 'once'>
+
+interface PageTabLedger {
+  room: (origin: string) => boolean
+  hold: (origin: string, tab: HeldTab | undefined) => void
+  /** The tab's view was swapped for another web contents (it moved to another session, or went to sleep): the slot follows it. */
+  moved: (old: HeldTab, next: HeldTab) => void
+  refused: (origin: string) => void
+  reset: () => void
+}
+
+/** The tabs and windows pages have opened by themselves and that are still open, in all and per opener
+ * origin. A slot belongs to the tab, not to one web contents: a tab swaps its contents when it moves to
+ * another session, and `moved` carries the slot across. A refused open leaves one line in the main log,
+ * which a report carries, once per origin until any slot is freed: a flood cannot fill the log with it. */
+function newPageTabLedger (): PageTabLedger {
+  let total = 0
+  let byOrigin = new Map<string, number>()
+  let told = new Set<string>()
+  let held = new WeakMap<HeldTab, string>()
+  const release = (tab: HeldTab): void => {
+    const origin = held.get(tab)
+    if (origin === undefined) return
+    held.delete(tab)
+    total -= 1
+    const left = (byOrigin.get(origin) ?? 1) - 1
+    if (left > 0) byOrigin.set(origin, left)
+    else byOrigin.delete(origin)
+    told.clear()
+  }
+  const watch = (origin: string, tab: HeldTab): void => {
+    held.set(tab, origin)
+    tab.once('destroyed', () => { release(tab) })
+  }
+  return {
+    room: (origin) => total < MAX_PAGE_OPENED_TABS && (byOrigin.get(origin) ?? 0) < MAX_PAGE_OPENED_TABS_PER_ORIGIN,
+    hold: (origin, tab) => {
+      if (tab === undefined) return
+      total += 1
+      byOrigin.set(origin, (byOrigin.get(origin) ?? 0) + 1)
+      watch(origin, tab)
+    },
+    moved: (old, next) => {
+      const origin = held.get(old)
+      if (origin === undefined) return
+      held.delete(old)
+      watch(origin, next)
+    },
+    refused: (origin) => {
+      if (told.has(origin)) return
+      told.add(origin)
+      console.warn(`[shell] refused a tab or window a page opened by itself: ${origin} holds ${String(byOrigin.get(origin) ?? 0)} of ${String(MAX_PAGE_OPENED_TABS_PER_ORIGIN)}, all pages ${String(total)} of ${String(MAX_PAGE_OPENED_TABS)}`)
+    },
+    reset: () => {
+      total = 0
+      byOrigin = new Map()
+      told = new Set()
+      held = new WeakMap()
+    }
+  }
+}
+
+/** Every tab's `windowOpenHandler` shares this one, as it shares `processWindowBudget`. Exported only so a test can `reset()` it between cases. */
+export const pageOpenedTabs: PageTabLedger = newPageTabLedger()
+
 /** One opener tab's own new-window budget: `HandlerDetails` carries no per-open user-gesture
  * flag to check instead (absent from Electron 44's type), and a page's own synthetic, untrusted
  * `dispatchEvent` click still reaches `windowOpenHandler` with a real 'new-window' disposition
@@ -218,15 +321,15 @@ function newWindowLimiter (): Budget {
 
 /** A popup that asked for a window of its own is adopted into the opener's session, which for a routed app is routed: it is not the open web the question is about. A featureless open (a shift-click) is no popup: it loads in the session its address would get on its own. */
 function staysInOpenerSession (details: HandlerDetails, from: PopupOpener, host: PopupHost): boolean {
-  return hasWindowFeatures(details) && host.gatewayTarget?.(details.url) === undefined && routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'adopt'
+  return hasWindowFeatures(details) && !seversOpener(details.features) && host.gatewayTarget?.(details.url) === undefined && routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'adopt'
 }
 
-/** An ordinary website opened from a page that is itself in a temporary routed session loads in that session, never in the shared one. */
-function opensInTemporarySession (url: string, from: PopupOpener, host: PopupHost): boolean {
-  return isTemporaryRoutePartition(from.partition) && host.gatewayTarget?.(url) === undefined && host.partitionFor(url) === undefined && originFromUrl(url) !== null
+/** An ordinary website opened from a page that is in a temporary routed session, or held in a routed one, loads in that session, never in the shared one. */
+function opensInHeldSession (url: string, from: PopupOpener, host: PopupHost): boolean {
+  return holdsWhatItOpens(from) && host.gatewayTarget?.(url) === undefined && host.partitionFor(url) === undefined && originFromUrl(url) !== null
 }
 
-/** A web address opened in a temporary routed session: normalised as a typed one is, and nothing but an http(s) address, which is all a proxy can carry. */
+/** A web address opened in a routed session: normalised as a typed one is, and nothing but an http(s) address, which is all a proxy can carry. */
 function openInTemporary (host: PopupHost, url: string, partition: string | undefined, active: boolean, loadOptions: LoadURLOptions | undefined): WebContents | undefined {
   const target = sanitizeDirectUrl(url)
   return target === null || originFromUrl(target) === null ? undefined : host.openBlobTab(target, partition, active, loadOptions)
@@ -241,11 +344,18 @@ export function windowOpenHandler (
   const asked = newBudget(MAX_NEW_WINDOWS_PER_MINUTE_PER_TAB)
   return (details) => {
     if (host.atCapacity()) return { action: 'deny' }
+    // Ahead of the blocker, which would count the link as a pop-up and spend the press the door reads: the link opens no window of its own, whatever it says.
+    if (isOrvintLink(details.url)) {
+      host.openGuiLink?.(details.url, host.ownPageOnly?.() === true)
+      return { action: 'deny' }
+    }
     const from = opener()
+    const byPerson = host.personInput?.() === true
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }
-    // A mailto: or magnet: address has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
-    if (askableScheme(details.url) !== null) {
-      host.openExternal?.(details.url)
+    if (byPerson) host.spendInput?.()
+    // A link a program or an app takes (a mail address, a file-sharing link) has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
+    if (readableScheme(details.url) !== null) {
+      host.openExternal?.(details.url, byPerson && host.ownPageOnly?.() === true, details.referrer?.url ?? '')
       return { action: 'deny' }
     }
     // Every browser opens a middle click or a plain ctrl+click behind the current tab.
@@ -257,20 +367,37 @@ export function windowOpenHandler (
       if (localFileKey(details.url) !== null && localFileKey(from.url) !== null) void host.openLocalFile?.(details.url, active).catch((error: unknown) => { console.error('[shell] opening a local file from a popup failed:', error) })
       return { action: 'deny' }
     }
+    // An open the person made is theirs and never counted; any other is the page's, and is refused (as an open
+    // the blocker refused is) once pages hold their share of what is open.
+    const origin = originFromUrl(from.url) ?? NO_ORIGIN
+    const counted = !byPerson
+    if (counted && !pageOpenedTabs.room(origin)) {
+      pageOpenedTabs.refused(origin)
+      return { action: 'deny' }
+    }
+    const held = <T extends WebContents | undefined>(tab: T): T => {
+      if (counted) pageOpenedTabs.hold(origin, tab)
+      return tab
+    }
     const loadOptions = loadOptionsFor(details)
+    // The browser loads the address in place of the page, whose load it stays in what cookies it takes.
+    const forPage = <T extends WebContents | undefined>(tab: T): T => {
+      if (tab !== undefined) loadForPage(tab, from.url, details.url)
+      return tab
+    }
     // As a new tab or window: a burst is bounded per tab and per process, and a window falls back to a tab.
-    const openOutside = (): void => {
-      const canOpenWindow = details.disposition === 'new-window' && processWindowBudget.allow() && limiter.allow()
-      if (!canOpenWindow || host.openWindow(details.url, loadOptions) === undefined) {
-        host.openTab(details.url, active, loadOptions)
-      }
+    // `own`: the person answered the question that led here, so the tab is theirs.
+    const openOutside = (own = false): void => {
+      const canOpenWindow = details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()
+      const opened = forPage((canOpenWindow ? host.openWindow(details.url, loadOptions) : undefined) ?? host.openTab(details.url, active, loadOptions))
+      if (!own) held(opened)
     }
     const leave = host.leaveFor?.(details.url, from)
     if (leave !== undefined && !staysInOpenerSession(details, from, host)) {
       // Electron wants the answer to this call now and the person has not given theirs: the open is refused here (so `window.open` returns null) and made, if allowed, after the question.
       void host.chooseLeave?.(leave).then((choice) => {
-        if (choice.kind === 'website') openInTemporary(host, details.url, choice.partition, active, loadOptions)
-        else if (choice.kind !== 'cancel') openOutside()
+        if (choice.kind === 'website') forPage(openInTemporary(host, details.url, choice.partition, active, loadOptions))
+        else if (choice.kind !== 'cancel') openOutside(true)
       }).catch((error: unknown) => { console.error('[route] opening a window from a routed app failed:', error) })
       return { action: 'deny' }
     }
@@ -280,7 +407,8 @@ export function windowOpenHandler (
       loadOptions,
       fits: (url) => staysInOpenerSession({ ...details, url }, from, host),
       webPreferences: host.webPreferencesFor(details.url),
-      limit: () => asked.allow() && processWindowBudget.allow()
+      limit: () => asked.allow() && processWindowBudget.allow(),
+      tabOpened: (page) => { held(page) }
     })
     if (windowed !== undefined) return windowed
     if (host.gatewayTarget?.(details.url) !== undefined || routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'new-tab') {
@@ -291,7 +419,7 @@ export function windowOpenHandler (
       // Electron 44: a plain click or window.open() with no sizing features never produces it,
       // only a real sized popup or a genuine shift-click do), so it still deserves a window, not a
       // tab, through the same rate-limited path.
-      if (opensInTemporarySession(details.url, from, host)) openInTemporary(host, details.url, from.partition, active, loadOptions)
+      if (opensInHeldSession(details.url, from, host)) held(forPage(openInTemporary(host, details.url, from.partition, active, loadOptions)))
       else openOutside()
       return { action: 'deny' }
     }
@@ -319,16 +447,16 @@ export function windowOpenHandler (
           // the shift-click/new-window branch below, since a blob: URL has no safe "new window" of
           // its own either; it only ever means "a tab in the session that minted it".
           if (blobMintedByOpener(details.url, from)) {
-            const opened = host.openBlobTab(details.url, from.partition, active, loadOptions)
+            const opened = held(host.openBlobTab(details.url, from.partition, active, loadOptions))
             if (opened !== undefined) return opened
-          } else if (opensInTemporarySession(details.url, from, host)) {
-            const opened = openInTemporary(host, details.url, from.partition, active, loadOptions)
+          } else if (opensInHeldSession(details.url, from, host)) {
+            const opened = held(forPage(openInTemporary(host, details.url, from.partition, active, loadOptions)))
             if (opened !== undefined) return opened
-          } else if (details.disposition === 'new-window' && processWindowBudget.allow() && limiter.allow()) {
-            const opened = host.openWindow(details.url, loadOptions)
+          } else if (details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()) {
+            const opened = held(forPage(host.openWindow(details.url, loadOptions)))
             if (opened !== undefined) return opened
           }
-          const opened = host.openTab(details.url, active, loadOptions)
+          const opened = held(forPage(host.openTab(details.url, active, loadOptions)))
           if (opened !== undefined) return opened
           // Never reached in practice (atCapacity() was already false at this handler's own
           // entry, synchronously before Electron ever calls this callback) -- kept because
@@ -341,14 +469,16 @@ export function windowOpenHandler (
         // then has no orivon surface at all.
         const webPreferences = options.webPreferences !== undefined ? { webPreferences: options.webPreferences } : {}
         const view = new WebContentsView({ webContents: guest, ...webPreferences })
+        noteOpenedByPage(view.webContents)
+        noteStarter(view.webContents, from.url)
         // A link opened into a window (a shift-click) carries no window features, as a page's own popup does:
         // it gets a window of its own, within the same bounds as one opened without a guest.
-        if (details.disposition === 'new-window' && !hasWindowFeatures(details) && host.adoptWindow !== undefined && processWindowBudget.allow() && limiter.allow()) {
+        if (details.disposition === 'new-window' && (!hasWindowFeatures(details) || seversOpener(details.features)) && host.adoptWindow !== undefined && limiter.allow() && processWindowBudget.allow()) {
           host.adoptWindow(view, from.partition, details.url)
         } else {
           host.adoptPopup(view, from.partition, details.url, active)
         }
-        return view.webContents
+        return held(view.webContents)
       }
     }
   }

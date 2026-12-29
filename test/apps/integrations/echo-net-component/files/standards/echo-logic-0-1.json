@@ -1,0 +1,27 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ECHO_LOGIC_0_1@echo-logic-net.eth",
+  "kind": "crypto",
+  "title": "Echo logic",
+  "waitWords": "Working it out",
+  "description": "A code a logic integration provides from a component that asks for the network, to show that it is refused. A fixture of Orivon's own tests.",
+  "groups": {
+    "compute": {
+      "words": "Work out a text on this computer",
+      "risk": 1,
+      "section": "read",
+      "learns": "the text you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "shout": {
+      "group": "compute",
+      "args": [{ "name": "text", "type": { "kind": "string", "maxLength": 100 } }],
+      "result": { "kind": "string", "maxLength": 100 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": { "text": "shout answers the text in capitals.", "vectors": [] }
+}

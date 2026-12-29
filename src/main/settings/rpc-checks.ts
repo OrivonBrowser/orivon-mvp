@@ -1,7 +1,7 @@
 // What the settings that name the person's own Ethereum servers must hold: a list of execution servers, one address a line, and
 // one beacon server. What an address may be is `server-address.ts`'s, which the Settings page asks too, so the reason it gives
 // for a refusal is the store's.
-import { serverAddressProblem } from '../../protocols/verifier-host/light-client/server-address.js'
+import { serverAddressProblem } from '../../protocols/servers/server-address.js'
 
 /** Most execution servers the person may list; each is asked in turn when the one before it fails. */
 export const MAX_RPCS = 4

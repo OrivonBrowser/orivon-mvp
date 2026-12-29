@@ -18,11 +18,11 @@ export interface PlainFailure {
 }
 
 /**
- * `network` is what would be searched: `IPFS` or `Swarm`. `sources` are the addresses that were asked, `reasons` what
+ * `network` is the name the person knows the searched network by. `sources` are the addresses that were asked, `reasons` what
  * each attempt ended with. `refused` is set when a source sent what failed its check, and names what was asked: a lie
  * is told with the content it was about, which the log leaves out.
  */
-export function plainFailure (network: 'IPFS' | 'Swarm', sources: readonly string[], reasons: readonly string[], refused?: string): PlainFailure {
+export function plainFailure (network: string, sources: readonly string[], reasons: readonly string[], refused?: string): PlainFailure {
   return { page: words(network, sources, reasons, refused), log: [...new Set(reasons)].join('; ') || 'no source answered' }
 }
 

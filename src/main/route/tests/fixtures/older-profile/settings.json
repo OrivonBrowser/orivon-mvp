@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "values": {
+    "network.route.kind": "integration",
+    "network.nym.privacy": "strongest",
+    "network.nym.enabled": false,
+    "network.tunnel.everywhere": true
+  }
+}

@@ -1,0 +1,199 @@
+// A Bitcoin send the network did not show is kept and read at every start and once an hour until it shows. A record of an earlier end is told and read for nothing.
+import { describe, expect, it } from 'vitest'
+import { endedAs, LegError, MAY_ARRIVE_FAILURE, NOT_SENT_FAILURE, SUPERSEDED_FAILURE, WATCH_INTERVAL_MS } from '../executors/executor.js'
+import type { LegState } from '../executors/executor.js'
+import { heldOf, legOf, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
+import { bitcoinHeld, ID, launch, paymentWith, SWAP_ADDRESS, TXID, unresolvedHeld } from './runner-launch.js'
+
+const moved = (state: LegState, phase: LegState['phase'] = 'refund-pending'): LegState => { const { failure: _gone, ending: _end, ...rest } = state; return { ...rest, phase } }
+
+describe('the watch of a send that may still arrive, driven by the runner', () => {
+  it('watches at the start of the launch and again every WATCH_INTERVAL_MS, however many hours pass', async () => {
+    const { runner, executor, pending, hour } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
+    runner.resume()
+    await runner.settled()
+    expect(executor.watched).toHaveLength(1)
+    expect(pending().map((timer) => timer.ms)).toEqual([WATCH_INTERVAL_MS])
+    for (let at = 2; at <= 5; at++) {
+      await hour()
+      expect(executor.watched).toHaveLength(at)
+    }
+    expect(pending().map((timer) => timer.ms)).toEqual([WATCH_INTERVAL_MS])
+  })
+
+  it('ends the payment paid, leaving no record, when the watch finds it paid', async () => {
+    const { runner, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => ({ ...state, phase: 'done', delivered: '100000' }) })
+    runner.resume()
+    await runner.settled()
+    expect(file().payments).toEqual([])
+    expect(runner.view().items).toEqual([])
+  })
+
+  it('does not ask a later step the person declined again by a later hour, until the person asks from the panel', async () => {
+    const held = heldOf({ network: 'bitcoin', phase: 'refund-pending', expected: { kind: 'bitcoin', to: SWAP_ADDRESS, amount: '101000' }, txid: TXID })
+    const due = paymentOf({ id: ID, legs: [storedLeg({ leg: legOf(true), destination: PAYEE, state: 'refund-pending', held })] })
+    const { runner, executor, hour, file } = launch([due], { refund: () => { throw new LegError('declined', 'no') } })
+    runner.resume()
+    await runner.settled()
+    expect(executor.refunds).toHaveLength(1)
+    expect(file().payments[0]?.legs[0]?.state).toBe('refund-pending')
+    await hour().catch(() => {})
+    expect(executor.refunds).toHaveLength(1)
+    // The step is asked again from the panel, by the person, and only then.
+    expect(runner.askAgain(ID)).toBe(true)
+    await runner.settled()
+    expect(executor.refunds).toHaveLength(2)
+  })
+
+  it.each([
+    ['lockup-spent-elsewhere' as const, /neither the service's claim nor your refund/],
+    ['lockup-refunded' as const, /took the coins sent to the swap at .* back to your wallet/],
+    ['watch-ended' as const, /no longer reads the chain for its coins/],
+    ['swap-settled' as const, /settled in Orivon's records, so Orivon no longer reads the chain for its coins/]
+  ])('keeps a record that an earlier version ended as %s failed, with its own words and problem reason, and reads no chain for it', async (ending, words) => {
+    const { runner, executor, file } = launch([paymentWith(bitcoinHeld({ failure: 'the words that end was written with', ending }))], { watch: (state) => state })
+    runner.resume()
+    await runner.settled()
+    expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { ending } })
+    expect(executor.watched).toEqual([])
+    expect(runner.problems()).toMatchObject([{ reason: ending }])
+    expect(runner.view().items[0]?.now).toMatch(words)
+    expect(runner.view().items[0]?.now).not.toMatch(/the network did not carry a step/)
+    // Each end that is over tells the person what to do: dismiss the note, and where to look.
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Dismiss|dismiss|Your funds are back/)
+  })
+
+  it('keeps the leg failed as superseded when the watch finds its coin spent, tells the executor, and watches no more', async () => {
+    const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => endedAs(state, 'superseded') })
+    runner.resume()
+    await runner.settled()
+    expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { ending: 'superseded' } })
+    expect(executor.adopted.at(-1)).toMatchObject({ phase: 'failed', ending: 'superseded' })
+    expect(executor.adopted).toHaveLength(2)
+    await hour().catch(() => {})
+    expect(executor.watched).toHaveLength(1)
+    expect(runner.problems()).toMatchObject([{ reason: 'superseded' }])
+    expect(runner.view().items[0]?.now).toMatch(/spent by another payment of yours that a block holds/)
+    expect(runner.view().items[0]?.ifItStops).toMatch(/Nothing was taken|nothing is locked/)
+  })
+
+  it('does not watch a failed leg that was not given up as one that may still arrive', async () => {
+    const other = bitcoinHeld({ failure: 'the network did not accept the payment' })
+    const { runner, executor } = launch([paymentWith(other)], { watch: (state) => state })
+    runner.resume()
+    await runner.settled()
+    expect(executor.watched).toEqual([])
+  })
+
+  it('ends the watch when the person dismisses the payment, and the hour that follows reads nothing', async () => {
+    const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
+    runner.resume()
+    await runner.settled()
+    expect(runner.dismiss(ID)).toBe(true)
+    expect(file().payments).toEqual([])
+    await hour()
+    expect(executor.watched).toHaveLength(1)
+    expect(executor.released).toHaveLength(1)
+  })
+
+  it.each([
+    ['a send a node now shows', 'confirming', 'dismissed while a step found its send shown'],
+    ['a send that is paid', 'done', 'dismissed while a step found its send shown']
+  ] as const)('says in the log that a read of the chain which outlasted the Dismiss found %s, and acts on nothing', async (_name, phase, words) => {
+    const { runner, executor, logs, file } = launch([paymentWith(unresolvedHeld())], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    executor.watch = async (state) => { reach(); await answer; return moved(state, phase) }
+    runner.resume()
+    await reached
+    const adopted = executor.adopted.length
+    expect(runner.dismiss(ID)).toBe(true)
+    open()
+    await runner.settled()
+    expect(logs).toContain(`[payments] payment ${ID}: ${words}`)
+    expect(file().payments).toEqual([])
+    expect(executor.refunds).toEqual([])
+    expect(executor.adopted).toHaveLength(adopted)
+  })
+
+  it('logs nothing of the kind when the read of the chain that outlasted the Dismiss found nothing new', async () => {
+    const { runner, executor, logs } = launch([paymentWith(unresolvedHeld())], {})
+    let open: () => void = () => {}
+    const answer = new Promise<void>((resolve) => { open = resolve })
+    let reach: () => void = () => {}
+    const reached = new Promise<void>((resolve) => { reach = resolve })
+    executor.watch = async (state) => { reach(); await answer; return state }
+    runner.resume()
+    await reached
+    expect(runner.dismiss(ID)).toBe(true)
+    open()
+    await runner.settled()
+    expect(logs.filter((line) => /dismissed while a step/.test(line))).toEqual([])
+  })
+
+  it('stops the hour\'s timer with the runner, and watches nothing after it', async () => {
+    const { runner, executor, pending } = launch([paymentWith(unresolvedHeld())], { watch: (state) => state })
+    runner.resume()
+    await runner.settled()
+    runner.stop()
+    expect(pending()).toEqual([])
+    expect(executor.watched).toHaveLength(1)
+  })
+})
+
+describe('a Bitcoin send the network did not show for three days, kept by the runner', () => {
+  it('is told to the executor at the start of the launch, named in the panel, the problem list and the log, and let go when dismissed', async () => {
+    const { runner, executor, logs } = launch([paymentWith(unresolvedHeld())])
+    runner.resume()
+    await runner.settled()
+    expect(executor.adopted.map((state) => state.failure)).toEqual([MAY_ARRIVE_FAILURE])
+    const item = runner.view().items[0]
+    expect(item?.now).toContain(TXID.slice(0, 10))
+    expect(item?.now).toMatch(/may still arrive, and if it does it is this payment/)
+    expect(item?.ifItStops).toMatch(/spends the same coins/)
+    expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
+    expect(logs.join('\n')).toContain(`payment ${ID} holds a Bitcoin send that the network did not show for three days`)
+    expect(runner.dismiss(ID)).toBe(true)
+    expect(executor.released.map((state) => state.txid)).toEqual([TXID])
+  })
+
+  it('is read at the start of the launch and every hour, and goes on confirming when a node shows it', async () => {
+    const { runner, executor, hour, file } = launch([paymentWith(unresolvedHeld())], { watch: (state, call) => call < 3 ? state : moved(state, 'confirming') })
+    runner.resume()
+    await runner.settled()
+    expect(executor.watched).toHaveLength(1)
+    await hour()
+    expect(executor.watched).toHaveLength(2)
+    expect(file().payments[0]?.legs[0]).toMatchObject({ state: 'failed', held: { ending: 'may-arrive' } })
+    await hour()
+    expect(executor.watched).toHaveLength(3)
+    // The leg is no longer failed: its own steps carry it to the end, and a payment that is paid leaves no record.
+    expect(executor.advanced.map((state) => state.phase)).toEqual(['confirming'])
+    expect(file().payments).toEqual([])
+    await hour()
+    expect(executor.watched).toHaveLength(3)
+  })
+
+  it('reads a record that was written with the old words of the end as the end they stood for', async () => {
+    const old = bitcoinHeld({ failure: MAY_ARRIVE_FAILURE })
+    const { runner, executor } = launch([paymentWith(old)])
+    runner.resume()
+    await runner.settled()
+    expect(executor.adopted.map((state) => state.ending)).toEqual(['may-arrive'])
+    expect(runner.problems()).toMatchObject([{ paymentId: ID, reason: 'may-arrive' }])
+  })
+})
+
+describe('the Bitcoin sends in the file at the start of a launch', () => {
+  it('are all told to the executor, those that ended included, so that no send of an earlier launch is believed as the spender of a coin its leg never had', async () => {
+    const superseded = bitcoinHeld({ failure: SUPERSEDED_FAILURE, ending: 'superseded' })
+    const neverSent = bitcoinHeld({ failure: NOT_SENT_FAILURE, txid: 'ef'.repeat(32) })
+    const ether = { ...paymentWith(bitcoinHeld({ failure: 'the network did not accept the payment', network: 'ethereum', txid: `0x${'ab'.repeat(32)}` })), id: '00000000000000a3' }
+    const { runner, executor } = launch([paymentWith(superseded), { ...paymentWith(neverSent), id: '00000000000000a2' }, ether])
+    runner.resume()
+    await runner.settled()
+    expect(executor.adopted.map((state) => state.txid).sort()).toEqual([TXID, 'ef'.repeat(32)].sort())
+  })
+})

@@ -92,6 +92,30 @@ describe('through an HTTP proxy', () => {
     expectFailure(await failure(connectThroughProxy({ scheme: 'http', host: '127.0.0.1', port: odd.port }, ADDRESS, 443, signal())), 'final', 'refused')
   })
 
+  it('says whether a 407 names a scheme only a connection can answer, from every Proxy-Authenticate line it carries', async () => {
+    const cases: Array<[readonly string[], boolean]> = [
+      [['NTLM'], true],
+      [['Negotiate'], true],
+      [['Basic realm="corp"', 'Negotiate', 'NTLM'], true],
+      [['Basic realm="corp"'], false],
+      [['Digest realm="corp", nonce="abc"'], false],
+      [[], false]
+    ]
+    for (const [challenges, connectionBased] of cases) {
+      const proxy = await startConnectProxy({ status: 407, challenges })
+      const failed = await failure(connectThroughProxy({ scheme: 'http', host: '127.0.0.1', port: proxy.port }, ADDRESS, 443, signal()))
+      expectFailure(failed, 'final', 'sign-in')
+      expect({ challenges, connectionBased: failed.connectionBased }).toEqual({ challenges, connectionBased })
+    }
+  })
+
+  it('names no scheme for a refusal that is not a request for a sign-in, whatever the proxy says beside it', async () => {
+    const proxy = await startConnectProxy({ status: 403, challenges: ['NTLM'] })
+    const failed = await failure(connectThroughProxy({ scheme: 'http', host: '127.0.0.1', port: proxy.port }, ADDRESS, 443, signal()))
+    expectFailure(failed, 'final', 'refused')
+    expect(failed.connectionBased).toBe(false)
+  })
+
   it('takes any 2xx as a tunnel', async () => {
     const echo = await startEcho()
     const proxy = await startConnectProxy({ targets: { [`${ADDRESS}:443`]: echo.port } })

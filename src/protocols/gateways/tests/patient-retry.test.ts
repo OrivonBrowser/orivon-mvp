@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ResolutionError } from '../../resolution/records.js'
-import { retryWhileWanted } from '../fetch-passes.js'
+import { ResolutionError, SourceNotRunning } from '../../resolution/records.js'
+import { failedAttempt, retryWhileWanted } from '../fetch-passes.js'
+import { GatewayFailure } from '../gateways.js'
 import type { PatientRetry } from '../fetch-passes.js'
 
 const RETRY: PatientRetry = { waitMs: 32_000, maxRetries: 2, startByMs: 90_000 }
@@ -29,6 +30,14 @@ describe('retryWhileWanted', () => {
     const attempt = attempts([])
     expect(await retryWhileWanted(attempt.run, RETRY, Date.now, new AbortController().signal)).toBe('block')
     expect(attempt.calls()).toBe(1)
+  })
+
+  it('does not ask again after a failure the caller says another try would not mend', async () => {
+    const attempt = attempts([unavailable()])
+    const never = vi.fn(() => false)
+    await expect(retryWhileWanted(attempt.run, RETRY, Date.now, new AbortController().signal, never)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(attempt.calls()).toBe(1)
+    expect(never).toHaveBeenCalledTimes(1)
   })
 
   it('asks again only after the wait, and serves what the node has by then', async () => {
@@ -66,6 +75,15 @@ describe('retryWhileWanted', () => {
     expect(attempt.calls()).toBe(1)
   })
 
+  it('never asks again after a source that is not running: the wait is for a source that remembers a miss, and one that is down remembers nothing', async () => {
+    const down = new SourceNotRunning('http://localhost:24451 refused the connection')
+    const attempt = attempts([down, undefined])
+    // The clock is faked and never moved: a wait would never end, so the failure being the first try's shows none was begun.
+    await expect(retryWhileWanted(attempt.run, RETRY, Date.now, new AbortController().signal)).rejects.toBe(down)
+    expect(down.failure).toBe('unavailable')
+    expect(attempt.calls()).toBe(1)
+  })
+
   it('never asks again after an error that is not a ResolutionError', async () => {
     const bug = new TypeError('bug')
     const attempt = attempts([bug])
@@ -91,5 +109,19 @@ describe('retryWhileWanted', () => {
     controller.abort(new Error('gone'))
     await expect(retryWhileWanted(attempt.run, RETRY, Date.now, controller.signal)).rejects.toMatchObject({ failure: 'unavailable' })
     expect(attempt.calls()).toBe(1)
+  })
+})
+
+describe('failedAttempt -- a refused connection', () => {
+  const outage = (refused: boolean): GatewayFailure => new GatewayFailure({ kind: 'unreachable' }, 'http://localhost:24451: Failed to fetch', undefined, refused)
+
+  it('ends the fetch at once as a source that is not running, when the pool took the refusal as the source\'s answer', () => {
+    const outcome = failedAttempt(outage(true), 'http://localhost:24451', new Set())
+    expect(outcome).toMatchObject({ kind: 'fatal', error: { failure: 'unavailable' } })
+    expect(outcome.kind === 'fatal' && outcome.error).toBeInstanceOf(SourceNotRunning)
+  })
+
+  it('is an outage that earns another pass, as it was, for a source whose pool does not', () => {
+    expect(failedAttempt(outage(false), 'https://a.gateway', new Set())).toMatchObject({ kind: 'failed', retryable: true })
   })
 })

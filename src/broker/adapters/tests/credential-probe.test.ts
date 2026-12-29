@@ -198,3 +198,23 @@ describe('the main thread\'s budget for opening credentials', () => {
     }
   })
 })
+
+describe('the size of a key a handshake would sign with', () => {
+  let client: ClientCertFixture
+  let pfx: CostlyPfxFixture
+  beforeAll(async () => {
+    client = await generateClientCertFixture()
+    pfx = await generateCostlyPfxFixture(1)
+  })
+
+  it('refuses one over the limit, from PEM and from a bundle', async () => {
+    await expect(probeCredentials({ cert: client.cert, key: client.key }, { maxKeyBits: 1024 })).rejects.toMatchObject({ code: 'invalid', message: 'cert holds a key over 1024 bits' })
+    await expect(probeCredentials({ key: client.key }, { maxKeyBits: 1024 })).rejects.toMatchObject({ code: 'invalid' })
+    await expect(probeCredentials({ pfx: pfx.pfx, passphrase: pfx.passphrase }, { maxKeyBits: 1024 })).rejects.toMatchObject({ code: 'invalid', message: 'pfx holds a key over 1024 bits' })
+  })
+
+  it('takes an ordinary one', async () => {
+    await expect(probeCredentials({ cert: client.cert, key: client.key })).resolves.toMatchObject({ loads: true })
+    await expect(probeCredentials({ pfx: pfx.pfx, passphrase: pfx.passphrase })).resolves.toMatchObject({ loads: true })
+  })
+})

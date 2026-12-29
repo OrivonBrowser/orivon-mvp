@@ -15,15 +15,21 @@
   <body>
     <!-- The site-info popup's own WebContentsView
          (src/main/permissions/site-info-panel.ts) -- opened from the
-         address pill's shield, key or tunnel button. Four pages, one at a time: #main
+         address pill's shield, key or tunnel button. Seven pages, one at a time: #main
          (the connection row and this site's capability switches), #web3
-         (delivery evidence), #data (Cookies and site data) and #tunnels (the
-         tunnel list the address bar's tunnel button opens). -->
+         (delivery evidence), #data (Cookies and site data), #tunnels (the
+         tunnel list the address bar's tunnel button opens), #loading
+         (where this site loads from) and #uses (what this site uses from
+         the browser), the last two reached from the main page, and #address
+         (the address a wallet code is answered with), reached from #uses. -->
     <main class="page">
       <section id="main-page" class="screen"></section>
       <section id="web3-page" class="screen" hidden></section>
       <section id="data-page" class="screen" hidden></section>
       <section id="tunnels-page" class="screen" hidden></section>
+      <section id="loading-page" class="screen" hidden></section>
+      <section id="uses-page" class="screen" hidden></section>
+      <section id="address-page" class="screen" hidden></section>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

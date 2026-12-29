@@ -5,7 +5,7 @@
 // closures surface/orivon.ts built, one per CONTROL_CHANNEL method; `target` defaults to the real `window`
 // (overridable, matching orivon-shim/globals.ts) so a test never mutates the shared global.
 
-import type { BindScope, IpFamily, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, InstallRequest, IpFamily, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { MainWorldBridge, OrivonLimits, SurfaceBuilders } from './main-world-bridges.js'
 
 export function installOrivon (
@@ -16,11 +16,12 @@ export function installOrivon (
   /** As the attribution installer's: false only in the child host's preload. */
   attributeCallers = true
 ): void {
+  'strict in the page'
   // Taken and removed before anything else: the slot is for the installers alone.
   const slot = target as Record<symbol, SurfaceBuilders | undefined>
   const {
     toOrivonError, callRevived, buildSocket, buildServer, buildUdpSocket, buildFile, buildDirectory, buildWebContext,
-    captureCaller, callerIsRefused, guarded
+    captureCaller, callerIsRefused, guarded, makeUse, makeRequestIdentity, payRequestCopy, buildPayment, makeFetch
   } = slot[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   delete slot[Symbol.for('orivon.surface-builders')]
 
@@ -45,19 +46,20 @@ export function installOrivon (
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
   const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rmdir', 'utimes', 'chmod', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
+  const pageFetch = makeFetch?.(bridge.fetchOpen) ?? (async () => { throw toOrivonError('unavailable', { message: 'orivon: fetch is unavailable here' }) })
+
+  const app = Object.freeze({
+    manifest: guarded(async () => await callRevived(bridge.appManifest())),
+    grants: guarded(async () => await callRevived(bridge.appGrants())),
+    requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
+    onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)), requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))), isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme))),
+    clientId: guarded(async () => await callRevived(bridge.appClientId())),
+    setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))),
+    openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools())),
+    undeclaredResources: Object.freeze({ ...bridge.undeclaredResources })
+  })
   const api = {
-    version: 0,
-    app: Object.freeze({
-      manifest: guarded(async () => await callRevived(bridge.appManifest())),
-      grants: guarded(async () => await callRevived(bridge.appGrants())),
-      requestGrant: guarded(async (request: CapabilityRequest) => await callRevived(bridge.appRequestGrant(request))),
-      onOpenUrl: guarded((listener: (url: string) => void) => bridge.appOnOpenUrl(listener)),
-      requestSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appRequestSchemeHandler(scheme))),
-      isSchemeHandler: guarded(async (scheme: string) => await callRevived(bridge.appIsSchemeHandler(scheme))),
-      setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))),
-      openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools())),
-      undeclaredResources: Object.freeze({ ...bridge.undeclaredResources })
-    }),
+    version: 0, app, site: app,
     fs: Object.freeze({
       readFile: guarded(async (path: string) => await callRevived(bridge.fsReadFile(path))),
       writeFile: guarded(async (path: string, data: Uint8Array) => { await callRevived(bridge.fsWriteFile(path, data)) }),
@@ -81,13 +83,24 @@ export function installOrivon (
         return (await callRevived(bridge.fsUserSelected(fileOpts))).map(buildFile)
       })
     }),
-    id: Object.freeze({ publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))), sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))) }),
+    id: Object.freeze({
+      publicKey: guarded(async (opts: { curve: string }) => await callRevived(bridge.idPublicKey(opts.curve))),
+      sign: guarded(async (opts: { curve: string, payload: Uint8Array }) => await callRevived(bridge.idSign(opts.curve, opts.payload))),
+      requestIdentity: guarded(makeRequestIdentity(bridge))
+    }),
     secrets: Object.freeze({
       available: guarded(async () => await callRevived(bridge.secretsAvailable())),
       encrypt: guarded(async (plaintext: Uint8Array) => await callRevived(bridge.secretsEncrypt(plaintext))),
       decrypt: guarded(async (ciphertext: Uint8Array) => await callRevived(bridge.secretsDecrypt(ciphertext)))
     }),
-    trust: Object.freeze({ websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))) }),
+    trust: Object.freeze({
+      websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))),
+      mark: guarded(async (of: string) => await callRevived(bridge.trustMark(of)))
+    }),
+    integrations: Object.freeze({ installed: guarded(async () => await callRevived(bridge.integrationsInstalled())), install: guarded(async (request: InstallRequest) => await callRevived(bridge.integrationsInstall(request))) }),
+    use: guarded(makeUse(bridge)),
+    fetch: guarded(pageFetch),
+    pay: guarded(async (request: unknown) => buildPayment(await callRevived(bridge.payRequest(payRequestCopy(request))))),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),
       setEmbedScript: guarded(async (source: string) => { await callRevived(bridge.webSetEmbedScript(source)) })

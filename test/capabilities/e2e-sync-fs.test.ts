@@ -48,7 +48,8 @@ import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, asPage, clickAddressBarRetrying, closeElectronApp, forwardOutput, killChild,
-  navigateToFixture, runPhase, waitForAddressBarStable, waitForTcpReady
+  navigateToFixture, runPhase, waitForAddressBarStable, waitForTcpReady,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import { clearFixtureAsPageScript, setFixtureAsPageScript, AS_PAGE_SCRIPT_URL } from './fixture-as-page.js'
 import { HOST, STATIC_PORT } from '../apps/fixture/config.mjs'
@@ -92,7 +93,7 @@ it('Phase 1: the real shell launches, and a real fs.readFileSync through the ful
     try {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       try {
-        const windowsReady = await waitFor(() => app.windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app) === 2)
         check('the real shell reaches its launch-time window count', windowsReady)
 
         const chrome = findChrome(app)

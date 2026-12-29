@@ -1,0 +1,134 @@
+{
+  "orivonApiVersion": 0,
+  "id": "eth.orivonstack.qrwallet",
+  "name": "QR Wallet",
+  "version": "0.1.4",
+  "domain": "qrwallet.orivonstack.eth",
+  "entry": "index.html",
+  "assets": [
+    "account/account.js",
+    "account/addresses.js",
+    "account/btc-answer.js",
+    "account/btc-bip137.js",
+    "account/btc-bip322.js",
+    "account/btc-message.js",
+    "account/btc-request.js",
+    "account/btc-sign.js",
+    "account/device-exchange.js",
+    "account/device.js",
+    "account/eth-batch.js",
+    "account/eth-payload.js",
+    "account/eth-request.js",
+    "account/eth-sign.js",
+    "account/eth-typed-shape.js",
+    "account/hidden-characters.js",
+    "account/key-list.js",
+    "account/keys.js",
+    "account/operate.js",
+    "account/pairing.js",
+    "account/psbt.js",
+    "account/store.js",
+    "account/ur-codec.js",
+    "bridge.js",
+    "camera.js",
+    "devices.js",
+    "dom.js",
+    "host.html",
+    "host.js",
+    "icon.svg",
+    "orivon/hint/hint.css",
+    "orivon/hint/hint.js",
+    "orivon/hint/logo.png",
+    "panel-model.js",
+    "panel-setup.js",
+    "panel-view.js",
+    "panel.html",
+    "panel.js",
+    "qr-canvas.js",
+    "ring.js",
+    "room.js",
+    "scanner.js",
+    "setup-model.js",
+    "setup-view.js",
+    "vendor/SOURCES.json",
+    "vendor/bitcoin.LICENSE",
+    "vendor/bitcoin.js",
+    "vendor/eth-digest.LICENSE",
+    "vendor/eth-digest.js",
+    "vendor/qr-draw.LICENSE",
+    "vendor/qr-draw.js",
+    "vendor/qr-read.LICENSE",
+    "vendor/qr-read.js",
+    "vendor/ur.LICENSE",
+    "vendor/ur.js",
+    "vendor/zxing_reader.LICENSE",
+    "vendor/zxing_reader.wasm"
+  ],
+  "capabilities": {},
+  "integrations": [
+    {
+      "type": "account",
+      "id": "qr-wallet",
+      "name": "QR Wallet",
+      "hosting": "page",
+      "entry": "host.html",
+      "panel": "panel.html",
+      "icon": "icon.svg",
+      "capabilities": {
+        "media": {
+          "camera": true
+        }
+      },
+      "descriptors": [
+        {
+          "algorithm": {
+            "mode": "hd-wallet",
+            "scheme": "secp256k1-ecdsa",
+            "capabilities": [
+              "sign",
+              "sign-many"
+            ]
+          },
+          "key": {
+            "keyList": [
+              "m/44'/60'/0'/0/{0-*}",
+              "m/44'/60'/0'/{0-*}",
+              "m/84'/{0-1}'/0'/{0-1}/{0-*}",
+              "m/49'/{0-1}'/0'/{0-1}/{0-*}",
+              "m/44'/{0-1}'/0'/{0-1}/{0-*}",
+              "m/86'/{0-1}'/0'/{0-1}/{0-*}"
+            ],
+            "held": "device"
+          },
+          "context": {
+            "maxPayloadSize": 12288
+          }
+        },
+        {
+          "algorithm": {
+            "mode": "hd-wallet",
+            "scheme": "secp256k1-schnorr",
+            "capabilities": [
+              "sign"
+            ]
+          },
+          "key": {
+            "keyList": [
+              "m/86'/{0-1}'/0'/{0-1}/{0-*}"
+            ],
+            "held": "device"
+          },
+          "context": {
+            "maxPayloadSize": 12288
+          }
+        }
+      ]
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/OrivonBrowser/orivon-ports/issues/new?template=port-problem.yml&app=QR%20Wallet&title=Problem%20with%20the%20Orivon%20community%20build%20of%20QR%20Wallet"
+  },
+  "source": {
+    "portsCommit": "f628096f65371ff20b610e59c280660213c6d714"
+  }
+}

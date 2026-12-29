@@ -2,19 +2,23 @@
 
 Read by [`src/main/default-profile/`](../../src/main/default-profile/), which says how it is used.
 
-**`bundled-extensions.json`.** The extensions a new profile installs, pinned to a release asset and its
+**`bundled-extensions.json`.** The extensions the packages of this build carry in their own files, each under the package and declaration that carry it and pinned to a release asset and its
 sha256. `scripts/build/fetch-bundled-extensions.mjs` downloads each into `extensions/` (git ignores it), refuses
 a file whose digest differs, checks its signature and unpacks it into a folder beside it, named after it without `.crx`
-(`ublock-origin/`), with a record of the file it came from (`ublock-origin.bundled.json`). The package carries the
-folder and the record, not the `.crx`, and the browser loads the extension from the folder where it is
-(`src/main/extensions/bundled-folder.ts`). uBlock Origin 1.75.0 is signed by its developer's release key, so it has the
+(`ublock-origin/`, for the first entry), with a record of the file it came from (`ublock-origin.bundled.json`). The `.crx` is a file of the package's packet (`src/packages/extensions/packet.ts`),
+which the build reads from here and refuses to build without. The unpacked folder serves only a profile that already holds the extension loaded in place from it
+(`src/main/extensions/bundled-folder.ts`): the first start takes that copy over as the packet's site's, and a new profile never reads the folder. uBlock Origin 1.75.0 is signed by its developer's release key, so it has the
 id that key gives, `fkgkibajhfbepljeaefdnfnegdcjomkh`, on every profile (the Chrome Web Store's copy has another id). A newer
 release is a change to the entry's version, url and sha256; a profile whose entry still says the extension came with
-Orivon takes the newer version at its next start, and one that has its own copy keeps it.
+Orivon takes the newer version at its next start, and one that has its own copy keeps it. The package's declaration (`src/packages/extensions/`) pins the same sha256, which `declaration.test.ts` keeps level.
 `readyWhenListening` marks a content blocker: it names the `webRequest` event whose listener the extension registers
 once it has read its lists, and until then the parts of a web page wait (`src/main/extensions/first-page-hold.ts`). Its
 own fetches of newer lists wait for the first page to be whole (`src/main/extensions/list-fetch-hold.ts`).
 For uBlock Origin that is `onResponseStarted`, which only its own start registers: check it again when the version moves.
+
+**`site-engines.json`.** The four site shortcuts a new profile starts with (Wikipedia, YouTube, GitHub, OpenStreetMap): each an `id`, a `name`, the `keyword` typed before a query and a
+`template` with `%s` once, in `{ version, engines }` as the engine store writes its own file. They are the person's engines to edit and remove, not integrations, and
+`src/main/browsing/search-engine-store.ts` reads them once, when it creates the list of a profile that has none. A file that cannot be read starts the profile with none.
 
 **`bookmark-icons/`.** Each bookmark's icon, 96 by 96 pixels, shown only to name the site it belongs to; the
 marks belong to their owners.

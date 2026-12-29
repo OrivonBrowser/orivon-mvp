@@ -25,7 +25,7 @@ function fakeDeps (fake: Fake, deps: Partial<CreateBrokerOptions> = {}): CreateB
   }
   return baseDeps({
     interfaces: () => TABLE,
-    bind: async (ranges, _signal, _scope, _family, _owns, _address, reuse) => {
+    bind: async (ranges, _signal, _scope, _taken, _family, _owns, _address, reuse) => {
       fake.reused.push(reuse === true)
       return okUdpSocket({
         localPort: ranges[0]?.lo ?? 8100,
@@ -210,7 +210,7 @@ describe('udpBind with reuseAddress', () => {
 
   it('does not read its own claim on the port as one the app already held on IPv4', async () => {
     const answers: unknown[] = []
-    const { broker } = await holding({ deps: { bind: async (_ranges, _signal, _scope, _family, owns) => { answers.push(owns?.(5353)); return okUdpSocket({ localPort: 5353 }) } } })
+    const { broker } = await holding({ deps: { bind: async (_ranges, _signal, _scope, _taken, _family, owns) => { answers.push(owns?.(5353)); return okUdpSocket({ localPort: 5353 }) } } })
     await broker.net.udpBind(APP, { port: 5353, scope: 'network', family: 'ipv6', reuseAddress: true })
     await broker.net.udpBind(APP, { port: 5353, scope: 'network', family: 'ipv6', reuseAddress: true })
     expect(answers).toEqual([undefined, undefined])

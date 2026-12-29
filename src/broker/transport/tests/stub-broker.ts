@@ -8,7 +8,9 @@
 // change.
 
 import type { Broker, FailableSecureTcpServer, FailableSecureTcpSocket, RawFileStat } from '../../broker-contracts.js'
+import type { BrokerUseMethods } from '../../use-contracts.js'
 import { LIMITS } from '../../../contracts/index.js'
+import type { CapabilityKind } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import type { ConnectOptions, Grant, LookupAddress, Manifest, SecureConnectOptions, SecureListenOptions } from '../../../contracts/index.js'
 import type { FailableDirectoryHandle, FailableFileHandle, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from '../../handles/handle-contracts.js'
@@ -17,6 +19,39 @@ import type { FailableDirectoryHandle, FailableFileHandle, FailableTcpServer, Fa
 function withoutSignal<T extends { signal?: AbortSignal }> (opts: T): Omit<T, 'signal'> {
   const { signal: _signal, ...rest } = opts
   return rest
+}
+
+/** `Broker.use`: every member records its call, then defers to `overrides` or throws "not stubbed". */
+function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): BrokerUseMethods {
+  const member = <K extends keyof BrokerUseMethods>(name: K): BrokerUseMethods[K] => ((origin: string, ...args: unknown[]) => {
+    calls.push({ method: `use.${name}`, origin, args })
+    const implementation = overrides[name] as ((origin: string, ...rest: unknown[]) => unknown) | undefined
+    if (implementation === undefined) throw new Error('this stub method was not configured for this test')
+    return implementation(origin, ...args)
+  }) as BrokerUseMethods[K]
+  return {
+    plan: member('plan'), grant: member('grant'), revoke: member('revoke'), confirmGivenUnder: member('confirmGivenUnder'), granted: member('granted'), hasGrantsSync: member('hasGrantsSync'),
+    declineFor: member('declineFor'), handleFor: member('handleFor'), authorize: member('authorize'),
+    handleForPrincipal: member('handleForPrincipal'), authorizePrincipal: member('authorizePrincipal'),
+    standardOff: member('standardOff'), requireStandardOn: member('requireStandardOn'),
+    grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), revokePrincipal: member('revokePrincipal'), restorePrincipal: member('restorePrincipal'), grantedPrincipal: member('grantedPrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), setDailyBudget: member('setDailyBudget'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
+    budgets: {
+      open: () => { throw new Error('this stub method was not configured for this test') },
+      spent: () => { throw new Error('this stub method was not configured for this test') },
+      unrefuse: () => { throw new Error('this stub method was not configured for this test') },
+      readings: () => { throw new Error('this stub method was not configured for this test') },
+      holdings: () => { throw new Error('this stub method was not configured for this test') },
+      change: () => { throw new Error('this stub method was not configured for this test') },
+      through: () => { throw new Error('this stub method was not configured for this test') },
+      changeThrough: () => { throw new Error('this stub method was not configured for this test') },
+      changes: () => { throw new Error('this stub method was not configured for this test') }
+    },
+    checkResult: ((code: string, fn: string, value: unknown) => {
+      calls.push({ method: 'use.checkResult', origin: '', args: [code, fn, value] })
+      if (overrides.checkResult === undefined) throw new Error('this stub method was not configured for this test')
+      return overrides.checkResult(code, fn, value)
+    }) as BrokerUseMethods['checkResult']
+  }
 }
 
 export interface BrokerCall { readonly method: string, readonly origin: string, readonly args: unknown }
@@ -64,8 +99,15 @@ export function stubBroker (
     listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableTcpServer | FailableSecureTcpServer>
     /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
     tlsListenersSync: Broker['app']['tlsListenersSync']
+    integrationListenPortsSync: Broker['app']['integrationListenPortsSync']
+    listenPortsSync: Broker['app']['listenPortsSync']
+    listenedPortsSync: Broker['app']['listenedPortsSync']
+    listenedByOthersSync: Broker['app']['listenedByOthersSync']
+    boundByOthersSync: Broker['app']['boundByOthersSync']
+    onListenersChanged: Broker['app']['onListenersChanged']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
     resolve: (origin: string, opts: { hostname: string, type: unknown }) => Promise<readonly never[]>
+    localAddresses: (origin: string) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
     /** SYNCHRONOUS, unlike every other override here (ADR-0016's Broker.fs.confineSync) -- no test in this suite calls it via handleControlRequest, since it has no CONTROL_CHANNEL method of its own (sync-fs.ts's own channel), but the stub still needs to satisfy Broker's shape. */
@@ -96,6 +138,12 @@ export function stubBroker (
     secretsEncrypt: (origin: string, plaintext: Uint8Array) => Promise<Uint8Array>
     secretsDecrypt: (origin: string, ciphertext: Uint8Array) => Promise<Uint8Array>
     trustRequireScoreGrant: (origin: string) => void
+    fetchRequireFetchGrant: (origin: string) => void
+    fetchAcquire: Broker['fetch']['acquire']
+    /** SYNCHRONOUS: whether `origin` holds `capability` now, which the control channel reads before it answers a read of the browser (`app.clientId`, `integrations.installed`). */
+    heldSync: (origin: string, capability: CapabilityKind) => boolean
+    /** `Broker.use`, each member recorded as `use.<member>` and deferring to the override given. */
+    use: Partial<BrokerUseMethods>
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
     versionFloorFor: (origin: string) => Promise<string>
     rollbackAcknowledgedVersionFor: (origin: string) => Promise<string | undefined>
@@ -106,6 +154,7 @@ export function stubBroker (
     grant: Broker['grant']
     revoke: Broker['revoke']
     dropOrigin: Broker['dropOrigin']
+    revokeIntegrations: Broker['revokeIntegrations']
   }> = {}
 ): Broker {
   const notStubbed = async (): Promise<never> => { throw new Error('this stub method was not configured for this test') }
@@ -113,6 +162,8 @@ export function stubBroker (
   return {
     embed: { originsSync: () => undefined, holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach: notStubbedSync, setScript: notStubbed, forgetScript: () => {} },
     app: {
+      ownsLoopbackPort: () => false,
+      movedPortSync: () => undefined,
       manifest: async (origin) => {
         calls.push({ method: 'app.manifest', origin, args: undefined })
         return await (overrides.manifest?.(origin) ?? notStubbed())
@@ -129,10 +180,19 @@ export function stubBroker (
         calls.push({ method: 'app.hasGrantsSync', origin, args: undefined })
         return overrides.hasGrantsSync?.(origin) ?? false
       },
-      heldSync: () => false,
+      heldSync: (origin, capability) => {
+        calls.push({ method: 'app.heldSync', origin, args: capability })
+        return overrides.heldSync?.(origin, capability) ?? false
+      },
       declaresSync: () => false,
       grantedPatternsSync: () => undefined,
       tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
+      integrationListenPortsSync: () => overrides.integrationListenPortsSync?.() ?? new Set(),
+      listenPortsSync: (principal) => overrides.listenPortsSync?.(principal) ?? new Set(),
+      listenedPortsSync: () => overrides.listenedPortsSync?.() ?? new Set(),
+      listenedByOthersSync: (principal) => overrides.listenedByOthersSync?.(principal) ?? new Set(),
+      boundByOthersSync: (principal) => overrides.boundByOthersSync?.(principal) ?? new Set(),
+      onListenersChanged: (listener) => overrides.onListenersChanged?.(listener) ?? (() => {}),
       socketAllowanceSync: (origin) => {
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })
         return overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets
@@ -140,6 +200,7 @@ export function stubBroker (
       socketUsageSync: (origin) => ({ open: 0, inFlight: 0, allowance: overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets }),
       reachBypassesProxy: async () => false,
       registeredOriginsSync: () => [],
+      grantedSitesSync: () => [],
       persistedAppsSync: () => [],
       // Present so this stub still satisfies `Broker`; no test here drives
       // it -- A158's early-hydration seam is a loader-side caller
@@ -149,8 +210,9 @@ export function stubBroker (
       // settings-surface call (PermissionsController), never CONTROL_CHANNEL.
       pickedPaths: async () => []
     },
+    // Satisfies `Broker`; a host instance's net is the subsystem's to ask for, never the control channel's.
+    netOn: () => { throw new Error('netOn is not stubbed') },
     net: {
-      localAddresses: async (origin) => { calls.push({ method: 'net.localAddresses', origin, args: undefined }); return [] },
       connect: async (origin, opts) => {
         calls.push({ method: 'net.connect', origin, args: withoutSignal(opts) })
         return await (overrides.connect?.(origin, opts) ?? notStubbed())
@@ -187,6 +249,10 @@ export function stubBroker (
       lookup: async (origin, opts) => {
         calls.push({ method: 'net.lookup', origin, args: opts })
         return await (overrides.lookup?.(origin, opts) ?? notStubbed())
+      },
+      localAddresses: async (origin) => {
+        calls.push({ method: 'net.localAddresses', origin, args: undefined })
+        return await (overrides.localAddresses?.(origin) ?? notStubbed())
       }
     },
     fs: {
@@ -315,6 +381,18 @@ export function stubBroker (
         else overrides.trustRequireScoreGrant(origin)
       }
     },
+    fetch: {
+      requireFetchGrant: (origin) => {
+        calls.push({ method: 'fetch.requireFetchGrant', origin, args: undefined })
+        if (overrides.fetchRequireFetchGrant === undefined) notStubbedSync()
+        else overrides.fetchRequireFetchGrant(origin)
+      },
+      acquire: (origin) => {
+        calls.push({ method: 'fetch.acquire', origin, args: undefined })
+        return overrides.fetchAcquire === undefined ? notStubbedSync() : overrides.fetchAcquire(origin)
+      }
+    },
+    use: stubUse(calls, overrides.use ?? {}),
     registerApp: async (origin, manifest) => {
       calls.push({ method: 'registerApp', origin, args: manifest })
       await (overrides.registerApp?.(origin, manifest) ?? notStubbed())
@@ -367,6 +445,14 @@ export function stubBroker (
       calls.push({ method: 'dropOrigin', origin, args: undefined })
       await (overrides.dropOrigin?.(origin) ?? Promise.resolve())
     },
-    dropRerouted: notStubbed
+    dropRerouted: notStubbed,
+    revokeIntegrations: async (match) => {
+      calls.push({ method: 'revokeIntegrations', origin: '', args: match })
+      await (overrides.revokeIntegrations?.(match) ?? Promise.resolve())
+    },
+    endVisit: async () => {},
+    forgetCodeGrants: async () => {},
+    forgetAllSiteCodeGrants: async () => {},
+    integrationPrincipalsWithKinds: async () => []
   }
 }

@@ -249,3 +249,59 @@ describe('createDatagramSink -- teardown', () => {
     expect(sent).toHaveLength(0)
   })
 })
+
+describe('createDatagramSink -- a batch', () => {
+  const batch = (count: number): Array<{ data: Uint8Array, address: string, port: number }> =>
+    Array.from({ length: count }, (_, i) => ({ data: new Uint8Array([i]), address: '93.184.216.34', port: 6881 + i }))
+
+  it('hands every datagram over in order and answers them with one ack', async () => {
+    const handed: number[] = []
+    const sent: BrokerToRendererMessage[] = []
+    const sink = createDatagramSink({
+      handleId: 'h1',
+      send: (m) => { sent.push(m) },
+      // Each answered in a callback of its own, as the system answers.
+      sendDatagram: async ({ port }) => {
+        handed.push(port)
+        await new Promise<void>((resolve) => { setImmediate(resolve) })
+        return { sent: true }
+      },
+      windowDatagrams: 64
+    })
+    sink.handleSendMany(batch(40))
+    await settle()
+    await settle()
+    expect(handed).toEqual(Array.from({ length: 40 }, (_, i) => 6881 + i))
+    expect(sent).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 40 }])
+  })
+
+  it('acks those that left while one of the batch is still waiting', async () => {
+    let waiting = true
+    const { sent, sink } = harness(async () => {
+      if (!waiting) return { sent: true }
+      waiting = false
+      return await new Promise<never>(() => {})
+    }, 64)
+    sink.handleSendMany(batch(3))
+    await settle()
+    await settle()
+    expect(sent).toEqual([{ kind: 'send-ack', handleId: 'h1', datagramsAccepted: 2 }])
+  })
+
+  it('refuses the refused ones alone', async () => {
+    let n = 0
+    const { sent, sink } = harness(async () => n++ === 1 ? { sent: false, code: 'denied' } : { sent: true }, 64)
+    sink.handleSendMany(batch(3))
+    await settle()
+    expect(sent.filter(({ kind }) => kind === 'send-failed')).toEqual([{ kind: 'send-failed', handleId: 'h1', code: 'denied', dropped: 1, address: '93.184.216.34', port: 6882 }])
+  })
+
+  it('fails the socket once for a batch over the window, and sends nothing past it', async () => {
+    const sendDatagram = vi.fn(async () => await new Promise<never>(() => {}))
+    const { sink, onSinkFailed } = harness(sendDatagram, 4)
+    sink.handleSendMany(batch(10))
+    await settle()
+    expect(sendDatagram).toHaveBeenCalledTimes(4)
+    expect(onSinkFailed).toHaveBeenCalledTimes(1)
+  })
+})

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { InstallConsentPrompt } from '../../consent/install-consent.js'
 import { grantableWithoutInstall, grantWithoutInstall, LocalAnswers } from '../grant-without-install.js'
+import type { LocalManifestRefusal } from '../grant-without-install.js'
 import { MAX_MANIFEST_BYTES } from '../../../loader/manifest/manifest.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { grantAll } from '../../consent/tests/install-consent.test-helpers.js'
@@ -122,19 +123,19 @@ describe('grantWithoutInstall', () => {
     expect(result).toEqual({ outcome: 'granted-without-install', canonicalOrigin: 'http://127.0.0.1:8874', newlyRegistered: false })
   })
 
-  it('rejects without registering when the manifest is missing, malformed or invalid', async () => {
-    const cases: Array<[string, () => Promise<{ ok: boolean, status: number, text: string }>]> = [
-      ['404', async () => ({ ok: false, status: 404, text: '' })],
-      ['not json', okFetch('<!doctype html>')],
-      ['not a manifest', okFetch(JSON.stringify({ hello: 'world' }))],
-      ['over the byte cap', okFetch('x'.repeat(MAX_MANIFEST_BYTES + 1))],
+  it('rejects without registering when the manifest is missing, malformed or invalid, and says which of the closed set of reasons it was', async () => {
+    const cases: Array<[string, () => Promise<{ ok: boolean, status: number, text: string }>, LocalManifestRefusal]> = [
+      ['404', async () => ({ ok: false, status: 404, text: '' }), 'http-status'],
+      ['not json', okFetch('<!doctype html>'), 'not-json'],
+      ['not a manifest', okFetch(JSON.stringify({ hello: 'world' })), 'invalid-manifest'],
+      ['over the byte cap', okFetch('x'.repeat(MAX_MANIFEST_BYTES + 1)), 'too-large'],
       // Two UTF-8 bytes per character: under the cap counted in characters, over it in bytes.
-      ['over the byte cap in bytes only', okFetch('\u00e9'.repeat(MAX_MANIFEST_BYTES / 2 + 1))]
+      ['over the byte cap in bytes only', okFetch('\u00e9'.repeat(MAX_MANIFEST_BYTES / 2 + 1)), 'too-large']
     ]
-    for (const [label, fetchManifest] of cases) {
+    for (const [label, fetchManifest, kind] of cases) {
       const { broker, registerApp } = fakeBroker()
       const result = await grantWithoutInstall({ answers: new LocalAnswers(), broker, fetchManifest, consent: grantAll }, 'http://127.0.0.1:8874')
-      expect(result.outcome, label).toBe('rejected')
+      expect(result, label).toMatchObject({ outcome: 'rejected', kind })
       expect(registerApp, label).not.toHaveBeenCalled()
     }
   })
@@ -155,7 +156,7 @@ describe('grantWithoutInstall', () => {
       { answers: new LocalAnswers(), broker, fetchManifest: async () => { throw new Error('ECONNREFUSED') }, consent: grantAll },
       'http://127.0.0.1:8874'
     )
-    expect(result.outcome).toBe('rejected')
+    expect(result).toMatchObject({ outcome: 'rejected', kind: 'fetch-failed' })
     expect(registerApp).not.toHaveBeenCalled()
   })
 

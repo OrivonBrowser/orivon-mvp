@@ -2,7 +2,7 @@
 // session.registerPreloadScript({ type: 'service-worker' }) preload never
 // ran -- the extension keeps Electron's own partial
 // chrome.tabs/chrome.windows/chrome.action instead of
-// electron-chrome-extensions'. docs/open-questions.md A289 has the full
+// the platform's. docs/open-questions.md A289 has the full
 // account. Two distinct causes: under `--no-sandbox`, NO
 // 'service-worker'-type session preload ever runs, for any worker,
 // reproduced 100% -- the reload below cannot recover this one (A289).
@@ -86,7 +86,7 @@ export function createPreloadRecovery (deps: PreloadRecoveryDeps): PreloadRecove
 }
 
 /** Wires createPreloadRecovery to a real session: asks each extension
- * service worker, once it first reaches 'running', whether the library's
+ * service worker, once it first reaches 'running', whether the platform's
  * chrome.tabs actually arrived, and reloads it once if not (or if it never
  * answers). `onReloadBoundary` is forwarded to `createPreloadRecovery`
  * as-is -- extension-host.ts's own call site is what actually supplies
@@ -104,7 +104,7 @@ export function watchForMissedServiceWorkerPreload (
     // (README.md's Design notes); every load path in this app agrees.
     loadExtension: async (path) => await ses.extensions.loadExtension(path, { allowFileAccess: false }),
     onRecovered: (id) => {
-      console.error(`[extensions] ${id}'s service worker started before the library's preload took effect; reloaded it once to recover`)
+      console.error(`[extensions] ${id}'s service worker started before the extension preload took effect; reloaded it once to recover`)
       onReloaded?.(id)
     },
     ...(onReloadBoundary === undefined ? {} : { onReloadBoundary })

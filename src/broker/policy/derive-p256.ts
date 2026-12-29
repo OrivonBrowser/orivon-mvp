@@ -34,7 +34,7 @@ function requireP256 (curve: unknown, what: string): asserts curve is 'P-256' {
     throw fail(
       'internal',
       `no ${what} for ${curve} in the policy layer -- P-256 only; ` +
-        'src/nostr/ is where secp256k1 support for NAMED identities would land (ADR-0010)'
+        'src/packages/coin-lib/nostr/ is where secp256k1 support for NAMED identities would land (ADR-0010)'
     )
   }
 }

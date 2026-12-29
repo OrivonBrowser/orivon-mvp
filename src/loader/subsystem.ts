@@ -25,16 +25,29 @@
 // would mean every app's connect-src silently narrows to 'self' only.
 
 import { electronFetch } from './electron/fetch.js'
-import { electronResolveHost } from './electron/resolve.js'
-import { endLiveFor, registerServingFor, restorePinnedServing, serveLiveFor } from './electron/serve.js'
+import { electronResolveSite } from './electron/resolve.js'
+import { endLiveFor, registerServingFor, serveLiveFor } from './electron/serve.js'
+import { restorePinnedServing } from './electron/restore.js'
 import { maybeInstallDevServeHook } from './dev-serve.js'
-import { nodeLoaderStorage } from './cache/node-storage.js'
+import { appsDirectoryOf, nodeLoaderStorage } from './cache/node-storage.js'
+import { pinFormatReading, rewritePinFormat } from './cache/pin-format.js'
 import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
-import { verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { recordOfPin } from '../broker/policy/pin.js'
+import { configurePinnedRecord, verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
+import { setPinFormatReader } from '../main/diagnostics/pin-format-hook.js'
+import { bundlesRoot } from '../main/integrations/bundle-folder.js'
+import { whenMarked } from '../main/startup/startup-marks-runner.js'
+
+/** Installed apps served again at once until the first window is shown (its first paint is not fought for), and from then on. */
+const RESTORE_WIDTH_BEFORE_WINDOW = 2
+const RESTORE_WIDTH_AFTER_WINDOW = 6
 
 /** What `afterReady` leaves for `afterWindow`: serving every pinned app again. Undefined where `afterReady` did not get this far. */
 let restoreApps: (() => Promise<void>) | undefined
+
+/** What `afterReady` leaves for `afterWindow` to run first: the rewrite of the stored pins that are not in the current form, once. It never throws. */
+let rewritePins: (() => Promise<void>) | undefined
 
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
@@ -51,7 +64,7 @@ export const loaderSubsystem: Subsystem = {
       // real node:net sockets; this loader dials nothing of the kind). See
       // electron/resolve.ts's own header for why these are two
       // implementations of two different things, not a Rule 3 violation.
-      resolve: electronResolveHost,
+      resolve: electronResolveSite,
       // ADR-0007's serve-from-cache half: whatever eventually calls
       // load() (a future consent-flow lane) gets serving registered for
       // that origin immediately, in this same run -- restorePinnedServing
@@ -61,29 +74,38 @@ export const loaderSubsystem: Subsystem = {
       // request rather than none at all -- see registerServingFor's own
       // doc for why `undefined` (no broker subsystem this run) still
       // serves the app correctly, just with a narrower header.
-      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker) },
+      onInstalled: async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) },
       serveLive: async (bundle) => { await serveLiveFor(bundle, ctx.broker) },
       endLive: endLiveFor,
       updateCheckIntervalMs: UPDATE_CHECK_INTERVAL_MS,
       contentAddress: async (origin, latest) => await verifierContentAddress(origin, undefined, latest),
       // Read per load: an installed app the person routed is not asked about from this machine.
-      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true
+      updatesPaused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+      ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries })
     })
     publishLoader(ctx, loader)
-    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker) })
+    // An installed app's name is read again for the record it was installed from (`contenthash` when its pin names none).
+    configurePinnedRecord(async (origin) => recordOfPin(await loader.pinFor(origin)))
+    maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker, ctx.libraries) })
 
     // ADR-0007's serve-from-cache half (electron/serve.ts): protocol.handle
     // serving for every app this machine already has a pin for, so a
     // previously-installed app keeps working offline across a restart with no
     // dependency on the consent-flow UI that triggers a fresh load(). It runs
     // in the start's tail, not here: it can take seconds on a profile with
-    // many apps, and the window needs none of it.
-    restoreApps = async () => { await restorePinnedServing(storage, ctx.broker) }
+    // many apps, and the window needs none of it. Several apps at a time,
+    // more once the first window is shown (electron/restore.ts).
+    restoreApps = async () => { await restorePinnedServing(storage, ctx.broker, ctx.libraries, { width: RESTORE_WIDTH_BEFORE_WINDOW, widerTo: RESTORE_WIDTH_AFTER_WINDOW, widenWhen: whenMarked('windowShown') }) }
+    // The pins and pending consents written in the earlier form are rewritten once, before any app is served again, in the apps' folders and the integrations' bundle store alike.
+    const userData = ctx.app.getPath('userData')
+    setPinFormatReader(pinFormatReading)
+    rewritePins = async () => { await rewritePinFormat({ apps: appsDirectoryOf(userData), bundles: bundlesRoot(userData), now: () => Date.now() }) }
   },
   // Runs after the route's and the extensions' tails (list order, subsystems.ts), so every session is routed before an
   // app's session is prepared. The gate on web pages opens when it ends, so no tab for an installed app is made before
   // its serving is in place (startup/DESIGN.md).
   afterWindow: async () => {
+    await rewritePins?.()
     await restoreApps?.()
   }
 }

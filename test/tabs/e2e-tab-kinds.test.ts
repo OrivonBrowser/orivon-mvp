@@ -1,5 +1,5 @@
 // The features that work on a page work the same on every kind of page: an
-// ordinary website, an address served from IPFS and verified, and an app that
+// ordinary website, a name served from content the browser verifies, and an app that
 // holds permissions in its own session. For each kind, in the real shell: the
 // page is remembered in history under the address a person sees, zoomed and
 // remembered per site, opened in developer tools (the app asks first), shown
@@ -11,19 +11,20 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { CID } from 'multiformats/cid'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, pressKey, pressCommand } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 
 let server: Server
 let origin = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
-let siteCid = ''
+let rig: Rig
+/** The name whose page is served from content. */
+const NAME = 'kind.eth'
 
 beforeAll(async () => {
   server = createServer((request, response) => {
@@ -32,13 +33,12 @@ beforeAll(async () => {
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`
-  gateway = await startFixtureGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Kind ipfs</title><body><p>from ipfs</p></body>' } })
-  siteCid = gateway.roots['site'] as string
+  rig = await startRig({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Kind content</title><body><p>from content</p></body>' } }, {})
 })
 
 afterAll(async () => {
   await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-  await gateway.close()
+  await rig.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
@@ -48,8 +48,10 @@ interface Kind {
   readonly name: string
   /** What is typed to open it. */
   readonly typed: () => string
-  /** The address a person sees for it, and history keeps. */
-  readonly shown: () => string
+  /** The title of its page, which says the tab has loaded. */
+  readonly title: string
+  /** Whether `address` is what a person sees for it, and history keeps. */
+  readonly shownAs: (address: string) => boolean
   /** A part of the address its page really has, to find it. */
   readonly loaded: () => string
   /** The origin its zoom is kept under. */
@@ -58,9 +60,10 @@ interface Kind {
 }
 
 const KINDS: Kind[] = [
-  { name: 'an ordinary website', typed: () => `${origin}/site`, shown: () => `${origin}/site`, loaded: () => `${origin}/site`, siteOrigin: () => origin, isApp: false },
-  { name: 'an address served from IPFS', typed: () => `ipfs://${CID.parse(siteCid).toV0().toString()}`, shown: () => `ipfs://${siteCid}/`, loaded: () => `${siteCid}.ipfs.orivon`, siteOrigin: () => `https://${siteCid}.ipfs.orivon`, isApp: false },
-  { name: 'an app that holds a permission', typed: () => `${origin}/app`, shown: () => `${origin}/app`, loaded: () => `${origin}/app`, siteOrigin: () => origin, isApp: true }
+  { name: 'an ordinary website', typed: () => `${origin}/site`, title: 'Kind /site', shownAs: (address) => address === `${origin}/site`, loaded: () => `${origin}/site`, siteOrigin: () => origin, isApp: false },
+  // The bar writes a name served from content its own way, whatever the form that was typed: a scheme that is not https, then exactly the name and a slash.
+  { name: 'a name served from verified content', typed: () => NAME, title: 'Kind content', shownAs: (address) => /^(?!https:)[a-z][a-z0-9+.-]*:\/\/kind\.eth\/$/.test(address), loaded: () => NAME, siteOrigin: () => `https://${NAME}`, isApp: false },
+  { name: 'an app that holds a permission', typed: () => `${origin}/app`, title: 'Kind /app', shownAs: (address) => address === `${origin}/app`, loaded: () => `${origin}/app`, siteOrigin: () => origin, isApp: true }
 ]
 
 function manifest (): Manifest {
@@ -81,17 +84,11 @@ const runCommand = async (chrome: Page, id: string): Promise<void> => {
 
 for (const kind of KINDS) {
   it(`works on ${kind.name}: history, zoom, developer tools, split view and moving to a window`, async () => {
-    const app = await launchElectron({
-      appPath: '.',
-      args: [HERMETIC_RESOLVER],
-      env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query` }
-    })
+    const app = await launchPhase(rig, { names: { [NAME]: 'site' } })
     try {
-      expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
       const chrome = findChrome(app)
       const userData = await userDataOf(app)
       await stubNativeDialogs(app)
-      expect(await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)).toBe(true)
 
       if (kind.isApp) {
         const registered = await app.evaluate(async (_electron, request: DevGrantRequest) => {
@@ -104,7 +101,10 @@ for (const kind of KINDS) {
       }
 
       await clickAddressBarRetrying(chrome, kind.typed())
-      expect((await waitForTab(chrome, { address: kind.shown() })).ok).toBe(true)
+      const opened = await waitForTab(chrome, { title: kind.title })
+      expect(opened.ok).toBe(true)
+      const shown = (await activeTabInfo(chrome)).address as string
+      expect(kind.shownAs(shown), `the bar shows ${shown}`).toBe(true)
       const part = kind.loaded()
 
       // History keeps it under the address that is shown.
@@ -112,10 +112,10 @@ for (const kind of KINDS) {
       expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://history')))).toBe(true)
       const history = app.windows().find((w) => w.url().startsWith('orivon://history')) as Page
       await history.waitForSelector('.page')
-      expect(await waitFor(async () => (await history.locator('.entry .url').allTextContents()).includes(kind.shown()))).toBe(true)
+      expect(await waitFor(async () => (await history.locator('.entry .url').allTextContents()).includes(shown))).toBe(true)
       // Closing the History tab leaves the page in front.
       await runCommand(chrome, 'tab.close')
-      expect((await waitForTab(chrome, { address: kind.shown() })).ok).toBe(true)
+      expect((await waitForTab(chrome, { address: shown })).ok).toBe(true)
 
       // Zoom, kept for the site.
       await pressCommand(app, part, 'zoom.in')
@@ -151,7 +151,7 @@ for (const kind of KINDS) {
       await runCommand(chrome, 'tab.new')
       expect(await waitFor(async () => (await tabIds(chrome)).length === 2)).toBe(true)
       await chrome.locator('.tab').first().click()
-      expect((await waitForTab(chrome, { address: kind.shown() })).ok).toBe(true)
+      expect((await waitForTab(chrome, { address: shown })).ok).toBe(true)
       const whole = (await pageView())[0]?.width ?? 0
       await runCommand(chrome, 'split.toggle')
       expect(await waitFor(async () => { const now = (await pageView())[0]?.width ?? 0; return now > 0 && now < whole - 200 })).toBe(true)

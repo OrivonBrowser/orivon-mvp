@@ -1,21 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExtensionInstallDescription } from '../../../broker/policy/extension-manifest.js'
+import type { ExtensionInstallDescription } from '../../../broker/policy/extension-install-description.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 
 // The install question is asked through the shell's question panel. `askQuestion` is replaced so nothing is
 // shown and the spec it receives can be read back; this suite confirms the plumbing (the right spec, the
 // right button maps to true/false, the panel is told the tab the person asked from). Wording is
-// extension-manifest.test.ts's job.
+// extension-manifest.test.ts's job, and the rows and their levels extension-install-question.test.ts's.
 const askQuestion = vi.hoisted(() => vi.fn(async (_target: unknown, _spec: QuestionSpec): Promise<QuestionResult> => ({ response: 1, checkboxChecked: false })))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 
 const { createExtensionInstallPrompt } = await import('../extension-install-prompt.js')
 
 const DESCRIPTION: ExtensionInstallDescription = {
-  title: 'Load "Fixture"?',
+  title: 'Load \u201cFixture\u201d?',
   message: 'Fixture',
-  detail: 'Read and change all your data on all websites',
-  warning: true
+  detail: 'It also runs on sites opened from a Web3 name or network.',
+  warning: true,
+  rows: { reach: 'all-sites', host: 'Read and change all your data on all websites', permissions: [], uses: [], score: 'Web3 Score: not judged' }
 }
 
 const specOf = (): QuestionSpec => {
@@ -28,12 +29,12 @@ describe('createExtensionInstallPrompt', () => {
   beforeEach(() => { askQuestion.mockClear() })
 
   it('resolves true when the person picks the first (Add extension) button', async () => {
-    askQuestion.mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    askQuestion.mockResolvedValueOnce({ response: 0, checkboxChecked: false, clicked: true })
     expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(true)
   })
 
   it('resolves false when the person picks the second (Cancel) button', async () => {
-    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false, clicked: true })
     expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(false)
   })
 
@@ -67,6 +68,26 @@ describe('createExtensionInstallPrompt', () => {
     expect(spec.message).toBe(DESCRIPTION.message)
     expect(spec.detail).toBe(DESCRIPTION.detail)
     expect(spec.origin).toBeUndefined()
+  })
+
+  it('draws the host row at its level and arms the double press for it', async () => {
+    await createExtensionInstallPrompt()(DESCRIPTION)
+    const spec = specOf()
+    expect(spec.choices).toMatchObject([{ message: 'Read and change all your data on all websites', risk: 'high', fixed: true }])
+    expect(spec.doublePressWhenRisky).toEqual([0])
+    expect(spec.facts).toEqual(['Web3 Score: not judged'])
+  })
+
+  it('treats a way out as no: only the first button agrees', async () => {
+    for (const response of [1, 2, -1]) {
+      askQuestion.mockResolvedValueOnce({ response, checkboxChecked: false, clicked: true })
+      expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe(false)
+    }
+  })
+
+  it('tells a question that ended with no press from a no', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    expect(await createExtensionInstallPrompt()(DESCRIPTION)).toBe('dismissed')
   })
 
   it('asks in the tab of the page the person installed from, or the tab in front when no page asked', async () => {

@@ -4,6 +4,7 @@
 import type { OverlayAnchor } from '../../overlays/overlay-types.js'
 import type { BookmarkNode } from '../../browsing/bookmark-types.js'
 import { sendChromeEvent } from '../shell-events.js'
+import { addressIsPending } from '../tab-address.js'
 import type { TabState } from '../tab-types.js'
 import type { WindowContext } from '../window-context.js'
 import type { ShellWindow } from '../window-registry.js'
@@ -28,11 +29,11 @@ export interface OpenEdit {
   pressedAt?: number | undefined
 }
 
-/** The tab that may be bookmarked: one showing a site, as the star's own rule has it. */
+/** The tab that may be bookmarked: one showing a site, as the star's own rule has it. One whose bar names an address still loading shows none: the page it holds is not the one named. */
 export function bookmarkableTab (window: ShellWindow): TabState | undefined {
   const { tabs, activeTabId } = window.tabs.getState()
   const active = tabs.find((tab) => tab.id === activeTabId)
-  return active === undefined || active.isNewTab || active.isInternal || active.url === '' ? undefined : active
+  return active === undefined || active.isNewTab || active.isInternal || active.blankPage === true || active.url === '' || addressIsPending(active) ? undefined : active
 }
 
 /** Saves the active page in the folder last used (the bar at first) unless it is saved already. Returns the bookmark and whether it is new. */

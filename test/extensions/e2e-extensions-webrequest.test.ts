@@ -168,6 +168,13 @@ it('serves an MV2 extension\'s blocking and observing webRequest listeners from 
         const log = await readLog()
         return ['onSendHeaders', 'onResponseStarted', 'onCompleted', 'onErrorOccurred'].every((event) => log.some((entry) => entry.event === event))
       }).catch(() => false)
+      // seenAll is met by any request's events (the warm-up page's included), so the document's and the iframe's own onCompleted are
+      // waited for by name: they land after the page's other requests, and a log read before them lacks them.
+      await waitFor(async () => {
+        const logged = await readLog()
+        return logged.some((entry) => entry.event === 'onCompleted' && entry.type === 'main_frame' && entry.url === fixtureUrl) &&
+          logged.some((entry) => entry.event === 'onCompleted' && entry.url.endsWith('/wr-frame'))
+      }, 15_000).catch(() => false)
       const log = await readLog()
       check('onSendHeaders, onResponseStarted, onCompleted and onErrorOccurred were all observed', seenAll, JSON.stringify(log.map((entry) => entry.event)))
 
@@ -175,9 +182,12 @@ it('serves an MV2 extension\'s blocking and observing webRequest listeners from 
       check('onErrorOccurred reported the cancelled request as blocked by the client', adError?.error?.includes('ERR_BLOCKED_BY_CLIENT') === true, JSON.stringify(adError))
       const echoDone = log.find((entry) => entry.event === 'onCompleted' && entry.url.includes('/wr-echo'))
       check('onCompleted reported /wr-echo with status 200, type xmlhttprequest and the tab\'s id', echoDone?.statusCode === 200 && echoDone.type === 'xmlhttprequest' && echoDone.tabId === tabId, JSON.stringify({ echoDone, tabId }))
-      check('the page\'s document load reported as main_frame with no initiator', log.some((entry) => entry.event === 'onCompleted' && entry.type === 'main_frame' && entry.url === fixtureUrl && entry.initiator === undefined && entry.parentFrameId === -1 && entry.frameId === 0), JSON.stringify(log.filter((entry) => entry.type === 'main_frame')))
+      // The document is reported as the same main_frame by every event it gets, and it is reported complete.
+      const ofDocument = log.filter((entry) => entry.type === 'main_frame' && entry.url === fixtureUrl)
+      check('the page\'s document load reported as main_frame with no initiator', log.some((entry) => entry.event === 'onCompleted' && entry.type === 'main_frame' && entry.url === fixtureUrl && entry.initiator === undefined && entry.parentFrameId === -1 && entry.frameId === 0) && ofDocument.every((entry) => entry.initiator === undefined && entry.parentFrameId === -1 && entry.frameId === 0), JSON.stringify(log.filter((entry) => entry.type === 'main_frame')))
       const frame = log.find((entry) => entry.event === 'onCompleted' && entry.url.endsWith('/wr-frame'))
-      check('the iframe reported as sub_frame with its own frame id and the page as parent', frame?.type === 'sub_frame' && frame.frameId > 0 && frame.parentFrameId === 0 && frame.initiator === started.origin, JSON.stringify(frame))
+      const ofFrame = log.filter((entry) => entry.url.endsWith('/wr-frame'))
+      check('the iframe reported as sub_frame with its own frame id and the page as parent', frame?.type === 'sub_frame' && frame.frameId > 0 && frame.parentFrameId === 0 && frame.initiator === started.origin && ofFrame.every((entry) => entry.type === 'sub_frame' && entry.frameId > 0 && entry.parentFrameId === 0 && entry.initiator === started.origin), JSON.stringify(ofFrame))
       check('every request the page made was reported against the page\'s tab', log.filter((entry) => entry.url.startsWith(started.origin)).every((entry) => entry.tabId === tabId), JSON.stringify(log.map((entry) => [entry.url, entry.tabId])))
 
       // ---- a request with no page is invisible to the extension ----

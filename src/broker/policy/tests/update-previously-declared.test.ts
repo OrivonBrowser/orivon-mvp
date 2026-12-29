@@ -37,6 +37,13 @@ describe('decideUpdate: previouslyDeclaredPatterns', () => {
     expect(decideUpdate(input({ newHash: OTHER_HASH, previouslyDeclaredPatterns: declared }))).toBe('reconsent')
   })
 
+  it('asks when an update adds the local network to an app that already sends anywhere on the internet', () => {
+    const declared = { 'udp.send': ['*:*'] }
+    expect(decideUpdate(input({ grantedPatterns: declared, previouslyDeclaredPatterns: declared, newPatterns: { 'udp.send': ['*:*'], 'udp.send.lan': ['*'] } }))).toBe('capability-prompt')
+    expect(decideUpdate(input({ grantedPatterns: { 'udp.send.lan': ['5683'] }, newPatterns: { 'udp.send.lan': ['*'] } }))).toBe('capability-prompt')
+    expect(decideUpdate(input({ grantedPatterns: { 'udp.send.lan': ['*'] }, newPatterns: { 'udp.send.lan': ['5683'] } }))).toBe('silent')
+  })
+
   it('anything outside both the granted and the previously declared set still prompts', () => {
     const declared = { 'tcp.connect': ['api.example.com:443'] }
     expect(decideUpdate(input({ previouslyDeclaredPatterns: declared, newPatterns: { 'tcp.connect': ['*:*'] } }))).toBe('capability-prompt')

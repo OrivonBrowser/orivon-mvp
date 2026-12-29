@@ -9,6 +9,9 @@ describe('the address a document\'s site rules come from', () => {
 
   it('is the opener for a blank document, and unknown when the opener tells nothing', () => {
     expect(ruleAddress('about:blank', () => 'https://a.example/x')).toBe('https://a.example/x')
+    for (const url of ['about:blank#x', 'about:blank?q=1']) expect(ruleAddress(url, () => 'https://a.example/x'), url).toBe('https://a.example/x')
+    expect(ruleAddress('about:blank#x', () => 'about:blank#y')).toBe('unknown')
+    expect(ruleAddress('about:blanket', () => 'https://a.example/x')).toBeUndefined()
     expect(ruleAddress('', () => 'blob:https://a.example/id')).toBe('https://a.example/id')
     expect(ruleAddress('about:blank', () => undefined)).toBe('unknown')
     expect(ruleAddress('about:blank', () => 'about:blank')).toBe('unknown')

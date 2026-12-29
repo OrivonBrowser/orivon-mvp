@@ -1,0 +1,23 @@
+// The SHA-256 of each mark the build bundles (`src/renderer/assets/integrations/`), taken as
+// `digestOf` takes it, so an installed integration whose icon is one of them can be told from its own. A mark added to either
+// folder fails the bundled-marks test in `../tests/icon-vetting.test.ts` until its line is here.
+export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
+  'anthropic.png': '9008b9ad94489c9b2f637bde5735dfb8590428afd8019a61e4c29004226cacab',
+  'bitcoin.png': '27ee1afd5adbaa1f197c1b6a44e613721307bd9e37b079e99cf24576f02a8641',
+  'claude.png': '9a12c7934800130d8ea5cb6a8ba9d8af2d73bdc870d248c926438ff64a042598',
+  'ens.svg': 'd6eaf4d1c3b4d86ba58f5673ccbf255b29cc5672c7dbeb4c793c18bb4932256b',
+  'ethereum.svg': '04931412ffc140e03af1dc3ee8e1efe97b14f20f7795e0cc73d47afe21636a44',
+  'gemini.png': '24de0036852046f00d95b36f49bb5a66885bbb24ac2e1bcb1b2a5444467b9410',
+  'ipfs.svg': '6399e35156bf0b9316fcfb5c6ea5ca5aa6750459ef0ab888d273ab4303c3c230',
+  'ledger.png': 'a4c7192fe7f26e2b5f6bcc70c6c7b11be596e3193d036b48a9adfa267f5b3bda',
+  'nostr.png': 'b18ed8899e5d28ee2335fa8160c34897ad2e1c42e0e24f38abd1dda7e2384602',
+  'ollama.png': '988904c5d27109fc03a7b42fdf94d364767912cf8e2edf4954260eac558dd5e2',
+  'openai.png': '975fd5525e27197a742ec071c27d534103e61753d4fff794511f949f19236727',
+  'openrouter.png': '23ce7846a43d7bdfe0f5d05811c3aea47709a29f872e20afa6df1d21ecdc82a7',
+  'orivon.png':'0cc1ee91f6ae068b71eca7e9ed69bb0f9b3641eadfde78d606a691a8a67c8ac9',
+  'sqlite.png': '1f80f228e0069be067ba137701e4c81942b0242c7c47accbd9ef451dbba37c60',
+  'swarm.png': '807d53004b481dce76940663b75c6ea4db4ba13679318d2a02b5d3e2d545ed24',
+  'xai.png': '49d4174b18af5b25000f41ab689ee7a9bb9d88699fc424571e312c8588cea47d',
+}
+
+export const BUILTIN_MARK_DIGESTS: ReadonlySet<string> = new Set(Object.values(BUILTIN_MARK_FILES))

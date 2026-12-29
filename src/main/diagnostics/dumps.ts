@@ -4,6 +4,7 @@
 
 import { stampMs } from './crash-records.js'
 import type { CrashRecord, RunMarker } from './crash-records.js'
+import { INTEGRATION_HOST_PROCESS } from './shell-console.js'
 
 export interface DumpFile {
   readonly path: string
@@ -28,6 +29,15 @@ export function dumpFor (crashAtMs: number, dumps: readonly DumpFile[], notBefor
     if (best === undefined || distance < Math.abs(best.mtimeMs - crashAtMs)) best = dump
   }
   return best
+}
+
+/** Whether a record is the end of a page process that hosts an integration, the process an Account keeps its seeds in. Its dump is never kept or offered: a minidump holds the memory its threads point at, which may be a seed. */
+export const isHostCrash = (record: CrashRecord): boolean => record.kind === 'renderer' && record.process === INTEGRATION_HOST_PROCESS
+
+/** The dumps within `DUMP_MATCH_MS` of a host record, or of the moment of a host's end that no record names (`ends`, milliseconds since the epoch). Which crash wrote one cannot be told from its time, so a dump of another process written that close is lost with it: no host dump may be offered on another row. */
+export function hostDumps (records: readonly CrashRecord[], dumps: readonly DumpFile[], ends: readonly number[] = []): DumpFile[] {
+  const hostAt = [...records.filter(isHostCrash).map((record) => stampMs(record.at)), ...ends]
+  return dumps.filter((dump) => hostAt.some((at) => Math.abs(dump.mtimeMs - at) <= DUMP_MATCH_MS))
 }
 
 /** When the newest dump this run wrote and no other record of the run owns, which is the one a run that ended without an orderly quit may call its own. */

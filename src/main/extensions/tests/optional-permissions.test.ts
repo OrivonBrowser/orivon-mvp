@@ -157,3 +157,20 @@ describe('merge, subtract and reconcile', () => {
     expect(reconcileGranted(next, { permissions: [], origins: ['https://a.example.com/*'] })).toEqual(NONE)
   })
 })
+
+describe('patternCovers -- a port', () => {
+  it('lets a pattern with no port cover one with any, and a port cover only itself', () => {
+    expect(patternCovers('https://a.example/*', 'https://a.example:8443/*')).toBe(true)
+    expect(patternCovers('https://*:*/*', 'https://a.example/*')).toBe(true)
+    expect(patternCovers('http://localhost:3000/*', 'http://localhost:3000/*')).toBe(true)
+    expect(patternCovers('http://localhost:3000/*', 'http://localhost/*')).toBe(false)
+    expect(patternCovers('http://localhost:3000/*', 'http://localhost:3001/*')).toBe(false)
+  })
+})
+
+describe('<all_urls> and the extension scheme', () => {
+  it('covers no extension\'s pages, and still covers websites', () => {
+    expect(patternCovers('<all_urls>', 'chrome-extension://*/*')).toBe(false)
+    expect(patternCovers('<all_urls>', 'https://a.example/*')).toBe(true)
+  })
+})

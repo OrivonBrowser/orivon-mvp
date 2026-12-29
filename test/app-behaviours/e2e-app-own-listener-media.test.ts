@@ -19,14 +19,17 @@ import type { OwnListenerMediaResult } from './own-listener-media-entry.js'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerAccepting, stubNativeDialogs } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { bundleForApp, serveApp } from '../node-runtime/pinned-app.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const PINNED_ORIGIN = 'https://own-listener-media.orivon.test'
+/** The name the second case publishes its app under: a site a person opens by name, installed at the first visit. */
+const SITE_NAME = 'ownlistener.eth'
 
 let outside: Server
 let outsidePort = 0
@@ -101,6 +104,18 @@ it('[app:page-media-from-own-listener] a page that listens plays media and shows
       ownAudio: EVERY_SPELLING, ownImage: EVERY_SPELLING, outsideAudio: NO_SPELLING, outsideImage: NO_SPELLING
     })
     expect(outsideHits, 'the outside server saw nothing from the loopback origin').toBe(0)
+    // A blank popup is a top frame with no web address of its own, and it runs as the app that opened it.
+    const fromPopup = await loopbackView.evaluate(async (port) => await new Promise<string>((resolve) => {
+      const popup = window.open('', '_blank')
+      if (popup === null) { resolve('no popup'); return }
+      const image = popup.document.createElement('img')
+      image.onload = () => { resolve('loaded') }
+      image.onerror = () => { resolve('error') }
+      image.src = `http://127.0.0.1:${String(port)}/a.gif`
+      popup.document.body.append(image)
+    }), outsidePort)
+    expect(fromPopup, 'from a blank popup of the app').toBe('error')
+    expect(outsideHits, 'the outside server saw nothing from the popup').toBe(0)
 
     const served = await serveApp(app, PINNED_ORIGIN, manifestFor(pinnedPort), 'tcp.listen.local', {
       '/index.html': new TextEncoder().encode(page),
@@ -123,39 +138,34 @@ it('[app:page-media-from-own-listener] a page that listens plays media and shows
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:page-media-from-own-listener] an app opened from an ipfs:// address, installed and then run from its cache, plays from its own listener and from no other', async () => {
+it('[app:page-media-from-own-listener] an app opened by the name of its site, installed and then run from its cache, plays from its own listener and from no other', async () => {
   const script = new TextDecoder().decode(await bundleForApp(fileURLToPath(new URL('./own-listener-media-entry.ts', import.meta.url))))
   const port = await freePort()
   const manifest = {
-    ...appManifest('own-listener-media-ipfs', { net: { tcp: { listen: { local: [String(port)] } } } }),
+    ...appManifest('own-listener-media-named', { net: { tcp: { listen: { local: [String(port)] } } } }),
     assets: ['app.js']
   }
-  const gateway = await startFixtureGateway({
-    app: {
-      'index.html': '<!doctype html><meta charset="utf-8"><title>own listener media ipfs</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body><script src="app.js"></script></body>',
+  const rig = await startRig({
+    app: await withDeclaredTree({
+      'index.html': '<!doctype html><meta charset="utf-8"><title>own listener media named</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body><script src="app.js"></script></body>',
       'app.js': script,
       '.well-known/orivon.json': JSON.stringify(manifest)
-    }
-  })
-  const app = await launchElectron({
-    appPath: '.',
-    args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'],
-    env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-  })
+    })
+  }, {})
+  let app: Awaited<ReturnType<typeof launchPhase>> | undefined
   try {
-    await stubNativeDialogs(app)
-    expect(await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)).toBe(true)
-    expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
-    const chrome = findChrome(app)
-    const root = gateway.roots['app'] as string
-    const origin = `https://${root}.ipfs.orivon`
+    app = await launchPhase(rig, { names: { [SITE_NAME]: 'app' }, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] })
+    const running = app
+    await stubNativeDialogs(running)
+    const chrome = findChrome(running)
+    const origin = `https://${SITE_NAME}`
     const hitsBefore = outsideHits
-    await clickAddressBarRetrying(chrome, `ipfs://${root}/?port=${String(port)}&outside=${String(outsidePort)}`)
+    await clickAddressBarRetrying(chrome, `${origin}/?port=${String(port)}&outside=${String(outsidePort)}`)
     // The first visit installs the app after the person allows it; the page then runs from its cache with its grants.
-    await answerAccepting(app)
+    await answerAccepting(running)
     let result: OwnListenerMediaResult | undefined
     expect(await waitFor(async () => {
-      const view = tabViews(app, chrome).find((candidate: Page) => candidate.url().startsWith(origin))
+      const view = tabViews(running, chrome).find((candidate: Page) => candidate.url().startsWith(origin))
       if (view === undefined) return false
       try {
         const seen = await view.evaluate(async () => await (globalThis as unknown as { ownListenerMediaResult?: Promise<OwnListenerMediaResult> }).ownListenerMediaResult)
@@ -166,12 +176,12 @@ it('[app:page-media-from-own-listener] an app opened from an ipfs:// address, in
         return false
       }
     }, 60_000)).toBe(true)
-    expect(result, 'from an ipfs:// app').toMatchObject({
+    expect(result, 'from an app opened by name').toMatchObject({
       ownAudio: EVERY_SPELLING, ownImage: EVERY_SPELLING, outsideAudio: NO_SPELLING, outsideImage: NO_SPELLING
     })
-    expect(outsideHits, 'the outside server saw nothing from the ipfs:// app').toBe(hitsBefore)
+    expect(outsideHits, 'the outside server saw nothing from the app opened by name').toBe(hitsBefore)
   } finally {
-    await closeElectronApp(app)
-    await gateway.close()
+    if (app !== undefined) await closeElectronApp(app)
+    await rig.close()
   }
 }, 180_000)

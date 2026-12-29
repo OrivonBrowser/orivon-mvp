@@ -7,7 +7,8 @@ import { ownProperty } from '../../broker/policy/own-property.js'
 
 const MAX_ISSUES_LENGTH = 2048
 
-function issuesRejection (issues: string): string | null {
+/** Why `issues` is not an acceptable https: address, or null when it is; also the check for an integration's own https addresses. */
+export function httpsUrlRejection (issues: string): string | null {
   if (issues.length === 0 || issues.length > MAX_ISSUES_LENGTH) return `must be 1 to ${MAX_ISSUES_LENGTH} characters`
   if (UNSAFE_TEXT_CHARS.test(issues) || /\s/.test(issues)) return 'must not contain whitespace or an unsafe character (a control code, bidi override or zero-width character)'
   let url: URL
@@ -33,7 +34,7 @@ export function readSupport (value: Record<string, unknown>): { readonly issues:
   const issues = ownProperty(raw, 'issues', isAny)
   if (issues === undefined) reject('support.issues is required when support is present')
   if (typeof issues !== 'string') reject(`support.issues must be a string, got ${describeValue(issues)}`)
-  const problem = issuesRejection(issues)
+  const problem = httpsUrlRejection(issues)
   if (problem !== null) reject(`support.issues ${problem}: ${describeValue(issues)}`)
   return { issues }
 }

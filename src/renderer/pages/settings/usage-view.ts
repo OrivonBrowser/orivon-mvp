@@ -1,5 +1,5 @@
 // The usage statistics control: a switch bound to the choice for the whole computer, the literal JSON of
-// the two reports that would be sent, the list of what has been, the install ID once on, Delete my
+// the three reports that would be sent, the list of what has been, the install ID once on, Delete my
 // data, and the privacy notice. Neither answer is preselected: undecided reads as off and says so. The
 // JSON is set as text, exactly as main gave it.
 import { h } from '../shared/dom.js'
@@ -43,8 +43,9 @@ function sentList (status: UsageStatus): HTMLElement {
   const sent = status.sent ?? []
   return h('details', null,
     h('summary', { textContent: sent.length === 0 ? 'Nothing has been sent yet' : `What has been sent (${String(sent.length)})` }),
+    sent.length === 0 ? null : h('p', { className: 'muted', textContent: 'The latest message of each report for each month; each one is a running total.' }),
     ...sent.slice().reverse().map((entry) => h('div', { className: 'usage-sent' },
-      h('p', { className: 'muted', textContent: new Date(entry.sentAtMs).toLocaleString() }),
+      h('p', { className: 'muted', textContent: `${new Date(entry.sentAtMs).toLocaleString()}${entry.times === undefined ? '' : ` (sent ${String(entry.times)} times this month)`}` }),
       h('pre', { className: 'json', textContent: JSON.stringify(entry.payload, null, 2) }))))
 }
 
@@ -96,7 +97,9 @@ export function renderUsage (state: SettingsState): HTMLElement {
         h('p', { className: 'muted', textContent: 'The usage report, the exact text. Your country comes from your time zone; flavour is the app your installer was named for, if it was named for one.' }),
         h('pre', { className: 'json', id: 'usage-json', textContent: JSON.stringify(status.usage, null, 2) }),
         h('p', { className: 'muted', textContent: 'The sites report, sent under the same install ID as the usage report.' }),
-        h('pre', { className: 'json', id: 'sites-json', textContent: JSON.stringify(status.sites, null, 2) })),
+        h('pre', { className: 'json', id: 'sites-json', textContent: JSON.stringify(status.sites, null, 2) }),
+        h('p', { className: 'muted', textContent: 'The packages report, sent under the same install ID: only for integration packages you added through a site Orivon lists as Featured, with whether each is still installed and on how many days of the month one of its integrations was asked a call or its page was opened.' }),
+        h('pre', { className: 'json', id: 'packages-json', textContent: JSON.stringify(status.packages, null, 2) })),
       sentList(status)),
     h('div', { className: 'usage-buttons' }, off !== undefined || status.everAccepted !== true ? null : eraseButton, noticeButton),
     off === undefined && status.everAccepted !== true && erase === null ? h('p', { className: 'muted', id: 'usage-nothing-sent', textContent: ERASE_TEXT['nothing'] ?? '' }) : null,

@@ -1,0 +1,104 @@
+{
+  "format": "orivon-standard/1",
+  "code": "TOKEN_0_1@tokensite.eth",
+  "kind": "crypto",
+  "title": "Token",
+  "waitWords": "Working out your token keys",
+  "description": "A made-up coin of the fixture site tokensite.eth, whose keys come from the person's account. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "keys": {
+      "words": "Work out your token keys with your account",
+      "risk": 2,
+      "section": "read",
+      "learns": "the public keys your account gives for the token",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "ownKey": {
+      "group": "keys",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    },
+    "keyAt": {
+      "group": "keys",
+      "args": [
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 80
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    },
+    "schnorrKeyAt": {
+      "group": "keys",
+      "args": [
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 80
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    },
+    "sign": {
+      "group": "keys",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    },
+    "signAs": {
+      "group": "keys",
+      "args": [
+        {
+          "name": "payloadType",
+          "type": {
+            "kind": "string",
+            "maxLength": 40
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 80
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 600
+      },
+      "deadlineMs": 50000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "ownKey answers the hex public key of the coin's own path; keyAt answers the hex public key at any path; schnorrKeyAt answers the hex x-only public key at a path, for an account that serves the Schnorr scheme; sign asks the person's account to sign a digest at the coin's own path and answers the hex signature; signAs asks for a signature of a payload type at a path and answers the hex signature. Each answers error: and the code when the account refuses.",
+    "vectors": []
+  }
+}

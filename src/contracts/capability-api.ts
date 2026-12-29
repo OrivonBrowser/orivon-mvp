@@ -35,12 +35,16 @@ import type {
   UdpSocket,
   WebContext
 } from './handles.js'
-import type { OrivonApp } from './app.js'
+import type { OrivonApp, OrivonSite } from './app.js'
 import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
+import type { OrivonFetch } from './fetch.js'
 import type { OrivonFs } from './fs.js'
+import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { OrivonPay } from './pay.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
+import type { OrivonUse } from './standards.js'
 
 export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress, OutgoingPort, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 
@@ -48,12 +52,26 @@ export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress,
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
+  /**
+   * The same object as `app` (`orivon.site === orivon.app` in a page), named
+   * for the Web3site it describes. Either name may be used; neither is
+   * deprecated.
+   */
+  readonly site: OrivonSite
   readonly net: OrivonNet
   readonly fs: OrivonFs
   readonly id: OrivonId
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  /** What is installed in this browser (`installed.ts`). */
+  readonly integrations: OrivonIntegrations
+  /** Ask the browser for standard codes (`standards.ts`); the site never names who answers. */
+  readonly use: OrivonUse
+  /** Ask the browser for a payment (`pay.ts`); the site never names a wallet, a facilitator or a route. */
+  readonly pay: OrivonPay
+  /** Read any address the way a tab would load it (`fetch.ts`); needs the `fetch` grant. */
+  readonly fetch: OrivonFetch
 }
 
 /**
@@ -232,7 +250,7 @@ export interface OrivonNet {
    * under a grant for `db.example.com`. An address turned into a name (a `PTR`
    * question under `in-addr.arpa` or `ip6.arpa`) needs a `"*"` pattern.
    *
-   * Only the public DNS is asked. A name Orivon serves itself, an onion name, a
+   * Only the public DNS is asked. A name Orivon serves itself, a name only a tunnel resolves, a
    * name kept for local networks (`printer.local`, `nas.home.arpa`, a name of
    * one label) and the reverse name of a private address are refused as names that do
    * not exist, and an `A` or `AAAA` record with an address `lookup` would leave out is left out
@@ -279,20 +297,28 @@ export interface OrivonNet {
  * NAMED IDENTITIES -- requestIdentity -- are cross-origin BY DESIGN, behind an
  * explicit connect prompt per site. Nostr requires this: an npub must be the
  * SAME across every client, or follows, posts and identity fragment per
- * client. The original draft said `id` yields per-origin keys only, which
- * cannot support Nostr at all.
+ * client. The one kind is 'nostr', and it is an ALIAS of the wallet code
+ * NOSTR_0_1 asked under the calling origin: its key is the Account's Nostr
+ * key for that origin (NIP-06), never a key derived from the app keys' seed,
+ * and the grant behind it is the one behind `window.nostr` and
+ * `orivon.use('NOSTR_0_1')`, so switching the site off ends all three.
  *
  * The seed is never exposed and raw key export is not a capability at any
- * tier. Derive a distinct secret per (label, curve) with length-prefixed
- * HKDF -- one scalar reused across two schemes voids the security argument
- * for both.
+ * tier. App keys derive a distinct secret per (label, curve) with
+ * length-prefixed HKDF -- one scalar reused across two schemes voids the
+ * security argument for both.
  */
 export interface OrivonId {
   /** derive(seed, "app", origin). Silent, no prompt. A local file's origin is its `file:` URL: a moved or renamed file has other keys. */
   publicKey(opts: { curve: string }): Promise<Uint8Array>
   /** Signs `payload` with the same per-origin key `publicKey` returns for this `curve`. Silent, no prompt. */
   sign(opts: { curve: string, payload: Uint8Array }): Promise<Uint8Array>
-  /** derive(seed, "identity", identityId). Triggers the connect prompt. */
+  /**
+   * The named identity of `opts.kind`. Only 'nostr' exists, and any other kind (spelled exactly, so 'Nostr' is another kind)
+   * resolves null. It asks for NOSTR_0_1's 'public-key' and 'sign' groups in one question, as `orivon.use` asks, and
+   * resolves null when no Account answers or the person's earlier decline still holds; a fresh decline rejects 'denied'.
+   * Asking again once the person allowed it shows no question.
+   */
   requestIdentity(opts: { kind: string }): Promise<IdentityHandle | null>
 }
 
@@ -323,7 +349,7 @@ export interface OrivonWeb {
   openContext(origin: string, options?: WebContextOptions): Promise<WebContext>
   /**
    * ADR-0039. Sets the script that runs first in every page this app shows
-   * inside itself (`manifest.js`'s `EmbedCapability`): before that page's
+   * inside itself (`embed.js`'s `EmbedCapability`): before that page's
    * own code, in the page's main world, whatever the page's own
    * Content-Security-Policy says. A classic script, called with one
    * argument, `orivonEmbed`, a bridge to the app's own `<webview>` element:

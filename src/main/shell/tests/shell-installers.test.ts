@@ -8,9 +8,9 @@ describe('SHELL_INSTALLERS', () => {
     const names = SHELL_INSTALLERS.map((installer) => installer.name)
     expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual([
-      'app-setup', 'auth', 'choosers', 'content-settings', 'default-browser-ask', 'display-capture', 'display-capture-ui', 'eth-gateway-redirect',
-      'focus', 'form-watch', 'launcher-menu', 'load-errors', 'loading-screen', 'media-grants', 'memory-saver', 'navigation-notes', 'privacy-net', 'questions', 'reader', 'referrer-policy-watch', 'side-panel',
-      'site-permissions', 'site-sessions', 'tab-groups', 'tab-marks', 'tab-slots', 'tab-tunnel', 'tab-visibility', 'telemetry-sites', 'update-notice'
+      'agent-asks', 'agent-panel', 'app-setup', 'auth', 'choosers', 'confirmations', 'content-settings', 'default-browser-ask', 'display-capture', 'display-capture-ui', 'name-gateway-redirect',
+      'focus', 'form-watch', 'gui-links', 'integration-host-seal-seam', 'launcher-menu', 'load-errors', 'loading-screen', 'marks', 'media-grants', 'memory-saver', 'navigation-notes', 'page-doors-list', 'page-install', 'page-tabs', 'privacy-net', 'questions', 'reader', 'referrer-policy-watch', 'sandbox-notice', 'score-filter-gate', 'score-marks', 'session-storage-handoff', 'side-panel',
+      'site-permissions', 'site-sessions', 'site-storage-seam', 'tab-groups', 'tab-marks', 'tab-slots', 'tab-tunnel', 'tab-visibility', 'telemetry-sites', 'update-notice', 'widgets'
     ])
   })
 

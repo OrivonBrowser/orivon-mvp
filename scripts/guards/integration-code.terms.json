@@ -1,0 +1,10 @@
+{
+  "terms": [
+    "ipfs", "ipns", "swarm", "bzz", "ens", "og", "ethfs", "ethstorage", "helios", "gnosis",
+    "chainlink", "esplora", "mempool", "blockstream", "thorchain", "thornode", "boltz",
+    "uniswap", "nym", "mixnet", "attila", "ublock",
+    "openai", "anthropic", "gemini", "openrouter", "ollama", "chatgpt",
+    "duckduckgo", "startpage", "ecosia", "qwant", "mojeek", "bing", "wikipedia", "youtube", "openstreetmap",
+    "webtorrent", "magnet", "nostr", "lightning", "metamask", "bitcoin", "ethereum"
+  ]
+}

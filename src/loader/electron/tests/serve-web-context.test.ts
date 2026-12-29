@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Grant } from '../../../contracts/index.js'
+import type { RouteProvider } from '../../../broker/route/provider.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { setReachIntegration, setReachRoute } from '../reach-route.js'
 import { reachOnlyHandlerFor } from '../serve.js'
 
 // ADR-0019's whole network path for an isolated context (spec item 5), split
@@ -94,5 +97,60 @@ describe('reachOnlyHandlerFor', () => {
     const response = await handler(new Request('https://granted.example/'))
 
     expect(response.status).toBe(404)
+  })
+})
+
+describe('reachOnlyHandlerFor -- a host on the integration path', () => {
+  afterEach(() => {
+    NAME_ROUTER.setGroups([])
+    setReachIntegration(undefined)
+    setReachRoute(() => undefined)
+  })
+
+  /** A route that records the names it is asked to carry and carries none. */
+  function recordingRoute (asked: string[]): RouteProvider {
+    return { connect: async (host, port) => { asked.push(`${host}:${String(port)}`); throw new Error('no route here') } }
+  }
+
+  it('is refused for a granted host before the route is asked while no front carries it, and is opened by the way main gives once one does', async () => {
+    const asked: string[] = []
+    const opened: string[] = []
+    setReachRoute(() => ({ provider: recordingRoute(asked) }))
+    NAME_ROUTER.setGroups([{ key: 'fixturens', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.fixturens:443'])]), OPENER)
+
+    const held = await handler(new Request('https://x.fixturens/'))
+    expect(held.status).toBe(404)
+    expect(await held.text()).toContain('reaching the granted host failed')
+    expect(asked).toEqual([])
+
+    setReachIntegration({ through: () => ({ connect: async (host, port) => { opened.push(`${host}:${String(port)}`); throw new Error('the opener refused') } }) })
+    await handler(new Request('https://x.fixturens/'))
+    expect(opened).toEqual(['x.fixturens:443'])
+    expect(asked).toEqual([])
+  })
+
+  it('is asked about, and dialled, by the way of the page the context works for', async () => {
+    const asked: Array<readonly [string, string | undefined]> = []
+    const names: string[] = []
+    setReachRoute((_key, way) => { asked.push(['route', way]); return way === 't-0123456789abcdef' ? { provider: recordingRoute(names) } : undefined })
+    const broker = fakeBroker([grant(['granted.example:443'])])
+    broker.app.reachBypassesProxy = async (_origin, _host, _port, way) => { asked.push(['proxy', way]); return false }
+    await reachOnlyHandlerFor(broker, OPENER, 't-0123456789abcdef')(new Request('https://granted.example/'))
+    expect(names, 'the tunnel looks the name up').toEqual(['granted.example:443'])
+    expect(new Set(asked.map(([what]) => what))).toEqual(new Set(['route', 'proxy']))
+    expect(asked.filter(([, way]) => way !== 't-0123456789abcdef')).toEqual([])
+  })
+
+  it('follows the router at once: the same host goes to the route as an ordinary name once its domain is no longer on the path', async () => {
+    const asked: string[] = []
+    setReachRoute(() => ({ provider: recordingRoute(asked) }))
+    NAME_ROUTER.setGroups([{ key: 'fixturens', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.fixturens:443'])]), OPENER)
+    await handler(new Request('https://x.fixturens/'))
+    expect(asked).toEqual([])
+    NAME_ROUTER.setGroups([])
+    await handler(new Request('https://x.fixturens/'))
+    expect(asked).toEqual(['x.fixturens:443'])
   })
 })

@@ -64,7 +64,7 @@ describe('the installers\' shared slot', () => {
   it('replaces a slot an earlier script made, and never calls a builder found in it', async () => {
     const planted = vi.fn()
     const target: World = {}
-    const names = ['toOrivonError', 'callRevived', 'pageClosed', 'buildSocket', 'buildServer', 'buildUdpSocket', 'buildFile', 'buildDirectory', 'buildWebContext', 'captureCaller', 'callerIsRefused', 'guarded']
+    const names = ['toOrivonError', 'callRevived', 'pageClosed', 'buildSocket', 'buildServer', 'buildUdpSocket', 'buildFile', 'buildDirectory', 'buildWebContext', 'captureCaller', 'callerIsRefused', 'guarded', 'revived', 'creditedReadable', 'makeCodeStream', 'makeUse', 'makeRequestIdentity', 'payRequestCopy', 'buildPayment', 'linkBody', 'abortOf', 'makeFetch']
     target[SLOT] = Object.fromEntries(names.map((name) => [name, planted]))
     mainWorld(target)
     exposeOrivon()

@@ -13,7 +13,7 @@ overlay is a `WebContentsView` through [`../overlays/`](../overlays/). `link-sta
 `link-status-view.ts` need nothing of it.
 
 **What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`), [`../../protocols/`](../../protocols/)
-(`BUILTIN_ADDRESSES`, to read an address as the address bar does), and [`../shell/`](../shell/) for types only
+(`ADDRESSES`, to read an address as the address bar does), and [`../shell/`](../shell/) for types only
 (`window-registry.ts`, `tab-signals.ts`).
 
 **What it must never import.** The renderer, or a value from the rest of the shell: the shell lists this feature, not the
@@ -63,7 +63,7 @@ behind change where the tab's page is, and none of them is a layout change of th
 fires for them. Each of them pushes the tabs' state, so the signal's `state` hook asks the bubble (`checkPane`) whether its tab's
 pane is the rectangle it was made for and still on screen, and it goes when not.
 
-**The address is the address bar's.** The text is `BUILTIN_ADDRESSES.displayUrl` of the link, then cut to `MAX_TEXT_LENGTH`: the
+**The address is the address bar's.** The text is `ADDRESSES.displayUrl` of the link, then cut to `MAX_TEXT_LENGTH`: the
 name before an `@` is dropped, so `https://accounts.google.com@evil.example/` reads as `evil.example`, and a link on a site
 from IPFS reads as its `ipfs://` address, not the host that serves it. The reading comes first, so a long name before an `@`
 cannot push the host out of the cut text.

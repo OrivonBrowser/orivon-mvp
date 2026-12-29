@@ -4,7 +4,7 @@
 // `assets/`. `routeShell` below does the same for the shell's own renderer
 // entries on `orivon-shell:`.
 import { isAbsolute, relative, resolve } from 'node:path'
-import { INTERNAL_SCHEME, isInternalPageId } from './internal-pages.js'
+import { INTERNAL_SCHEME, isPageHost, pageAt } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 import { DEFAULT_SESSION_ENTRIES, SHELL_HOST, SHELL_SCHEME, SHELL_SESSION_ENTRIES, shellEntryFile, shellEntryUrl } from '../shell/shell-session.js'
 
@@ -43,10 +43,11 @@ function fsPathFromSegments (segments: readonly string[]): string {
 
 /** Whether an `/@fs/` request may reach the dev server: only a path that sits
  * inside one of `devFsRoots` -- the project's own `src/` and `node_modules/`
- * (T43, security-model.md's boundary), passed in already resolved to real
- * paths by the caller, since Vite itself reports a request's path with any
- * symlink resolved (a `node_modules` shared between this project's parallel
- * worktrees is exactly such a symlink). `safeSegments` has already refused a
+ * (T43, security-model.md's boundary), as `dev-fs-roots.ts` names them, under
+ * the real path and the project's own: Vite reports a module's path with any
+ * symlink resolved, and its dependency cache by the project's own (a
+ * `node_modules` shared between this project's parallel worktrees is exactly
+ * such a symlink). `safeSegments` has already refused a
  * literal `..` segment and a second layer of encoding; this refuses a path
  * with neither that still names a file outside every given root. An empty
  * `devFsRoots` -- the default -- refuses every `/@fs/` request. */
@@ -67,21 +68,23 @@ export function routeInternalRequest (requestUrl: string, dev = false, devFsRoot
   } catch {
     return { kind: 'not-found' }
   }
-  if (url.protocol !== `${INTERNAL_SCHEME}:` || !isInternalPageId(url.hostname)) return { kind: 'not-found' }
+  if (url.protocol !== `${INTERNAL_SCHEME}:` || !isPageHost(url.hostname)) return { kind: 'not-found' }
 
   const isAsset = url.pathname.startsWith('/assets/')
   if (!isAsset && !(dev && url.pathname !== '/' && /^\/(@|pages\/|node_modules\/|src\/)/.test(url.pathname))) {
-    // Any other path is a place inside the page: the page routes it itself.
-    return { kind: 'page', page: url.hostname }
+    // Any other path is a place inside the page: the page routes it itself. A host that serves a page only under one path refuses the rest.
+    const page = pageAt(url.hostname, url.pathname)
+    return page === undefined ? { kind: 'not-found' } : { kind: 'page', page }
   }
 
   const segments = safeSegments(url.pathname)
   if (segments === null) return { kind: 'not-found' }
   const last = segments.at(-1) ?? ''
   if (isAsset) {
-    return ASSET_EXTENSIONS.some((extension) => last.endsWith(extension))
-      ? { kind: 'asset', path: segments.join('/') }
-      : { kind: 'not-found' }
+    if (!ASSET_EXTENSIONS.some((extension) => last.endsWith(extension))) return { kind: 'not-found' }
+    // Vite writes an image a page names with `new URL(..., import.meta.url)` as `/assets/<file>` under
+    // the renderer root, which a build renames and an unbuilt `out/` does not have.
+    return dev ? { kind: 'dev', path: `/${segments.join('/')}${url.search}` } : { kind: 'asset', path: segments.join('/') }
   }
   // Held to the roots in any casing, not only the one spelling the dev server reads today.
   if (segments[0]?.toLowerCase() === '@fs' && !fsPathAllowed(segments, devFsRoots)) return { kind: 'not-found' }

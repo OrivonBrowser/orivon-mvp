@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTERNAL_COMMAND_CHANNEL, INTERNAL_EVENT_CHANNEL } from '../main/channels.js'
+import { isInternalPageId, pageAt } from '../main/pages/internal-pages.js'
 import { inMainFrame } from './frame.js'
 import { installPageDialogs } from './page-dialogs.js'
 
@@ -18,7 +19,7 @@ const page = process.argv.find((argument) => argument.startsWith(PAGE_ARG))?.sli
 
 installPageDialogs()
 
-if (inMainFrame() && page !== undefined && location.protocol === 'orivon:' && location.hostname === page) {
+if (inMainFrame() && page !== undefined && location.protocol === 'orivon:' && isInternalPageId(page) && pageAt(location.hostname, location.pathname) === page) {
   contextBridge.exposeInMainWorld('orivonInternal', {
     page,
     request: async (domain: string, command: unknown): Promise<unknown> =>

@@ -23,24 +23,22 @@
 import type { CapabilityKind, Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import type { Resolver } from '../broker/policy/connect.js'
-import { parsePinRecord } from '../broker/policy/pin.js'
-import type { ContentAddress, PinRecord } from '../broker/policy/pin.js'
-import { decideUpdate } from '../broker/policy/update.js'
+import { contentCid, parsePinRecord } from '../broker/policy/pin.js'
+import type { ContentAddress, ContentRead, PinRecord } from '../broker/policy/pin.js'
 import type { PatternSet } from '../broker/policy/update.js'
-import { patternSetFromCapabilities, widensInvisibleLimits, withoutSwitchedOffCapabilities } from '../broker/policy/manifest-patterns.js'
 import { fetchBundle } from './fetch/bundle.js'
+import { librariesForKept } from './library-modules.js'
+import type { LibrarySource } from './library-modules.js'
 import type { Fetch, StagedAsset } from './fetch/bundle.js'
 import { installAndNotify } from './cache/install.js'
 import { parseDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
+import { clearStagingOf } from './cache/storage.js'
 import type { LoaderStorage } from './cache/storage.js'
 import { originFromUrl } from '../broker/policy/origin.js'
-import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
-import { leafOf } from './leaf-hash.js'
-import { parseManifest } from './manifest/manifest.js'
 import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, saveCheckRecord, validatorsForPin } from './fetch/update-check.js'
 import type { LoadInstalled, LoadRejected, LoadResult } from './load-result.js'
-import { pinnedToRoot } from './fetch/content-root.js'
+import { pinnedToContent } from './fetch/content-root.js'
 import { rememberingManifestReader } from './fetch/manifest-at-root.js'
 import { createNameUpdates } from './name-update.js'
 import { createFirstVisit } from './first-visit.js'
@@ -48,11 +46,12 @@ import type { FirstVisitApi } from './first-visit.js'
 import type { LiveBundle } from './serve/live-serve.js'
 import type { AppUpdateApi } from './name-update.js'
 import { readQuietOffers, writeQuietOffer } from './update-offer.js'
+import { decideAndRoute, pinnedManifest } from './update-route.js'
 
 export type { Fetch, FetchResponse } from './fetch/bundle.js'
 export type { FirstBundle, FirstDeclaration, FirstManifest, FirstManifestApp } from './first-visit.js'
 export type { PendingConsent } from './pending-consent.js'
-export type { LoadInstalled, LoadNeedsCapabilityPrompt, LoadNeedsReconsent, LoadNeedsRollbackChoice, LoadRejected, LoadResult, LoadUpToDate, LoadUpdateAvailable } from './load-result.js'
+export type { IntegrationsChanged, IntegrationWidening, LoadInstalled, LoadNeedsCapabilityPrompt, LoadNeedsReconsent, LoadNeedsRollbackChoice, LoadRejected, LoadResult, LoadUpToDate, LoadUpdateAvailable } from './load-result.js'
 export type { LoaderStorage } from './cache/storage.js'
 export { appRootDirectoryName } from './cache/storage.js'
 
@@ -79,7 +78,7 @@ export interface CreateLoaderOptions {
    * serve.ts`'s `registerServingFor` is the real implementation this closes
    * over (`subsystem.ts`) -- ADR-0007's serving mechanism, so an app already
    * works from cache within the SAME run it was installed in, not only
-   * after a restart (`electron/serve.ts`'s own `restorePinnedServing`
+   * after a restart (`electron/restore.ts`'s own `restorePinnedServing`
    * covers that second case). A failure here is logged and does not fail
    * the install it followed -- the same "one thing going wrong here must
    * not undo a bundle that is genuinely, correctly on disk" stance
@@ -106,9 +105,14 @@ export interface CreateLoaderOptions {
    * up once per load: every request of that load is then pinned to its
    * root, and the pin records it; `latest` asks the name itself, never what is kept for page loads. Throws when it cannot be verified.
    */
-  readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentAddress | undefined>
+  readonly contentAddress?: (origin: string, latest?: boolean) => Promise<ContentRead | undefined>
   /** Whether `origin`'s update checks are paused (an installed app whose traffic is routed): `load()` then answers `'up-to-date'` without asking anyone. A first visit is unaffected. */
   readonly updatesPaused?: (origin: string) => boolean
+  /**
+   * The shared copies of library modules (`library-modules.ts`): a module a kept site declares is linked to the held copy when it
+   * is pinned and is not asked of the site again when its files are downloaded. Absent in a private session, which holds none.
+   */
+  readonly libraries?: LibrarySource
 }
 
 /**
@@ -230,6 +234,9 @@ export interface Loader extends AppUpdateApi, FirstVisitApi {
    */
   reconsider(canonicalOrigin: string, manifest: Manifest, tree: BundleTree, entries: readonly StagedAsset[], declaration: DdocDeclaration | undefined, content: ContentAddress | undefined, context: LoadContext): Promise<LoadResult>
 
+  /** Ends the staging area of a fetched result its owner declines to install, so a declined update leaves no bundle on disk. */
+  discardFetched(canonicalOrigin: string, entries: readonly StagedAsset[]): Promise<void>
+
   /**
    * The pin currently on disk for `origin`, or `null` if never pinned or
    * unreadable -- `../main/browsing/site-trust.js`'s own read of what is
@@ -243,149 +250,9 @@ export interface Loader extends AppUpdateApi, FirstVisitApi {
   ddocFor(origin: string): Promise<DdocDeclaration | undefined>
 }
 
-/**
- * The pinned manifest itself -- decideUpdate's `previouslyDeclaredPatterns`
- * comes from its `capabilities` (`patternSetFromCapabilities`), and so does
- * the `widensInvisibleLimits` check below, which needs the raw
- * `id.curves`/`fs.quotaBytes`/`net.concurrentSockets` fields that
- * conversion cannot represent as a `Pattern`. Read back only if its bytes
- * still hash to the pin's own manifest leaf; undefined otherwise (never
- * installed, or the leaf no longer matches).
- */
-async function pinnedManifest (storage: LoaderStorage, origin: string, pin: PinRecord | null): Promise<Manifest | undefined> {
-  const leaf = pin?.assets.find((asset) => asset.path === MANIFEST_PATH)?.leaf
-  if (leaf === undefined) return undefined
-  const bytes = await storage.readAsset(origin, MANIFEST_PATH)
-  if (bytes === undefined || await leafOf(MANIFEST_PATH, bytes.length, [bytes]) !== leaf) return undefined
-  const parsed = parseManifest(new TextDecoder().decode(bytes))
-  return parsed.ok ? parsed.manifest : undefined
-}
-
-/**
- * Everything `load()` does once a bundle is IN HAND -- read the existing
- * pin, run `decideUpdate()`, and route to one of the five outcomes.
- * Factored out of `load()` so `Loader.reconsider` (below) can run this
- * SAME decision again, against the SAME already-fetched `tree`/`entries`,
- * with no second network fetch (S4-5, `LoadNeedsRollbackChoice`'s own doc
- * on why an accepted rollback must re-run this rather than skip straight
- * to installing).
- */
-async function decideAndRoute (
-  options: CreateLoaderOptions,
-  canonicalOrigin: string,
-  manifest: Manifest,
-  tree: BundleTree,
-  entries: readonly StagedAsset[],
-  declaration: DdocDeclaration | undefined,
-  content: ContentAddress | undefined,
-  context: LoadContext
-): Promise<LoadResult> {
-  const rawPin = await options.storage.readPin(canonicalOrigin)
-  // A MISSING pin is not, by itself, proof this origin is new. The ledger
-  // (context.versionFloor/grantedPatterns, from a PRIOR registerApp) survives
-  // independently of apps/<hash>/pin.json on disk -- the two can fall out of
-  // step (the pin directory removed while grants/<hash>/ is not, a partial
-  // restore, disk corruption) -- so an origin the ledger already knows gets
-  // no shortcut past the floor and widening checks below, exactly like a pin
-  // that exists but fails to parse.
-  // Any of three facts shows prior authority: a raised floor, a live grant,
-  // or grants saved on disk. The floor alone misses an app whose every
-  // version has been 0.0.0 (it only ever rises), and live grants alone miss
-  // saved ones that registration would restore.
-  const hasPriorAuthority = context.versionFloor !== '0.0.0' || Object.keys(context.grantedPatterns).length > 0 || context.hasPersistedGrants === true
-  if (rawPin === undefined && !hasPriorAuthority) {
-    // TOFU (ADR-0005): nothing was ever pinned for this origin, and the
-    // ledger shows no grant or version floor for it either, so there is no
-    // continuity to protect and nothing to prompt for.
-    return await installAndNotify(options, canonicalOrigin, manifest, tree, entries, declaration, content, undefined)
-  }
-
-  // A pin record that is MISSING, or exists but fails to parse (corrupt
-  // bytes, a schema this broker no longer recognises), is NOT the same as
-  // never having existed once the ledger shows prior authority -- treating
-  // it as fresh TOFU would let a missing or corrupt pin (or tampering)
-  // silently re-install without a prompt, bypassing the version floor
-  // entirely. An empty `pinnedHash` routes through decideUpdate's own
-  // "blank counts as changed" rule (update.ts's isSameBundle), which can
-  // never resolve weaker than `reconsent` -- it still goes through the
-  // version-floor and pattern-widening checks first, exactly like a real
-  // hash change would. `parsePinRecord` already treats `undefined` the same
-  // as any other unparseable value (its own `typeof raw !== 'object'` guard).
-  const existingPin = parsePinRecord(rawPin)
-  const pinnedHash = existingPin?.bundleHash ?? ''
-
-  // The full declared set still names `requestedPatterns` below on a real
-  // capability-prompt outcome (every screen shows the WHOLE outstanding
-  // request, install-consent.ts's own convention) -- only the WIDENING
-  // CHECK itself is narrowed, so a capability the person switched off does
-  // not read as newly requested on every later visit while it stays off.
-  const declaredPatterns = patternSetFromCapabilities(manifest.capabilities)
-  const previousManifest = await pinnedManifest(options.storage, canonicalOrigin, existingPin)
-  const decision = decideUpdate({
-    pinnedHash,
-    newHash: tree.root,
-    grantedPatterns: context.grantedPatterns,
-    newPatterns: withoutSwitchedOffCapabilities(declaredPatterns, context.grantedPatterns, context.declinedCapabilities),
-    version: manifest.version,
-    versionFloor: context.versionFloor,
-    // The comparison LoadContext.acknowledgedRollbackVersion's own doc
-    // promises: only NOW is the actual offered version known, so only
-    // now can "was THIS version acknowledged" be answered.
-    rollbackAcknowledged: context.acknowledgedRollbackVersion === manifest.version,
-    previouslyDeclaredPatterns: previousManifest === undefined ? undefined : patternSetFromCapabilities(previousManifest.capabilities)
-  })
-
-  // decideUpdate()'s own widening check (update.ts's widensAuthority, built
-  // on covers()'s host:port/port-range/exact-origin grammar) cannot see
-  // id.curves/fs.quotaBytes/net.concurrentSockets widen -- patternSetFrom
-  // Capabilities maps each to presence-only or drops it (manifest-
-  // patterns.ts's own doc on widensInvisibleLimits). Folded in here, never
-  // inside decideUpdate: a decision this function already computed as
-  // 'silent', 'reconsent' or 'rollback-notice' is never WEAKER than what
-  // widening one of these three actually calls for, matching the "ordered
-  // by severity" rule decideUpdate's own doc states -- 'capability-prompt'
-  // and 'rollback-choice' already outrank every case this can raise.
-  const decisionSeenLive = (decision === 'silent' || decision === 'reconsent' || decision === 'rollback-notice') &&
-    widensInvisibleLimits(previousManifest?.capabilities, manifest.capabilities)
-    ? 'capability-prompt'
-    : decision
-
-  switch (decisionSeenLive) {
-    case 'rollback-choice':
-      return { outcome: 'needs-rollback-choice', canonicalOrigin, manifest, tree, entries, declaration, content, versionFloor: context.versionFloor }
-    case 'capability-prompt':
-      return {
-        outcome: 'needs-capability-prompt',
-        canonicalOrigin,
-        manifest,
-        tree,
-        entries,
-        declaration,
-        content,
-        requestedPatterns: declaredPatterns
-      }
-    case 'reconsent':
-      return { outcome: 'needs-reconsent', canonicalOrigin, manifest, tree, entries, declaration, content }
-    case 'silent':
-      return await installAndNotify(options, canonicalOrigin, manifest, tree, entries, declaration, content, existingPin)
-    case 'rollback-notice': {
-      const result = await installAndNotify(options, canonicalOrigin, manifest, tree, entries, declaration, content, existingPin)
-      return result.outcome === 'installed' ? { ...result, rollbackNotice: true } : result
-    }
-    default: {
-      // Exhaustiveness guard: a compile error at `exhaustive` is how a new
-      // UpdateDecision case added without a branch here gets caught, not a
-      // runtime path reachable through the closed union above (same
-      // pattern as src/telemetry/accounting.ts's applyEvent).
-      const exhaustive: never = decisionSeenLive
-      throw new Error(`loader: unhandled update decision ${JSON.stringify(exhaustive)}`)
-    }
-  }
-}
-
 export function createLoader (options: CreateLoaderOptions): Loader {
   /** An origin's content address, or `undefined` for one not served from IPFS; a rejection when it cannot be verified. */
-  async function contentOf (origin: string | null, latest = false): Promise<ContentAddress | undefined | LoadRejected> {
+  async function contentOf (origin: string | null, latest = false): Promise<ContentRead | undefined | LoadRejected> {
     if (origin === null || options.contentAddress === undefined) return undefined
     try {
       return await options.contentAddress(origin, latest)
@@ -421,11 +288,11 @@ export function createLoader (options: CreateLoaderOptions): Loader {
     if (content !== undefined && 'outcome' in content) return content
     const validators = await validatorsForPin(options.storage, origin, previous)
     // The name still points at the pinned root: nothing to fetch, so no gateway is asked for anything.
-    if (content !== undefined && (await pinFor(origin))?.content?.cid === content.cid) {
+    if (content !== undefined && contentCid((await pinFor(origin))?.content) === contentCid(content)) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
     }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage, undefined, validators)
+    const fetched = await fetchBundle(pinnedToContent(options.fetch, content), hintedUrl, options.resolve, options.storage, undefined, validators, await librariesForKept(options.libraries, options.storage, origin))
     if ('notModified' in fetched) {
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), validators, previous?.manifestLeaf))
       return { outcome: 'up-to-date', canonicalOrigin: origin }
@@ -444,9 +311,15 @@ export function createLoader (options: CreateLoaderOptions): Loader {
   async function checkInFull (hintedUrl: string, context: LoadContext): Promise<LoadResult> {
     const content = await contentOf(originFromUrl(hintedUrl))
     if (content !== undefined && 'outcome' in content) return content
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, content?.cid), hintedUrl, options.resolve, options.storage)
+    const fetched = await fetchBundle(pinnedToContent(options.fetch, content), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, originFromUrl(hintedUrl)))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     return await decideAndRoute(options, fetched.canonicalOrigin, fetched.manifest, fetched.tree, fetched.entries, fetched.declaration, content, context)
+  }
+
+  async function discardFetched (canonicalOrigin: string, entries: readonly StagedAsset[]): Promise<void> {
+    await clearStagingOf(options.storage, canonicalOrigin, entries).catch((error: unknown) => {
+      console.error('[loader] could not clear a declined bundle\'s staging area', canonicalOrigin, error)
+    })
   }
 
   async function reconsider (
@@ -496,5 +369,5 @@ export function createLoader (options: CreateLoaderOptions): Loader {
 
   const manifestAt = rememberingManifestReader(options.fetch, options.resolve)
 
-  return { ...createFirstVisit(options, contentOf, manifestAt), load, reconsider, installFetched, applyUpdate, pinFor, ddocFor, quietOffers: async (origin) => await readQuietOffers(options.storage, origin), keepQuiet: async (origin, offer) => { await writeQuietOffer(options.storage, origin, offer) }, manifestFor, manifestAt }
+  return { ...createFirstVisit(options, contentOf, manifestAt), load, reconsider, installFetched, discardFetched, applyUpdate, pinFor, ddocFor, quietOffers: async (origin) => await readQuietOffers(options.storage, origin), keepQuiet: async (origin, offer) => { await writeQuietOffer(options.storage, origin, offer) }, manifestFor, manifestAt }
 }

@@ -8,24 +8,25 @@ import type { LoadURLOptions, View, WebContentsView } from 'electron'
 import { join } from 'node:path'
 import { captureFaviconInto } from '../browsing/favicon.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
+import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import type { SubsystemContext } from '../registry.js'
 import { TabFactory } from './tab-factory.js'
 import { clampToRun, clearOfPairs, moveInOrder, pinnedCount } from './tab-order.js'
 import { SplitController } from './split-controller.js'
-import { MAX_TABS } from './tab-view.js'
+import { MAX_TABS } from './tab-limits.js'
 import { closeParkedViews } from './tab-parking.js'
 import { closeAsking } from './closing/close-tabs.js'
-import { buildTabState } from './tab-state.js'
-import type { TabStateEnv } from './tab-state.js'
+import { buildTabState, type TabStateEnv } from './tab-state.js'
 import { openTypedViewSource } from '../page-tools/view-source.js'
-import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
-import { exitHtmlFullscreen, goBack, goForward, navigateTab, reloadTab } from './tab-navigation.js'
-import type { NavigationEnv } from './tab-navigation.js'
+import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
+import { exitHtmlFullscreen, goBack, goForward, navigateTab, reloadTab, type NavigationEnv } from './tab-navigation.js'
 import { TabOpener } from './tab-open.js'
 import { KeyboardWaiters, watchFreshTab } from './new-tab-focus.js'
 import { TabPanes } from './tab-panes.js'
 import { setTabTunnelChoice } from './tab-tunnel-choice.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
+import { openFromTab } from './open-from-browser.js'
 import { deferUntilWebReady } from '../startup/web-ready.js'
 
 export type { TabState, TabsSnapshot, ShellState, Bounds } from './tab-types.js'
@@ -50,6 +51,7 @@ export class TabManager {
   private pendingPush: ReturnType<typeof setTimeout> | null = null
   /** The narrow surface tab-view.ts's per-view wiring calls back through. */
   private readonly viewHost: TabViewHost
+  private readonly factory: TabFactory
   private readonly panes: TabPanes
   private readonly opener: TabOpener
   private readonly navigation: NavigationEnv
@@ -97,7 +99,7 @@ export class TabManager {
         if (this.atCapacity()) return
         // Before web pages may load `createTab` answers the tab in front, which would split a tab with itself: the split waits.
         if (deferUntilWebReady(() => { if (this.tabs.has(id)) this.viewHost.openInSplit(id, url) })) return
-        this.splits.split(id, this.createTab(url, true, undefined, this.tabs.get(id)?.tunnelChoice), 'right')
+        this.splits.split(id, openFromTab(this, this.tabs.get(id), url), 'right')
       },
       reload: (id) => { this.reload(id) },
       back: (id) => { this.back(id) },
@@ -109,14 +111,13 @@ export class TabManager {
       },
       forgetTab: (id) => { this.forgetTab(id, false) },
       openTab: (url, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.createTab(url, active, loadOptions, choice))),
-      adoptPopup: (view, partition, active, choice) => {
-        const before = this.order.length
-        const opener = this.activeId
-        this.adoptPopup(view, partition, active, choice)
+      adoptPopup: (view, partition, active, choice, held) => {
+        const [before, opener] = [this.order.length, this.activeId]
+        this.adoptPopup(view, partition, active, choice, held)
         const id = this.order.at(-1)
         if (id !== undefined && this.order.length > before) this.afterOpen?.(id, opener)
       },
-      openBlobTab: (url, partition, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.openBlobTab(url, partition, active, loadOptions, choice))),
+      openBlobTab: (url, partition, active, loadOptions, choice, held) => this.liveWebContents(this.openedByPage(() => this.openBlobTab(url, partition, active, loadOptions, choice, held))),
       openLocalFile: async (url, active) => {
         const opener = this.activeId
         const id = await this.openLocalFile(url, active)
@@ -124,15 +125,17 @@ export class TabManager {
         this.afterOpen?.(id, opener)
         return this.liveWebContents(id)
       },
-      openWindow: (url, loadOptions, choice) => shell?.openWindow?.(url, loadOptions, choice),
-      ...(shell?.adoptWindow === undefined ? {} : { adoptWindow: (view: WebContentsView, partition: string | undefined, choice?: TabTunnelChoice) => { shell.adoptWindow?.(view, partition, choice) } }),
+      openWindow: (url, loadOptions, choice, held) => shell?.openWindow?.(url, loadOptions, choice, held),
+      ...(shell?.adoptWindow === undefined ? {} : { adoptWindow: (view: WebContentsView, partition: string | undefined, choice?: TabTunnelChoice, held?: HeldRoute) => { shell.adoptWindow?.(view, partition, choice, held) } }),
       atCapacity: () => this.atCapacity(),
       htmlFullscreenChanged: (id, entered) => { shell?.htmlFullscreenChanged(id, entered) },
       isClosing: () => this.disposed,
       devtools: shell?.devtools,
       services: shell?.services,
-      runCommand: (id) => { shell?.runCommand?.(id) }
+      runCommand: (id) => { shell?.runCommand?.(id) },
+      formNotSent: () => { shell?.formNotSent?.() }
     }
+    this.factory = new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages, () => ctx.dashboard)
     this.opener = new TabOpener({
       add: (id, record) => { this.add(id, record) },
       activate: (id) => { this.activateTab(id) },
@@ -141,8 +144,9 @@ export class TabManager {
       localFilesRefused: () => { shell?.localFilesRefused?.() },
       activeId: () => this.activeId,
       records: () => this.tabs,
+      kiosk: () => shell?.services?.kiosk === true,
       freshTabInFront: (id, contents) => { watchFreshTab(this.shell, this.keyboard, id, contents, { active: () => this.activeId === id, fresh: () => this.tabs.get(id)?.isDashboardTab === true }) }
-    }, new TabFactory(this.viewHost, () => ctx.broker, dashboardUrl, shell?.internalPages))
+    }, this.factory)
     this.splits = new SplitController({
       order: this.order,
       activate: (id) => { this.activateTab(id) },
@@ -217,6 +221,9 @@ export class TabManager {
   /** A new tab: `active`, `loadOptions` and `tunnelChoice` (the choice of the tab it is opened from) are tab-open.ts's. */
   createTab (url?: string, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string { return this.opener.createTab(url, active, loadOptions, tunnelChoice) }
 
+  /** A tab that shows the dashboard shows the one chosen now: the person asked to try theirs again, or it no longer loads. */
+  refreshDashboard (id: string): void { const record = this.tabs.get(id); if (record !== undefined) this.factory.refreshDashboard(id, record) }
+
   /** Tells a tab to send every website it opens through `choice` until it closes; `null` gives each website back its own entry (tab-tunnel-choice.ts). */
   setTunnelChoice (id: string, choice: TabTunnelChoice | null): void {
     const record = this.tabs.get(id)
@@ -233,13 +240,16 @@ export class TabManager {
   openLocalFileNow (url: string, active = true): string | undefined { return this.opener.openLocalFileNow(url, active) }
 
   /** A same-origin blob: URL a no-guest popup open wants, in the opener's `partition`. */
-  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string { return this.opener.openBlobTab(url, partition, active, loadOptions, tunnelChoice) }
+  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): string { return this.opener.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held) }
 
   /** createTab() for a trusted caller (the extension host), which has checked `target` itself. */
-  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, Electron.WebContents] | undefined { return this.opener.openTrusted(target, partition, tunnelChoice) }
+  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice, active = true): [string, Electron.WebContents] | undefined { return this.opener.openTrusted(target, partition, tunnelChoice, active) }
+
+  /** The page of an integration's dashboard as a tab of its own, in the session that serves its files. */
+  openIntegrationPage (integration: IntegrationDashboard): [string, Electron.WebContents] | undefined { return this.opener.openIntegrationPage(integration) }
 
   /** A popup Chromium already built, as a tab of this window: the first tab of a window a shift-click opened. */
-  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void { this.opener.adoptPopup(view, partition, active, tunnelChoice) }
+  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): void { this.opener.adoptPopup(view, partition, active, tunnelChoice, held) }
 
   /** Shows one of the shell's own pages, in the tab that has it or a new one. */
   openInternal (page: InternalPageId, path = '/'): void { this.opener.openInternal(page, path) }
@@ -320,12 +330,9 @@ export class TabManager {
     else this.changed()
   }
 
-  /** Shared by closeTab() (user- or app-initiated), the webContents
-   * 'destroyed' handler (unexpected teardown, e.g. a crash) and takeTab().
-   * `closeView` is false for the crash path: the webContents is already gone,
-   * and calling further methods on a destroyed object throws. `handedOn` is
-   * a tab going to another window alive: its parked views go with it, and
-   * an empty strip is not reported. */
+  /** Shared by closeTab() (user- or app-initiated), the webContents 'destroyed' handler (unexpected teardown, e.g. a crash) and takeTab(). `closeView`
+   * is false for the crash path: the webContents is already gone, and calling further methods on a destroyed object throws. `handedOn` is a tab going to
+   * another window alive: its parked views go with it, and an empty strip is not reported. */
   private forgetTab (id: string, closeView: boolean, handedOn = false): void {
     const record = this.tabs.get(id)
     if (record === undefined) return
@@ -412,20 +419,14 @@ export class TabManager {
 
   reload (id: string): void { reloadTab(this.navigation, id) }
 
-  /** The icon this tab is currently showing, already fetched, size-capped
-   * and re-encoded to a `data:` URL by favicon-fetch.ts. `null` when the page
-   * declares none, or when its fetch has not landed yet. Read when a page
-   * is starred, so the bookmark keeps the icon rather than the shell going
-   * back to the network for one (bookmarks.ts's `favicon`). */
+  /** The icon this tab shows, already fetched, size-capped and re-encoded to a `data:` URL by favicon-fetch.ts; `null` when the page
+   * declares none or its fetch has not landed. Read when a page is starred, so the bookmark keeps the icon (bookmarks.ts's `favicon`). */
   faviconFor (id: string): string | null {
     return this.tabs.get(id)?.favicon ?? null
   }
 
-  /** Resolves an IPC event's own sender back to a tab id -- used by the
-   * dashboard's `navigate` command (newtab-ipc.ts), which must act on
-   * the CALLING tab, never a tab id the page could simply claim. Linear
-   * scan is fine here: bounded by MAX_TABS, and called once per
-   * dashboard interaction, not per frame. */
+  /** Resolves an IPC event's own sender back to a tab id -- used by the dashboard's `navigate` command (newtab-ipc.ts), which must act on
+   * the CALLING tab, never a tab id the page could simply claim. A linear scan is fine: bounded by MAX_TABS, once per dashboard interaction. */
   findTabIdByWebContents (wc: Electron.WebContents): string | null {
     for (const [id, record] of this.tabs) {
       if (record.view.webContents === wc) return id

@@ -1,0 +1,639 @@
+import { describe, expect, it, vi } from 'vitest'
+import { TEST_HOST_MARK, testPrincipal } from '../../../broker/policy/principal.js'
+import { createHostPool } from '../host-pool.js'
+import type { HostPool, HostSpec } from '../host-pool.js'
+import { createHostProcess } from '../host-process.js'
+import { MEMORY_CHECK_MS } from '../memory-pressure.js'
+import { fakeHost, fakePort, forkRig } from './host-fakes.js'
+import { ORIGIN, principalOf, LOW, ENOUGH, COMPONENT, specOf, setup, acquire } from './host-pool-rig.js'
+
+describe('the host pool: starting hosts', () => {
+  it('starts a host on demand, once, and answers a second acquire from the live one', async () => {
+    const { pool, forks } = setup()
+    const first = await acquire(pool, 'one')
+    expect(first.ok).toBe(true)
+    await acquire(pool, 'one')
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    expect(pool.live()).toEqual([principalOf('one')])
+  })
+
+  it('asks for the spec once its turn comes, so what it reads is what is true then', async () => {
+    const { pool } = setup()
+    const order: string[] = []
+    const first = pool.acquire(principalOf('a'), () => { order.push('a'); return specOf('a') })
+    const second = pool.acquire(principalOf('b'), () => { order.push('b'); return specOf('b') })
+    expect(order).toEqual([])
+    await Promise.all([first, second])
+    expect(order).toEqual(['a', 'b'])
+  })
+
+  it('refuses a principal the resolver does not know, and one resolved as another', async () => {
+    const { pool, forks } = setup()
+    expect(await pool.acquire(principalOf('gone'), () => null)).toEqual({ ok: false, reason: 'unknown' })
+    await expect(pool.acquire(principalOf('a'), () => specOf('b'))).rejects.toThrow('another principal')
+    expect(forks.fork).not.toHaveBeenCalled()
+  })
+
+  it('starts every host asked for whatever their number, and refuses none for room: a hundred of both kinds, background ones and a machine short of memory included', async () => {
+    const { pool, forks, memory } = setup()
+    memory.reading = LOW
+    for (let index = 0; index < 100; index += 1) {
+      const extra: Partial<HostSpec> = index % 3 === 0 ? { background: true } : index % 3 === 1 ? COMPONENT : {}
+      expect((await acquire(pool, `h${String(index)}`, extra)).ok).toBe(true)
+    }
+    expect(pool.live()).toHaveLength(100)
+    expect(forks.fork).toHaveBeenCalledTimes(100)
+    expect(pool.reading().lastSlept).toBeUndefined()
+  })
+
+  it('starts a host that was put to sleep afresh the next time it is wanted, without a second live one', async () => {
+    const { pool, forks, memory } = setup()
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('a'))
+    expect(pool.live()).toEqual([principalOf('b')])
+    const again = await acquire(pool, 'a')
+    expect(again.ok).toBe(true)
+    expect(forks.hosts).toHaveLength(3)
+    expect(pool.live()).toHaveLength(2)
+  })
+
+  it('starts a crashed host again on the supervisor\'s backoff, and never puts it to sleep while it waits, for it holds no memory', async () => {
+    const { pool, forks, timers, memory } = setup()
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    forks.hosts[0]?.gone(139)
+    expect(pool.live()).not.toContain(principalOf('a'))
+    expect(pool.reading().hosts.map((host) => host.state)).toEqual(['restarting', 'live'])
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    expect(timers.length).toBeGreaterThan(0)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(3)
+    expect(pool.live()).toEqual([principalOf('a')])
+  })
+
+  it('does not bring a crashed host back once its integration is gone, because the spec is read again at the restart', async () => {
+    const { pool, forks, timers } = setup()
+    let present = true
+    await pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    present = false
+    forks.hosts[0]?.gone(139)
+    expect(timers.length).toBeGreaterThan(0)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    expect(pool.live()).toEqual([])
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts a crashed host again after its integration was off and is back, though the restart found it gone', async () => {
+    const { pool, forks, timers } = setup()
+    let present = true
+    await pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    present = false
+    forks.hosts[0]?.gone(139)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    present = true
+    expect((await pool.acquire(principalOf('a'), () => specOf('a'))).ok).toBe(true)
+    expect(forks.fork).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start a host whose integration went off while the acquire waited for the host before it to leave', async () => {
+    const { pool, forks, memory } = setup({ exitWaitMs: 20 })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBeUndefined()
+    let present = true
+    const wanted = pool.acquire(principalOf('a'), () => present ? specOf('a') : null)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    present = false
+    forks.hosts[0]!.gone(0)
+    expect(await wanted).toEqual({ ok: false, reason: 'unknown' })
+    expect(forks.hosts).toHaveLength(2)
+  })
+
+  it('reads the spec again when the host before it had to leave first, so what starts is what is true after the wait', async () => {
+    const { pool, forks, memory } = setup({ exitWaitMs: 30 })
+    await acquire(pool, 'a')
+    forks.hosts[0]!.destroyOnClose = false
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBeUndefined()
+    let asked = 0
+    const wanted = pool.acquire(principalOf('a'), () => { asked += 1; return specOf('a', { background: asked > 1 }) })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    forks.hosts[0]!.gone(0)
+    expect(await wanted).toEqual({ ok: true, adapter: expect.anything() })
+    expect(asked).toBe(2)
+    expect(pool.reading().hosts).toEqual([{ principal: principalOf('a'), kind: 'page', background: true, source: 'installed', state: 'live' }])
+  })
+
+  it('does not restart a host that could not open, and starts it when it is asked for again', async () => {
+    const timers: Array<() => void> = []
+    const fork = vi.fn((): ReturnType<typeof createHostProcess> => createHostProcess({ open: async () => { throw new Error('no session') }, channel: () => ({ port1: fakePort(), port2: '' }) }))
+    const pool = createHostPool({ privateSession: false, fork, clearStorage: async () => {}, setTimer: (callback) => { timers.push(callback); return 0 }, exitWaitMs: 50 })
+    expect((await acquire(pool, 'a')).ok).toBe(false)
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(fork).toHaveBeenCalledTimes(1)
+    expect((await acquire(pool, 'a')).ok).toBe(false)
+    expect(fork).toHaveBeenCalledTimes(2)
+  })
+
+  it('says why a host could not open', async () => {
+    const forks = forkRig()
+    const pool = createHostPool({
+      privateSession: false,
+      fork: () => createHostProcess({ open: async () => { throw new Error('the session could not be confined') }, channel: () => ({ port1: fakePort(), port2: '' }) }),
+      clearStorage: async () => {},
+      setTimer: () => 0,
+      exitWaitMs: 50
+    })
+    expect(await acquire(pool, 'a')).toEqual({ ok: false, reason: 'failed', detail: 'the session could not be confined' })
+    expect(forks.fork).not.toHaveBeenCalled()
+  })
+
+  it('tells the principal of a host from the port its channel holds', async () => {
+    const { pool, forks } = setup()
+    await acquire(pool, 'a')
+    await acquire(pool, 'b')
+    expect(pool.principalOfPort(forks.ports[0]!)).toBe(principalOf('a'))
+    expect(pool.principalOfPort(forks.ports[1]!)).toBe(principalOf('b'))
+    expect(pool.principalOfPort(fakePort())).toBeUndefined()
+  })
+})
+
+describe('the host pool: memory pressure', () => {
+  const live = (pool: HostPool): string[] => [...pool.live()].sort()
+  const named = (...ids: string[]): string[] => ids.map(principalOf).sort()
+
+  it('puts no host to sleep while memory is above the line, or when it cannot be read', async () => {
+    const { pool, forks, memory } = setup()
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    expect(await pool.checkMemory()).toBeUndefined()
+    memory.reading = { freeMb: 1600, lineMb: 1600 }
+    expect(await pool.checkMemory()).toBeUndefined()
+    memory.reading = undefined
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(live(pool)).toEqual(named('a', 'b'))
+    expect(forks.hosts.map((host) => host.closes.count)).toEqual([0, 0])
+    expect(pool.reading().lastSlept).toBeUndefined()
+  })
+
+  it('puts one host to sleep at each check while below the line, the one used longest ago first, and stops once above it', async () => {
+    const { pool, forks, memory } = setup()
+    for (const id of ['a', 'b', 'c', 'd']) await acquire(pool, id)
+    pool.touch(principalOf('a'))
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    expect(live(pool)).toEqual(named('a', 'c', 'd'))
+    expect(await pool.checkMemory()).toBe(principalOf('c'))
+    expect(await pool.checkMemory()).toBe(principalOf('d'))
+    memory.reading = ENOUGH
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(live(pool)).toEqual(named('a'))
+    expect(forks.hosts.map((host) => host.closes.count)).toEqual([0, 1, 1, 1])
+  })
+
+  it('never puts a background host to sleep, whatever its age, and has none to pick when only background hosts run', async () => {
+    const { pool, memory } = setup()
+    for (const id of ['w', 'x']) await acquire(pool, id, { background: true })
+    await acquire(pool, 'o')
+    pool.touch(principalOf('w'))
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('o'))
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(live(pool)).toEqual(named('w', 'x'))
+  })
+
+  it('never chooses a host that reports itself busy, though it is the one used longest ago', async () => {
+    const { pool, memory } = setup({ busy: (principal) => principal === principalOf('a') })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(live(pool)).toEqual(named('a'))
+  })
+
+  it('never chooses a host that is being ended', async () => {
+    const { pool, forks, memory } = setup({ exitWaitMs: 1000 })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    const ending = pool.end(principalOf('a'))
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBe(principalOf('b'))
+    forks.hosts[0]!.gone(0)
+    await ending
+    expect(live(pool)).toEqual([])
+  })
+
+  it('does not wait for ever for the host it picked, and says so in the log', async () => {
+    const { pool, forks, memory, logs } = setup({ exitWaitMs: 20 })
+    await acquire(pool, 'a')
+    forks.hosts[0]!.destroyOnClose = false
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(logs.some((line) => line.includes('did not exit'))).toBe(true)
+    // It is asleep as far as the pool can tell: the next check does not wait for it again.
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(logs.filter((line) => line.includes('is put to sleep'))).toHaveLength(1)
+  })
+
+  it('says in the log which host it put to sleep and why, and in its reading the last one, with the memory it saw', async () => {
+    const { pool, memory, logs } = setup()
+    await acquire(pool, 'w', { ...COMPONENT, background: true })
+    await acquire(pool, 'a', COMPONENT)
+    await acquire(pool, 'b', { kind: 'on-the-fly' })
+    expect(pool.reading().hosts).toEqual([
+      { principal: principalOf('w'), kind: 'component', background: true, source: 'installed', state: 'live' },
+      { principal: principalOf('a'), kind: 'component', background: false, source: 'installed', state: 'live' },
+      { principal: principalOf('b'), kind: 'page', background: false, source: 'on-the-fly', state: 'live' }
+    ])
+    memory.reading = LOW
+    await pool.checkMemory()
+    await pool.checkMemory()
+    expect(pool.reading().lastSlept).toEqual({ kind: 'page', freeMb: LOW.freeMb, lineMb: LOW.lineMb })
+    expect(logs.filter((line) => line.includes('is put to sleep') && line.includes('400 MB of memory is free, under the 1600 MB line'))).toHaveLength(2)
+    expect(pool.reading().hosts.map((host) => host.principal)).toEqual([principalOf('w')])
+  })
+
+  it('reads Background execution from the spec as it is when the host starts, so switching it on moves the host out of the ones that may sleep', async () => {
+    const { pool, memory } = setup()
+    await acquire(pool, 'a')
+    await pool.sleep(principalOf('a'))
+    expect((await acquire(pool, 'a', { background: true })).ok).toBe(true)
+    memory.reading = LOW
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(pool.reading().hosts.map((host) => host.background)).toEqual([true])
+  })
+
+  it('checks every ten seconds by itself, and stops when the pool shuts down', async () => {
+    const { pool, repeated, memory } = setup()
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    expect(repeated.everyMs).toEqual([MEMORY_CHECK_MS])
+    expect(MEMORY_CHECK_MS).toBe(10_000)
+    repeated.runs[0]?.()
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(pool.live()).toHaveLength(2)
+    memory.reading = LOW
+    repeated.runs[0]?.()
+    await vi.waitFor(() => { expect(pool.live()).toEqual([principalOf('b')]) })
+    expect(repeated.stops).toBe(0)
+    await pool.shutdown()
+    expect(repeated.stops).toBe(1)
+  })
+
+  it('does not stack a check on one that is still waiting for its host to leave', async () => {
+    const { pool, forks, repeated, memory } = setup({ exitWaitMs: 1000 })
+    for (const id of ['a', 'b']) await acquire(pool, id)
+    forks.hosts[0]!.destroyOnClose = false
+    memory.reading = LOW
+    repeated.runs[0]?.()
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    repeated.runs[0]?.()
+    forks.hosts[0]!.gone(0)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 20) })
+    expect(live(pool)).toEqual(named('b'))
+  })
+
+  it('checks nothing when it was given no way to read the memory', async () => {
+    const forks = forkRig()
+    const pool = createHostPool({ privateSession: false, fork: forks.fork, clearStorage: async () => {}, setTimer: () => 0, exitWaitMs: 50 })
+    await acquire(pool, 'a')
+    expect(await pool.checkMemory()).toBeUndefined()
+    expect(pool.live()).toEqual([principalOf('a')])
+  })
+})
+
+describe('the host pool in a private window', () => {
+  it('hosts an installed integration only when the person allowed it there', async () => {
+    const { pool, forks } = setup({ privateSession: true })
+    expect(await acquire(pool, 'denied', { allowedInPrivate: false })).toEqual({ ok: false, reason: 'private-window' })
+    expect(forks.fork).not.toHaveBeenCalled()
+    expect((await acquire(pool, 'allowed', { allowedInPrivate: true })).ok).toBe(true)
+  })
+
+  it('hosts an on-the-fly integration whatever an installed row of that name would be allowed', async () => {
+    const { pool } = setup({ privateSession: true })
+    expect((await acquire(pool, 'otf', { kind: 'on-the-fly', allowedInPrivate: false })).ok).toBe(true)
+  })
+
+  it('reads the switch only in a private window', async () => {
+    const { pool } = setup({ privateSession: false })
+    expect((await acquire(pool, 'a', { allowedInPrivate: false })).ok).toBe(true)
+  })
+})
+
+describe('ending a host', () => {
+  it('stops it, waits for the exit, clears its session, and only then lets a new host of the declaration start', async () => {
+    const { pool, forks, cleared, timers } = setup()
+    await acquire(pool, 'a')
+    const events: string[] = []
+    const closing = pool.end(principalOf('a')).then(() => { events.push('ended') })
+    const reopened = acquire(pool, 'a').then(() => { events.push('reopened') })
+    await Promise.all([closing, reopened])
+    expect(events).toEqual(['ended', 'reopened'])
+    expect(cleared).toEqual([`${ORIGIN}#a`])
+    expect(forks.hosts).toHaveLength(2)
+    expect(forks.hosts[0]?.closes.count).toBe(1)
+    expect(timers).toEqual([])
+  })
+
+  it('does not bring the host back on the supervisor\'s backoff', async () => {
+    const { pool, forks, timers } = setup()
+    await acquire(pool, 'a')
+    await pool.end(principalOf('a'))
+    timers.forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    expect(pool.live()).toEqual([])
+  })
+
+  it('clears the session of the kind of host it ended, and of every kind when there was none', async () => {
+    const { pool, clearedKinds } = setup()
+    await acquire(pool, 'otf', { kind: 'on-the-fly' })
+    await pool.end(principalOf('otf'))
+    await acquire(pool, 'plain')
+    await pool.end(principalOf('plain'))
+    await pool.end(principalOf('never-started'))
+    expect(clearedKinds).toEqual(['on-the-fly', 'installed', undefined])
+  })
+
+  it('leaves a host of the other kind alone when told which kind to end, and clears the session of the kind asked for when none runs', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'installed' })
+    await pool.end(principalOf('x'), 'on-the-fly')
+    expect(clearedKinds).toEqual([])
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    await pool.end(principalOf('never-started'), 'on-the-fly')
+    expect(clearedKinds).toEqual(['on-the-fly'])
+  })
+
+  it('stops a host of the other kind, session cleared, before it starts the one now resolved', async () => {
+    const { pool, clearedKinds, forks } = setup()
+    await acquire(pool, 'x', { kind: 'on-the-fly' })
+    expect((await acquire(pool, 'x', { kind: 'installed' })).ok).toBe(true)
+    expect(clearedKinds).toEqual(['on-the-fly'])
+    expect(forks.hosts).toHaveLength(2)
+    expect(forks.hosts[0]?.closes.count).toBe(1)
+  })
+
+  it('clears the session of a declaration that has no host, because a reinstall must start empty', async () => {
+    const { pool, cleared, forks } = setup()
+    await pool.end(principalOf('never-started'))
+    expect(cleared).toEqual([`${ORIGIN}#never-started`])
+    expect(forks.fork).not.toHaveBeenCalled()
+  })
+
+  it('clears the session of a host that was put to sleep', async () => {
+    const { pool, cleared } = setup()
+    await acquire(pool, 'a')
+    await pool.sleep(principalOf('a'))
+    await pool.end(principalOf('a'))
+    expect(cleared).toEqual([`${ORIGIN}#a`])
+  })
+
+  it('refuses a principal that is not an integration\'s', async () => {
+    const { pool, cleared } = setup()
+    await expect(pool.end(ORIGIN)).rejects.toThrow('only an integration')
+    await expect(pool.end('internal:browser')).rejects.toThrow('only an integration')
+    expect(cleared).toEqual([])
+  })
+
+  it('ends the host that tests an update by its own principal, clearing the sessions of an install check and never the installed integration\'s', async () => {
+    const { pool, cleared, clearedKinds, forks } = setup()
+    const tested = testPrincipal(ORIGIN, 'a') ?? ''
+    await acquire(pool, 'a')
+    await pool.acquire(tested, () => specOf('a', { principal: tested, declarationId: `a${TEST_HOST_MARK}`, kind: 'install-check' }))
+    expect([...pool.live()].sort()).toEqual([principalOf('a'), tested].sort())
+    await pool.end(tested)
+    expect(cleared).toEqual([`${ORIGIN}#a${TEST_HOST_MARK}`])
+    expect(clearedKinds).toEqual(['install-check'])
+    expect(pool.live()).toEqual([principalOf('a')])
+    expect(forks.hosts[0]?.closes.count).toBe(0)
+    expect(forks.hosts[1]?.closes.count).toBe(1)
+  })
+
+  it('clears the sessions of an install check when the host that tests an update is gone already, and no other kind\'s', async () => {
+    const { pool, cleared, clearedKinds } = setup()
+    await pool.end(testPrincipal(ORIGIN, 'never-started') ?? '')
+    expect(cleared).toEqual([`${ORIGIN}#never-started${TEST_HOST_MARK}`])
+    expect(clearedKinds).toEqual(['install-check'])
+  })
+
+  it('does not end a host for a text that only looks like a test principal', async () => {
+    const { pool, cleared } = setup()
+    for (const text of [`${principalOf('a')}${TEST_HOST_MARK}${TEST_HOST_MARK}`, `integration:${ORIGIN}#${TEST_HOST_MARK}`, `${ORIGIN}${TEST_HOST_MARK}`]) await expect(pool.end(text)).rejects.toThrow('only an integration')
+    expect(cleared).toEqual([])
+  })
+
+  it('rejects when the process does not exit, clears nothing, and refuses a new host of it meanwhile', async () => {
+    const { pool, forks, cleared } = setup({ exitWaitMs: 20 })
+    await acquire(pool, 'a')
+    forks.hosts[0]!.destroyOnClose = false
+    await expect(pool.end(principalOf('a'))).rejects.toThrow('did not exit')
+    expect(cleared).toEqual([])
+    expect(await acquire(pool, 'a')).toEqual({ ok: false, reason: 'ending' })
+    forks.hosts[0]!.gone(0)
+    await pool.end(principalOf('a'))
+    expect(cleared).toEqual([`${ORIGIN}#a`])
+    expect((await acquire(pool, 'a')).ok).toBe(true)
+  })
+
+  it('shares one end between two callers', async () => {
+    const { pool, cleared } = setup()
+    await acquire(pool, 'a')
+    await Promise.all([pool.end(principalOf('a')), pool.end(principalOf('a'))])
+    expect(cleared).toHaveLength(1)
+  })
+})
+
+describe('shutting the pool down', () => {
+  it('stops every host without clearing a session, and starts none afterwards', async () => {
+    const { pool, forks, cleared } = setup()
+    await acquire(pool, 'a')
+    await acquire(pool, 'b')
+    await pool.shutdown()
+    expect(forks.hosts.map((host) => host.closes.count)).toEqual([1, 1])
+    expect(cleared).toEqual([])
+    expect(await acquire(pool, 'c')).toEqual({ ok: false, reason: 'closed' })
+    expect(vi.isMockFunction(forks.fork)).toBe(true)
+    expect(fakeHost().opened.pid).toBe(1234)
+  })
+})
+
+describe('putting a host to sleep', () => {
+  it('ends its process, keeps its session, and starts a new host the next time it is wanted', async () => {
+    const { pool, forks, cleared, timers } = setup()
+    await acquire(pool, 'a')
+    await pool.sleep(principalOf('a'))
+    expect(pool.live()).toEqual([])
+    expect(forks.hosts[0]?.closes.count).toBe(1)
+    expect(cleared).toEqual([])
+    timers.splice(0).forEach((timer) => { timer() })
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(forks.fork).toHaveBeenCalledTimes(1)
+    expect((await acquire(pool, 'a')).ok).toBe(true)
+    expect(forks.hosts).toHaveLength(2)
+  })
+
+  it('does nothing for a principal with no host', async () => {
+    const { pool, forks } = setup()
+    await pool.sleep(principalOf('never'))
+    expect(forks.fork).not.toHaveBeenCalled()
+  })
+
+  it('tells a host to leave at once when asked to sleep it at once, though the pool\'s turn is held by a host that will not leave', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 100 })
+    await acquire(pool, 'a')
+    await acquire(pool, 'b')
+    await acquire(pool, 'c')
+    forks.hosts[0]!.destroyOnClose = false
+    const holding = pool.sleep(principalOf('a'))
+    const queued = pool.sleep(principalOf('b'))
+    const atOnce = pool.sleepAtOnce(principalOf('c'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+
+    expect(forks.hosts[2]?.closes.count).toBe(1)
+    expect(forks.hosts[1]?.closes.count).toBe(0)
+    await atOnce
+    expect(pool.live()).toEqual([principalOf('a'), principalOf('b')])
+    await expect(holding).rejects.toThrow('did not exit')
+    await queued
+    expect(forks.hosts[1]?.closes.count).toBe(1)
+  })
+
+  it('does not wait for ever for a host that will not leave', async () => {
+    const { pool, forks } = setup({ exitWaitMs: 20 })
+    await acquire(pool, 'a')
+    forks.hosts[0]!.destroyOnClose = false
+    await expect(pool.sleep(principalOf('a'))).rejects.toThrow('did not exit')
+  })
+
+  it('leaves a host that is being ended to the end', async () => {
+    const { pool, cleared } = setup()
+    await acquire(pool, 'a')
+    const ending = pool.end(principalOf('a'))
+    await pool.sleep(principalOf('a'))
+    await ending
+    expect(cleared).toEqual([`${ORIGIN}#a`])
+  })
+})
+
+describe('telling what became of each host', () => {
+  const settle = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
+
+  it('says a host is up when its document is, and gone when it leaves, and that it stopped on its own when it crashed', async () => {
+    const events: string[] = []
+    const { pool, forks } = setup({ onEvent: (principal, event) => { events.push(`${principal.slice(-1)} ${event.kind}${event.kind === 'down' ? `:${String(event.restarting)}` : ''}`) } })
+    await acquire(pool, 'a')
+    await settle()
+    expect(events).toEqual(['a up'])
+    forks.hosts[0]?.gone(139)
+    expect(events).toEqual(['a up', 'a exit', 'a down:true'])
+  })
+
+  it('says a host put to sleep is gone, and never that it crashed', async () => {
+    const events: string[] = []
+    const { pool } = setup({ onEvent: (_principal, event) => { events.push(event.kind) } })
+    await acquire(pool, 'a')
+    await pool.sleep(principalOf('a'))
+    expect(events).toEqual(['up', 'exit'])
+  })
+
+  it('says a host that is ended stopped for good', async () => {
+    const downs: boolean[] = []
+    const { pool } = setup({ onEvent: (_principal, event) => { if (event.kind === 'down') downs.push(event.restarting) } })
+    await acquire(pool, 'a')
+    await pool.end(principalOf('a'))
+    expect(downs).toEqual([false])
+  })
+
+  it('says the restart of a crashed host is up too', async () => {
+    const events: string[] = []
+    const { pool, forks, timers } = setup({ onEvent: (_principal, event) => { events.push(event.kind) } })
+    await acquire(pool, 'a')
+    forks.hosts[0]?.gone(139)
+    timers.splice(0).forEach((timer) => { timer() })
+    await settle()
+    await settle()
+    expect(events).toEqual(['up', 'exit', 'down', 'up'])
+  })
+})
+
+describe('the log line of a host that is gone', () => {
+  it('keeps the lines of an installed host: a crash that will be started again, and the end the pool asked for, which left with code 0', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'a')
+    forks.hosts[0]?.gone(139)
+    expect(logs).toEqual([`[integration-host] ${principalOf('a')}: the integration host exited with code 139; it will be started again`])
+    await acquire(pool, 'b')
+    await pool.end(principalOf('b'))
+    expect(logs.at(-1)).toBe(`[integration-host] ${principalOf('b')}: the integration host exited with code 0`)
+  })
+
+  it('writes nothing when a test host of an install ends once the check is done, which is the check finishing', async () => {
+    const { pool, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    await pool.end(principalOf('check'))
+    expect(logs).toEqual([])
+  })
+
+  it('still says a test host crashed', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    forks.hosts[0]?.gone(139)
+    expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 139; it will be started again`])
+  })
+
+  it('keeps saying that a test host that was ended exited with a code that is not 0', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    forks.hosts[0]!.destroyOnClose = false
+    const ending = pool.end(principalOf('check'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    forks.hosts[0]?.gone(1)
+    await ending
+    expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 1`])
+  })
+})
+
+describe('a host whose document never finishes loading', () => {
+  const stuckPool = () => {
+    const forks = forkRig()
+    const hang = createHostProcess({
+      open: async (stopped) => await new Promise<never>((_resolve, reject) => { stopped.addEventListener('abort', () => { reject(new Error('closed')) }) }),
+      channel: () => ({ port1: fakePort(), port2: 'port2' })
+    })
+    const pool = createHostPool({ privateSession: false, fork: (spec) => spec.principal === STUCK ? hang : forks.fork(spec), clearStorage: async () => {}, exitWaitMs: 50 })
+    return { pool, hang }
+  }
+  const STUCK = 'integration:https://slow.example#node'
+  const OTHER = 'integration:https://other.example#node'
+  const specFor = (principal: string): HostSpec => ({ principal, origin: principal.slice(12, principal.indexOf('#')), declarationId: 'node', kind: 'installed', allowedInPrivate: true, background: false, egress: false, tunnel: false, entryUrl: 'https://other.example/n.html', source: { storage: undefined as never, bundleHash: 'h' } })
+
+  it('keeps no other integration waiting, and can be ended', async () => {
+    const { pool } = stuckPool()
+    const slow = pool.acquire(STUCK, () => specFor(STUCK))
+    await expect(pool.acquire(OTHER, () => specFor(OTHER))).resolves.toMatchObject({ ok: true })
+    await pool.end(STUCK)
+    await expect(slow).resolves.toMatchObject({ ok: false, reason: 'failed', stopped: true })
+  })
+
+  it('leaves at once when it is put to sleep, and counts no failed open', async () => {
+    const { pool, hang } = stuckPool()
+    const slow = pool.acquire(STUCK, () => specFor(STUCK))
+    await pool.sleepAtOnce(OTHER)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    await pool.sleepAtOnce(STUCK)
+    // Put to sleep by the pool: the start is told so, apart from a host that could not open.
+    await expect(slow).resolves.toMatchObject({ ok: false, stopped: true })
+    expect(hang.exited).toBe(true)
+    expect(hang.openFailure).toBeUndefined()
+  })
+})

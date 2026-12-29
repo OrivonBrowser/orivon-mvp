@@ -114,6 +114,20 @@ describe('looksLikeSvg', () => {
     expect(looksLikeSvg('<?xml version="1.0" <svg>')).toBe(false)
   })
 
+  it('reads a comment to its end after the opening `<!--`, so no `<!-->` hides a subset behind it', () => {
+    for (const open of ['<!-->', '<!--->']) {
+      const doc = `${open}<svg --><!DOCTYPE svg [<!ENTITY a "x">]><svg>&a;</svg>`
+      expect(looksLikeSvg(doc), open).toBe(false)
+      expect(toDataUrl(new TextEncoder().encode(doc)), open).toBeNull()
+    }
+    expect(looksLikeSvg('<!--> still a comment --><svg/>')).toBe(true)
+  })
+
+  it('draws no SVG that declares an entity anywhere in it, past the sniffed bytes included', () => {
+    const late = `<svg>${' '.repeat(5000)}<!ENTITY a "x"></svg>`
+    expect(toDataUrl(new TextEncoder().encode(late))).toBeNull()
+  })
+
   it('accepts a self-closing root element', () => {
     expect(looksLikeSvg('<svg/>')).toBe(true)
   })

@@ -79,7 +79,7 @@ const allBounds = async (app: ElectronApplication): Promise<Array<{ width: numbe
   await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().map((window) => { const { width, height } = window.getBounds(); return { width, height } }))
 
 async function openSettings (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (p: string, path?: string) => void } }).orivonShell.openInternal('settings', '/startup') })
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (p: string, path?: string) => void } }).orivonShell.openInternal('settings', '/behavior') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
   const page = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
   await page.waitForSelector('#row-startup-mode select')

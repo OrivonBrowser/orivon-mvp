@@ -38,6 +38,9 @@ interface Load {
   reloadedFor: number | undefined
 }
 
+/** An address without its fragment: the request for a page never carries one, the failed or shown address may. */
+const documentOf = (url: string): string => url.split('#', 1)[0] ?? url
+
 export class CutLoads {
   private readonly loads = new Map<number, Load>()
 
@@ -48,7 +51,7 @@ export class CutLoads {
     const { webContentsId: id, url, method } = page
     if (id === undefined) return
     const before = this.loads.get(id)
-    const same = before?.url === url ? before : undefined
+    const same = before !== undefined && documentOf(before.url) === documentOf(url) ? before : undefined
     this.loads.set(id, { url, method, lostBefore: this.deps.hostsLost(), reloads: same?.reloads ?? 0, reloadedFor: same?.reloadedFor })
   }
 
@@ -57,14 +60,14 @@ export class CutLoads {
 
   failed (contents: CutContents, code: number, url: string): void {
     const load = this.loads.get(contents.id)
-    if (load === undefined || load.url !== url || load.method !== 'GET' || !CUT_CODES.has(code)) return
+    if (load === undefined || documentOf(load.url) !== documentOf(url) || load.method !== 'GET' || !CUT_CODES.has(code)) return
     const later = this.deps.later ?? ((run, ms) => { setTimeout(run, ms).unref() })
     later(() => { this.judge(contents, load) }, JUDGE_AFTER_MS)
   }
 
   private judge (contents: CutContents, load: Load): void {
     // The person has moved on: another load was asked for, or the tab shows something else.
-    if (contents.isDestroyed() || this.loads.get(contents.id) !== load || contents.isLoading() || contents.getURL() !== load.url) return
+    if (contents.isDestroyed() || this.loads.get(contents.id) !== load || contents.isLoading() || documentOf(contents.getURL()) !== documentOf(load.url)) return
     const lost = this.deps.hostsLost()
     // Not by the host: the same one stood through the load and stands now.
     if (lost === load.lostBefore && !this.deps.hostComing()) return

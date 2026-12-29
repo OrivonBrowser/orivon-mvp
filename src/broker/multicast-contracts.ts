@@ -1,4 +1,4 @@
-// The multicast half of `BoundUdpSocket` (./broker-contracts.ts, which re-exports it).
+// The multicast half of `BoundUdpSocket` (./udp-contracts.ts); ./broker-contracts.ts re-exports it.
 
 /**
  * A bound socket's multicast and broadcast controls. `card` is what the system

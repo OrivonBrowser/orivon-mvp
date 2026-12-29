@@ -22,14 +22,18 @@ const REASONS: ReadonlyMap<number, string> = new Map([
 
 const FALLBACK = 'The certificate could not be verified.'
 
+/** Said after the reason when the failure may be a verdict this computer kept from before Orivon changed how it checks the name (`../verifier/remembered-verdict.ts`). */
+export const KEPT_VERDICT_TEXT = 'Orivon has changed how it checks this name since this computer last did, and this computer keeps its earlier answer until Orivon is restarted.'
+
 /** Whether `code` is a certificate failure: Chromium keeps them in one block. */
 export function isCertError (code: number): boolean {
   return Number.isInteger(code) && code <= -200 && code >= -220
 }
 
-/** The sentence for a certificate failure code; every code in the block has one. */
-export function certErrorText (code: number): string {
-  return REASONS.get(code) ?? FALLBACK
+/** The sentence for a certificate failure code, and when the failure may be a kept verdict, the sentence that says so after it; every code in the block has one. */
+export function certErrorText (code: number, kept = false): string {
+  const reason = REASONS.get(code) ?? FALLBACK
+  return kept ? `${reason} ${KEPT_VERDICT_TEXT}` : reason
 }
 
 /** The longest host the sheet names. */

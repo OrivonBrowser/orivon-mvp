@@ -1,6 +1,6 @@
-import type { Eip1193Provider } from '../../../src/protocols/ens/resolver.js'
-import { eip1193Chain } from '../../../src/protocols/og/chain.js'
-import type { Block, Chain, Log, LogFilter } from '../../../src/protocols/og/chain.js'
+import type { Eip1193Provider } from '../../../src/protocols/resolution/eth-net-selection.js'
+import { eip1193Chain } from '../../../src/packages/og/integration/chain.js'
+import type { Block, Chain, Log, LogFilter } from '../../../src/packages/og/integration/chain.js'
 
 // One public JSON-RPC node, as the chain the census is cut through. Unlike the resolver's, its log query may span any number of
 // blocks (the caller cuts the range up), and a node that is busy is asked again after a short pause, each node taking its requests

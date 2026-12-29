@@ -6,6 +6,7 @@ import { createRouteSwitch } from '../route-switch.js'
 import type { RouteSwitchWorld } from '../route-switch.js'
 import { RouteStore } from '../route-store.js'
 import { createRouteHub } from '../route-hub.js'
+import type { TunnelKind } from '../route-state.js'
 import { profilePartitionFor } from '../site-partition.js'
 
 const APP = 'https://app.example'
@@ -14,7 +15,7 @@ const SITE = 'https://news.example'
 function setup (options: { proxy?: boolean, everywhere?: boolean, kind?: 'nym' | 'socks5', world?: Partial<RouteSwitchWorld> } = {}) {
   const store = new RouteStore(null)
   // Nym always has a target; the proxy has one only while an address is saved.
-  const targetOf = (kind: 'nym' | 'socks5'): { host: string, port: number } | undefined => kind === 'socks5' && options.proxy === false ? undefined : { host: '127.0.0.1', port: 9050 }
+  const targetOf = (kind: TunnelKind): { host: string, port: number } | undefined => kind === 'socks5' && options.proxy === false ? undefined : { host: '127.0.0.1', port: 9050 }
   const hub = createRouteHub({ store, defaultKind: () => options.kind ?? 'nym', everywhere: () => options.everywhere === true, isApp: (origin) => origin === APP, targetOf, providerFor: () => ({ connect: async () => { throw new Error('unused') } }) })
   const settled = vi.fn(async () => {})
   const routes = { targetOf, defaultKind: () => options.kind ?? 'nym', store, hub, controller: { settled } as never }
@@ -199,6 +200,34 @@ describe('removing a website\'s separate storage', () => {
     expect(routeSwitch.noticeFor(SITE, 'nym')).toBe('nym')
   })
 
+  it('names anew what the website kept under each profile it clears, and under no other', async () => {
+    const removeSiteStorage = vi.fn(async () => {})
+    const forgetKeptFiles = vi.fn(async () => {})
+    const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
+    store.keepApart(SITE, 'nym')
+    store.keepApart(SITE, 'direct')
+    expect(await routeSwitch.removeSiteStorage(SITE)).toBe(true)
+    expect(forgetKeptFiles.mock.calls).toEqual([[SITE, 'nym'], [SITE, 'direct']])
+    expect(removeSiteStorage).toHaveBeenCalledTimes(2)
+    expect(store.isApart(SITE, 'nym')).toBe(false)
+    expect(store.isApart(SITE, 'direct')).toBe(false)
+  })
+
+  it('clears the rest and says so when the partition kept in a profile could not be named anew, and keeps that profile listed so the removal can be repeated', async () => {
+    const removeSiteStorage = vi.fn(async () => {})
+    const forgetKeptFiles = vi.fn(async (_origin: string, profile: string) => { if (profile === 'nym') throw new Error('a partition could not be named anew') })
+    const { routeSwitch, store } = setup({ world: { removeSiteStorage, forgetKeptFiles } })
+    store.keepApart(SITE, 'nym')
+    store.keepApart(SITE, 'socks5')
+    await expect(routeSwitch.removeSiteStorage(SITE)).rejects.toThrow('a partition could not be named anew')
+    expect(removeSiteStorage).toHaveBeenCalledTimes(2)
+    expect(store.isApart(SITE, 'nym')).toBe(true)
+    expect(store.isApart(SITE, 'socks5')).toBe(false)
+    forgetKeptFiles.mockImplementation(async () => {})
+    expect(await routeSwitch.removeSiteStorage(SITE)).toBe(true)
+    expect(store.isApart(SITE, 'nym')).toBe(false)
+  })
+
   it('refuses an origin that has no storage of its own, an installed app among them', async () => {
     const removeSiteStorage = vi.fn(async () => {})
     const { routeSwitch } = setup({ world: { removeSiteStorage } })
@@ -266,7 +295,7 @@ describe('a website whose storage in Nym\'s profile is the proxy\'s', () => {
       await routeSwitch.choose(SITE, 'nym')
       expect(removed).toEqual([`${profilePartitionFor('nym', SITE)} ${SITE}`])
       expect(store.stateOf(SITE)).toBe('nym')
-      expect(store.isForeignToNym(SITE)).toBe(false)
+      expect(store.isForeignToEarlier(SITE)).toBe(false)
       expect(routeSwitch.noticeFor(SITE, 'nym')).toBeUndefined()
     } finally {
       rmSync(dir, { recursive: true, force: true })
@@ -296,5 +325,18 @@ describe('taking a website\'s entry away', () => {
     expect(store.stateOf(APP)).toBe('nym')
     await routeSwitch.forget('http://localhost:3000')
     expect(store.stateOf('http://localhost:3000')).toBeUndefined()
+  })
+})
+
+describe('forgetting the record of cleared storage', () => {
+  it('drops each website the clear reached, and keeps the spared ones and those a setting of their own places there', async () => {
+    const { routeSwitch, store } = setup()
+    store.keepApart('https://visited.example', 'nym')
+    store.keepApart('https://visited.example', 'socks5')
+    store.keepApart('https://spared.example', 'nym')
+    await routeSwitch.choose(SITE, 'nym')
+    routeSwitch.forgetClearedStorage((origin) => origin === 'https://spared.example')
+    expect(store.apart('nym').sort()).toEqual([SITE, 'https://spared.example'].sort())
+    expect(store.apart('socks5')).toEqual([])
   })
 })

@@ -14,6 +14,7 @@ import type { OnBeforeRequestListenerDetails, Session, WebFrameMain, WebRequestF
 import type { Broker } from '../../broker/broker-contracts.js'
 import { ownListenerMediaVerdict, requestingDocumentOf } from '../../broker/policy/own-listener-media.js'
 import { forEachAppSession, holdsListenGrant } from '../../loader/electron/serve.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { forEachWebsiteSession } from './website-sessions.js'
 import type { Subsystem } from '../registry.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -44,18 +45,25 @@ export function frameOf (details: OnBeforeRequestListenerDetails): WebFrameMain 
 
 /** Registers the gate on `target`: cancels what `ownListenerMediaVerdict` cancels. */
 export function installOwnListenerMediaGate (target: Session, broker: () => Broker | undefined): void {
+  const cancelled = createCancelLog('[own-listener-media-gate] a request could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onBeforeRequest(0, OWN_LISTENER_MEDIA_FILTER, () => true, async (details, current) => {
-    const document = requestingDocumentOf(frameOf(details))
-    const live = broker()
-    let holdsGrant = false
-    let holdsPort: (port: number) => boolean = () => false
-    if (document.kind === 'web' && live !== undefined) {
-      holdsGrant = await holdsListenGrant(live, document.origin)
-      holdsPort = (port) => live.embed.holdsListenerSync(document.origin, port)
+    try {
+      const document = requestingDocumentOf(frameOf(details))
+      const live = broker()
+      let holdsGrant = false
+      let holdsPort: (port: number) => boolean = () => false
+      if (document.kind === 'web' && live !== undefined) {
+        holdsGrant = await holdsListenGrant(live, document.origin)
+        holdsPort = (port) => live.embed.holdsListenerSync(document.origin, port)
+      }
+      // Before the broker exists no page holds a grant, and no widened policy has been sent to one.
+      const verdict = ownListenerMediaVerdict({ document, url: details.url, holdsListenGrant: holdsGrant, holdsPort })
+      return verdict === 'cancel' ? { ...current, cancel: true } : current
+    } catch (error) {
+      // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
+      cancelled(error)
+      return { ...current, cancel: true }
     }
-    // Before the broker exists no page holds a grant, and no widened policy has been sent to one.
-    const verdict = ownListenerMediaVerdict({ document, url: details.url, holdsListenGrant: holdsGrant, holdsPort })
-    return verdict === 'cancel' ? { ...current, cancel: true } : current
   })
 }
 

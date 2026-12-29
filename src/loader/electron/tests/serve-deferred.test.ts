@@ -46,11 +46,11 @@ async function freshStorage (): Promise<Storage> {
 }
 
 /** A start of the process: the loader's modules loaded afresh over a session of its own, as a restart has. */
-async function start (): Promise<{ serve: typeof import('../serve.js'), session: FakeSession }> {
+async function start (): Promise<{ serve: typeof import('../serve.js') & typeof import('../restore.js'), session: FakeSession }> {
   vi.resetModules()
   const session = fakeSession()
   vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
-  return { serve: await import('../serve.js'), session }
+  return { serve: { ...await import('../serve.js'), ...await import('../restore.js') }, session }
 }
 
 const handlerOf = (session: FakeSession): AppRequestHandler => {
@@ -96,6 +96,20 @@ describe('restorePinnedServing -- what a start checks', () => {
     expect(serve.isOriginServedFromCacheSync(origin)).toBe(false)
     expect(broker.app.isRegisteredSync(origin)).toBe(false)
     expect(warned).toHaveBeenCalled()
+  })
+
+  it('answers nothing of an app that holds grants and whose files are damaged, also when the damage cannot be recorded', async () => {
+    const origin = 'https://start-unmarked.example'
+    const storage = await freshStorage()
+    await pinApp(storage, origin)
+    await storage.writeAsset(origin, '/.well-known/orivon.json', utf8('{ not a manifest'))
+    storage.writeFullCheckMark = async () => { throw new Error('the disk is full') }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { serve, session } = await start()
+
+    await serve.registerServingFor(storage, origin, { app: { hasGrantsSync: () => true, grants: async () => [] } } as never)
+
+    expect((await handlerOf(session)(new Request(`${origin}/`))).status).toBe(404)
   })
 
   it('keeps going past an app that could not be restored, and checks the others', async () => {
@@ -230,6 +244,21 @@ describe('an app a failed first answer marked', () => {
 
     expect(await storage.readFullCheckMark(origin)).toBe(false)
     expect((await handlerOf(session)(new Request(`${origin}/app.js`))).status).toBe(200)
+  })
+})
+
+describe('a pinned manifest that cannot be read at a start', () => {
+  it('marks the app, so its next visit fetches it again', async () => {
+    const origin = 'https://manifest-lost.example'
+    const storage = await freshStorage()
+    await pinApp(storage, origin)
+    await storage.writeAsset(origin, '/.well-known/orivon.json', utf8('damaged'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { serve } = await start()
+
+    await serve.restorePinnedServing(storage)
+
+    expect(await storage.readFullCheckMark(origin)).toBe(true)
   })
 })
 

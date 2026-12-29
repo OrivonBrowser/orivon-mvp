@@ -10,6 +10,8 @@ import { isSameProgram } from './default-browser.js'
 import type { DefaultBrowserHost, Launcher } from './default-browser.js'
 import { isTestBuild, testDefaultBrowserHost } from './default-browser-test-seam.js'
 import { xdgDataHome } from './site-shortcut-runner.js'
+import { mayRegisterScheme } from './windows-scheme-class.js'
+import type { RegistryRead } from './windows-scheme-class.js'
 import { aumidOfHandler, isSameStoreApp, isStoreInstall, progIdOf, storeAumid } from './windows-store.js'
 
 /** Where Windows lists the apps that may be the default, with Orivon's own entry selected. */
@@ -56,6 +58,16 @@ async function registryQuery (key: string, value: string): Promise<string | unde
   }
 }
 
+/** Whether a registry key, or one value of it, is there: `reg query` exits with 1 for a key or value that is not, and any other failure is unreadable. */
+const registryRead: RegistryRead = async (key, value) => {
+  try {
+    await execFileAsync('reg', ['query', key, ...(value === undefined ? [] : ['/v', value])], { timeout: XDG_TIMEOUT_MS, windowsHide: true })
+    return 'found'
+  } catch (error) {
+    return (error as { readonly code?: unknown }).code === 1 ? 'absent' : 'unreadable'
+  }
+}
+
 /** A packaged handler is no path: the person's choice names an AppX program id, whose `Application` key holds the
  * package's AUMID, the one this package would have. Newer Windows 11 builds keep the choice under
  * `UserChoiceLatest\ProgId` and may leave `UserChoice` stale, so that is read first, as PowerToys does. Provisional:
@@ -88,6 +100,16 @@ async function xdg (tool: 'xdg-mime' | 'xdg-settings', args: string[]): Promise<
   }
 }
 
+const isWebProtocol = (protocol: string): boolean => protocol === 'http' || protocol === 'https'
+
+/**
+ * Electron's registration of a scheme on Windows writes `"<exe>" "%1"`, which lets a link's own text end the quoted operand and start a switch; a scheme other
+ * than the web ones is given `--` before the operand, as the installer writes every URL command (`build/installer.nsh`), so what follows it is never a switch.
+ */
+function register (protocol: string): boolean {
+  return process.platform === 'win32' && !isWebProtocol(protocol) ? app.setAsDefaultProtocolClient(protocol, process.execPath, ['--']) : app.setAsDefaultProtocolClient(protocol)
+}
+
 // Electron's own calls name the installed package's entry (`desktopName` in package.json); a run from source names its
 // own, with the same tool Electron runs.
 const systemHost: DefaultBrowserHost = {
@@ -97,11 +119,14 @@ const systemHost: DefaultBrowserHost = {
   isDefault: async (protocol) => {
     if (process.platform === 'win32') return await windowsDefault(protocol)
     if (linuxSource()) return await xdg('xdg-settings', ['check', 'default-url-scheme-handler', protocol, SOURCE_DESKTOP_FILE]) === 'yes'
+    // Electron's own check runs the same tool on the main thread and waits for it; the report and the Integrations page ask for many schemes, so a scheme other than the web ones is read off it.
+    if (process.platform === 'linux' && !isWebProtocol(protocol)) return await xdg('xdg-settings', ['check', 'default-url-scheme-handler', protocol, DESKTOP_FILE]) === 'yes'
     return app.isDefaultProtocolClient(protocol)
   },
   setDefault: async (protocol) => linuxSource()
     ? await xdg('xdg-settings', ['set', 'default-url-scheme-handler', protocol, SOURCE_DESKTOP_FILE]) !== undefined
-    : app.setAsDefaultProtocolClient(protocol),
+    : register(protocol),
+  mayRegister: async (scheme) => process.platform !== 'win32' || await mayRegisterScheme(registryRead, scheme),
   setDocumentDefault: async (mimeType) => await xdg('xdg-mime', ['default', desktopEntry() ?? DESKTOP_FILE, mimeType]) !== undefined,
   openSettings: async () => { await shell.openExternal(isStoreInstall() ? WINDOWS_DEFAULT_APPS_STORE : WINDOWS_DEFAULT_APPS) }
 }

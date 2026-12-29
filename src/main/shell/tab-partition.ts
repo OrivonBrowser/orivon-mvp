@@ -3,12 +3,14 @@
 // Split out of tab-view.ts, which re-exports every name here.
 import type { WebContents, WebContentsView } from 'electron'
 import { isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
-import { localPartitionFor, partitionAfterFileBlock as fileBlockTarget } from '../local-files/partition.js'
+import { ensureLocalSession } from '../local-files/local-partition.js'
+import { isLocalPartition, localPartitionFor, partitionAfterFileBlock as fileBlockTarget } from '../local-files/partition.js'
 import { appSessionPartition } from './app-session.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
-import { sitePartitionForTab } from '../route/site-routes.js'
+import { ensureSiteSession, sitePartitionForTab } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import { storageMayCross } from './session-storage-snapshot.js'
 
 /** The `additionalArguments` flag marking a registered app's tab. Spelled
  * again in preload/routed/fetch.ts rather than imported, for the reason
@@ -61,6 +63,16 @@ export function partitionForTab (target: string, choice: TabTunnelChoice | undef
   return sitePartitionForTab(origin, choice)
 }
 
+/**
+ * Makes the session of `partition` ready for what is about to run in it: a local-files session to load files, a tunnel profile's session to be held shut until it is
+ * pointed at its front (`../route/site-routes.ts`). A view about to be built wakes the person's extensions in it (`wake` true); a request made with no view, a lookup, leaves them as they are.
+ */
+export function prepareTabPartition (partition: string | undefined, wake: boolean): void {
+  if (partition === undefined) return
+  if (isLocalPartition(partition)) ensureLocalSession(partition)
+  ensureSiteSession(partition, wake)
+}
+
 /** `partitionForTab` for a caller with no tab: the session an address gets from its own entry alone. */
 export function partitionForTarget (target: string): string | undefined {
   return partitionForTab(target, undefined)
@@ -96,14 +108,27 @@ export function partitionChanged (
   return next === currentPartition ? undefined : { to: next }
 }
 
-/** `partitionChanged` for a navigation the page started: a page in a temporary routed session stays in it on the open web, where any other tab's view would go back to the shared session. */
+/**
+ * Whether the sessionStorage of the page a tab shows, of `target`'s origin, may go to the view that replaces it in `to`
+ * (`storageMayCross`): `from` is the session the page runs in, and the website and app sessions are the ones the tab's `choice` gives
+ * the origin now. A temporary routed session and a local file's never take part, in either direction.
+ */
+export function storageMayCrossSwap (target: string, from: string | undefined, to: string | undefined, choice: TabTunnelChoice | undefined): boolean {
+  const origin = originFromUrl(target)
+  if (origin === null) return false
+  if ([from, to].some((partition) => isTemporaryRoutePartition(partition) || isLocalPartition(partition))) return false
+  return storageMayCross({ from, to, site: sitePartitionForTab(origin, choice), app: appSessionPartition(origin) })
+}
+
+/** `partitionChanged` for a navigation the page started: a page in a temporary routed session, or one `held` in a routed session (`./held-route.ts`), stays in it on the open web, where any other tab's view would go back to the shared session. */
 export function partitionChangedByPage (
   target: string,
   currentPartition: string | undefined,
-  choice: TabTunnelChoice | undefined
+  choice: TabTunnelChoice | undefined,
+  held = false
 ): PartitionSwap | undefined {
   const swap = partitionChanged(target, currentPartition, choice)
-  return swap !== undefined && swap.to === undefined && isTemporaryRoutePartition(currentPartition) ? undefined : swap
+  return swap !== undefined && swap.to === undefined && (held || isTemporaryRoutePartition(currentPartition)) ? undefined : swap
 }
 
 /** Where a tab moves when the fence cancelled its main-frame `file:` load (`../local-files/partition.ts`'s `partitionAfterFileBlock`), as a swap. */

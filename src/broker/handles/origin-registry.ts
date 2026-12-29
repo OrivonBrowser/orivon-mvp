@@ -7,7 +7,7 @@
 // -- the same division ./handle-store.ts draws between "one origin's state"
 // and the map of origins.
 
-import { isolationKeyFromUrl } from '../policy/origin.js'
+import { principalKey } from '../policy/principal.js'
 import { fail } from '../errors.js'
 import { OriginTable } from './handle-store.js'
 import { filePoolFrom, type FileBound } from './file-pool.js'
@@ -30,7 +30,8 @@ export class OriginRegistry {
   }
 
   /**
-   * The isolation key, through the one definition of it (policy/origin.ts).
+   * The key, through the one definition of it (policy/principal.ts's `principalKey`): a site's isolation key or an
+   * integration principal as it is.
    *
    * Normalises rather than trusts: `https://app.example:443/path` and
    * `https://app.example` are one app, and keying on the raw string would give
@@ -44,9 +45,12 @@ export class OriginRegistry {
    * is "a broker fault; should never be observed by an app, always logged", and
    * origin.ts documents a detached frame resolving to about:blank as an
    * EXPECTED condition -- so this fires in normal operation.
+   *
+   * An integration principal is a key like an origin: its handles are a table of their own, so a principal and the site that
+   * offers it never share a socket count or a revocation. An extension's principal and an internal caller are no key.
    */
   key (origin: string, onFault: (fault: HandleTableFault) => void): string {
-    const canonical = isolationKeyFromUrl(origin)
+    const canonical = principalKey(origin)
     if (canonical === null) {
       const error = fail('internal', 'handle table keyed on a string that is not an origin')
       onFault({ origin, handleId: null, error })
@@ -96,16 +100,21 @@ export class OriginRegistry {
     if (this.#tables.get(key) === table) this.#tables.delete(key)
   }
 
+  /** Every live table, with its key. */
+  all (): Array<[string, OriginTable]> {
+    return [...this.#tables]
+  }
+
+  /** The keys that have a table now. */
+  keys (): readonly string[] {
+    return [...this.#tables.keys()]
+  }
+
   /** File handles held by all origins together. */
   openFiles (): number {
     let total = 0
     for (const table of this.#tables.values()) total += table.openFiles()
     return total
-  }
-
-  /** Every live table, with its origin. */
-  all (): Array<[string, OriginTable]> {
-    return [...this.#tables]
   }
 
   /** Origins with a live table. Exists so HandleTable's no-allocation rule is testable. */

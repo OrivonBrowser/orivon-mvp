@@ -6,9 +6,8 @@
 // the picker is the real shell, preload, broker and disk.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-picked-paths.test.ts
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
@@ -20,6 +19,7 @@ import { nativeDialogsAsked, stubNativeDialogs } from '../support/question-suppo
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
+import { pickableDir } from '../support/pickable-dir.js'
 
 /** Whether the installed shim answers synchronous calls on a picked path, from what it holds of the pick. */
 const picksAnswerAtOnce = existsSync(join(dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json')), 'src/shim-electron/picked-sync.ts'))
@@ -30,7 +30,7 @@ let scratch: string
 beforeAll(async () => {
   const script = new TextDecoder().decode(await bundleForApp(fileURLToPath(new URL('./picked-paths-entry.ts', import.meta.url))))
   server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: PAGE }, '/app.js': { type: 'text/javascript', body: script } })
-  scratch = mkdtempSync(join(tmpdir(), 'orivon-picked-'))
+  scratch = pickableDir('orivon-picked-')
 })
 afterAll(async () => {
   await server.close()

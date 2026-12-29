@@ -48,6 +48,15 @@ describe('fullPageClip', () => {
     expect(fullPageClip({ width: 800, height: 8192 }, 2).truncated).toBe(false)
   })
 
+  it('cuts at the sides and the area a caller names when it names less, and by default at the whole page\'s', () => {
+    const limits = { side: 4096, area: 8_000_000 }
+    expect(fullPageClip({ width: 1280, height: 40_000 }, 1, limits)).toEqual({ width: 1280, height: 4096, truncated: true })
+    expect(fullPageClip({ width: 1920, height: 40_000 }, 1, limits)).toEqual({ width: 1920, height: 4096, truncated: true })
+    expect(fullPageClip({ width: 4000, height: 40_000 }, 1, limits)).toEqual({ width: 4000, height: 2000, truncated: true })
+    expect(fullPageClip({ width: 1280, height: 3000 }, 1, limits)).toEqual({ width: 1280, height: 3000, truncated: false })
+    expect(fullPageClip({ width: 800, height: 40_000 }, 1)).toMatchObject({ height: MAX_FULL_PAGE_PIXELS })
+  })
+
   it('treats a missing or absurd density as 1', () => {
     expect(fullPageClip({ width: 10, height: 10 }, Number.NaN)).toMatchObject({ height: 10 })
     expect(fullPageClip({ width: 10, height: 10 }, 0)).toMatchObject({ height: 10 })

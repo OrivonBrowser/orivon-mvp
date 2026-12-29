@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  static:
     if: ${{ github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci:') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -50,9 +50,6 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
-        run: npm test
-
       - name: No dependency carries a high or critical advisory
         run: npm run check:advisories
 
@@ -62,6 +59,10 @@ jobs:
       # Every parallel stream inherits a dependency edge in src/contracts/.
       - name: Contracts are complete and reference only their own siblings
         run: npm run check:contracts
+
+      # The conformance runner runs outside the browser, so its files import only each other and the contracts.
+      - name: The conformance runner imports nothing outside itself
+        run: npm run check:standards-pure
 
       # An independent node:crypto implementation must match the table the
       # unit tests hold derive.ts to. Keys are not exportable (ADR-0003), so a
@@ -133,6 +134,14 @@ jobs:
       - name: No native message box outside the files that may open one, and no OS notification
         run: npm run check:native-dialogs
 
+      # A proxy or tunnel integration is found to resolve a domain DNS does not serve: no rule of the core names one.
+      - name: No top-level domain a carrier resolves itself is named in src or test
+        run: npm run check:no-domain-rules
+
+      # CLAUDE.md Rule 25: service code lives in its package. A core file may name a service no more often than the baseline says.
+      - name: No core file names a service beyond its baseline
+        run: npm run check:integration-code
+
       # The tunnel holds only if no path to the network is added around it unnoticed: docs/architecture/egress.md lists each one.
       - name: Every path to the network is listed in the egress table
         run: npm run check:egress
@@ -148,6 +157,47 @@ jobs:
       # output. Last, so the cheaper checks fail first.
       - name: Developer-only grant path is absent from a packaged build
         run: npm run check:dev-grant-absent
+
+  # Every unit test, in shares that run side by side: one runner would need most of its time limit for them all.
+  units:
+    name: units-${{ matrix.share }}
+    if: ${{ github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci:') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests of this share
+        run: npm test -- --shard=${{ matrix.share }}/4
+
+  # The required status: it passes only when the static checks and every share of the unit tests passed. A share
+  # that was cancelled or never ran fails it, since a skipped required status would count as passed.
+  check:
+    needs: [static, units]
+    if: ${{ always() && (github.event.action != 'labeled' || startsWith(github.event.label.name, 'ci:')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The static checks and every share of the unit tests passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          UNITS: ${{ needs.units.result }}
+        run: |
+          echo "static: $STATIC; units: $UNITS"
+          [ "$STATIC" = "success" ] && [ "$UNITS" = "success" ]
 
   # Which e2e specs this run needs, from the event, the changed files and the labels. Plain node, no install.
   scope:
@@ -201,7 +251,8 @@ jobs:
     needs: scope
     if: ${{ needs.scope.result == 'success' && needs.scope.outputs.count != '0' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # All the specs take some nine hours of one runner, so a share of a full run takes over half an hour.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.scope.outputs.matrix) }}

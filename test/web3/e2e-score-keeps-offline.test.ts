@@ -1,18 +1,16 @@
-// A loaded .eth site keeps the Website level it earned when Orivon can no longer look: the gateways and the Web3 Score
+// A loaded .eth site keeps the Website level it earned when Orivon can no longer look: the content stores and the Web3 Score
 // provider go dark and the verifier host forgets every mount (what ten idle minutes, a restart or a tunnel switch do),
 // and the shield and mark still read Level 4, Web3, with the Web3 Score page saying the last check is what it shows.
 // A file that fails its check still drops the level at once. Driven through the test seam, so no light client and no
 // mainnet; the provider is a plain static server whose files Orivon asks for again after a second.
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { bucketFile, bucketOf, listen, readScore } from './score-provider-support.js'
+import { launchPhase, providerSeed, rigNames, rigsEnv, startRig } from './app-update-support.js'
+import { bucketFile, bucketOf, listen, readScore, shippedSourceFiles } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Offline e2e provider'
 const FILES_KEPT_MS = 1_000
@@ -38,18 +36,19 @@ async function askAgain (chrome: ReturnType<typeof findChrome>): Promise<void> {
   await chrome.locator('.tab').first().click()
 }
 
-it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider and the verifier mounts are gone, and a tampered file still drops it', async () => {
+it('a loaded .eth site keeps its judged Level 4 while the content stores, the provider and the verifier mounts are gone, and a tampered file still drops it', async () => {
   await runPhase('score-keeps-offline', async (check) => {
-    // A gateway that served a tampered block is dropped for the session, so the tampered site has a gateway of its own.
-    const gateway = await startFixtureGateway({ kept: SITE })
-    const liar = await startFixtureGateway({ tampered: TAMPERED })
-    liar.tamper('tampered', 'app.js')
-    const id = `cid:${gateway.roots['kept']!}`
+    // A content store that served a tampered file is dropped for the session, so the tampered site has a store of its own.
+    const rig = await startRig({ kept: SITE }, {})
+    const liar = await startRig({ tampered: TAMPERED }, {})
+    liar.gateway.tamper('tampered', 'app.js')
+    const id = `cid:${rig.gateway.roots['kept']!}`
     const asked: string[] = []
     const files = new Map<string, string>([
       ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
       [`/score/website/${bucketOf(id)}.json`, bucketFile(id, 4)]
     ])
+    for (const [path, body] of await shippedSourceFiles(4)) files.set(path, body)
     const provider: { server: Server, port: number } = await listen((req, res) => {
       asked.push(req.url ?? '')
       const body = files.get(req.url ?? '')
@@ -60,24 +59,17 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
     let providerClosed = false
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
+      app = await launchPhase(rig, {
+        names: {},
         env: {
           ORIVON_DEV_ORIGINS: '1',
-          ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'kept.eth': `ipfs://${gateway.roots['kept']!}`, 'tampered.eth': `ipfs://${liar.roots['tampered']!}` }),
-          ORIVON_TEST_IPFS_GATEWAYS: `${gateway.url},${liar.url}`,
+          ORIVON_TEST_ETH_FIXTURES: rigNames({ 'kept.eth': [rig, 'kept'], 'tampered.eth': [liar, 'tampered'] }),
+          ...rigsEnv(rig, liar),
           ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS)
         },
-        seedProfile: async (dir: string) => {
-          await mkdir(dir, { recursive: true })
-          await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': address } }))
-        }
+        seed: providerSeed(address)
       })
       const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      check('the verifier host is listening', listening)
-      if (!listening) throw new Error('the verifier host never reported listening')
 
       const view = await navigateToFixture(app, 'https://tampered.eth/', 'tampered fixture')
       // The refusal of the script is what the verifier reports; the shield reads it when it next asks.
@@ -94,10 +86,10 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
       check(`it names the provider (${judged.label})`, judged.label === `Website level 4 (Web3), judged by ${PROVIDER_NAME}`)
       check('nothing says the check is old while the site can be looked at', !judged.text.includes('could not be checked again just now'))
 
-      // Everything Orivon would look at is gone: the provider, the gateway, and the verifier's mounts.
+      // Everything Orivon would look at is gone: the provider, the content store, and the verifier's mounts.
       await new Promise<void>((resolve) => { provider.server.closeAllConnections(); provider.server.close(() => { resolve() }) })
       providerClosed = true
-      await gateway.close()
+      await rig.gateway.close()
       await running.evaluate(() => { (globalThis as { __orivonDevEthFixtures?: { idle?: () => void } }).__orivonDevEthFixtures?.idle?.() })
       await chrome.waitForTimeout(FILES_KEPT_MS + 500)
       await askAgain(chrome)
@@ -111,7 +103,7 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       if (!providerClosed) await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }) })
-      await gateway.close().catch(() => {})
+      await rig.close()
       await liar.close()
     }
   })

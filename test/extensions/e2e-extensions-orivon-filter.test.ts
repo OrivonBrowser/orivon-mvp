@@ -53,6 +53,8 @@ const PAGE_JS = `(async () => {
   await run('page', () => window.orivon.app.manifest())
   await run('page-eval', () => eval('window.orivon.app.manifest()'))
   await run('page-newfunction', () => (new Function('return window.orivon.app.manifest()'))())
+  // A malformed code: the page's own call reaches the broker, which answers 'invalid' without asking anyone.
+  await run('page-use', () => window.orivon.use('not-a-code'))
   // The routed network path's own worked case (src/preload/routed/README.md's
   // Design notes): the page's OWN fetch() to the app's granted probe host
   // must still be routed and succeed, unlike the extension's (main-world.js).
@@ -166,6 +168,54 @@ const MANIFEST: Manifest = {
   capabilities: { net: { tcp: { connect: [PROBE_PATTERN] } } }
 }
 
+type CheckFn = (name: string, pass: boolean, detail?: string) => void
+
+/**
+ * Launches the shell with the fixture extension installed and the fixture origin granted `id` and `tcp.connect`, both
+ * before any navigation, as every other capability e2e does it (e2e-fetch-routing.test.ts's own header).
+ */
+async function launchGranted (origin: string, check: CheckFn, { sandbox }: { sandbox?: boolean } = {}): Promise<Awaited<ReturnType<typeof launchElectron>>> {
+  const app = await launchElectron({
+    appPath: '.',
+    ...(sandbox === true ? { sandbox: true } : {}),
+    args: [HERMETIC_RESOLVER],
+    seedProfile: async (dir) => { seedFixture(dir, 'orivon-caller') }
+  })
+  try {
+    const loaded = await waitFor(async () => (await app.evaluate(
+      ({ session }) => session.defaultSession.extensions.getAllExtensions().length
+    )) === 1)
+    check('the fixture extension is loaded into session.defaultSession at boot', loaded)
+
+    // Granted BEFORE navigation, as every other capability e2e does it
+    // (e2e-fetch-routing.test.ts's own header): registerApp is what
+    // orivon.app.manifest() itself needs, and what makes this origin's
+    // CSP the granted-without-'unsafe-inline' one (defaultSessionGranted
+    // OriginCsp reads broker.app.hasGrantsSync).
+    const granted = await app.evaluate(async (_electron, request: DevGrantRequest) => {
+      const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
+      if (typeof hook !== 'function') return false
+      await hook(request)
+      return true
+    }, { origin, manifest: MANIFEST, capability: 'id', patterns: [] } satisfies DevGrantRequest)
+    check('the developer-only grant hook is installed (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)', granted)
+    if (!granted) throw new Error('dev-grant hook missing -- was this built via npm run test:e2e?')
+
+    // The routed network path's own grant: registerApp already
+    // ran above, so this origin's tabs already carry the app-tab flag
+    // (src/main/shell/tab-view.ts's appTabArgsFor) -- one more capability
+    // on the same origin, not a second registration.
+    await app.evaluate(async (_electron, request: DevGrantRequest) => {
+      const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
+      await hook?.(request)
+    }, { origin, manifest: MANIFEST, capability: 'tcp.connect', patterns: [PROBE_PATTERN] } satisfies DevGrantRequest)
+  } catch (error) {
+    await closeElectronApp(app)
+    throw error
+  }
+  return app
+}
+
 let server: Server | undefined
 let probeServer: Server | undefined
 
@@ -189,39 +239,7 @@ it('refuses window.orivon to a MAIN-world content script, an injected web-access
   await runPhase('window.orivon refuses extension-code callers', async (check) => {
     let app: Awaited<ReturnType<typeof launchElectron>> | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        seedProfile: async (dir) => { seedFixture(dir, 'orivon-caller') }
-      })
-
-      const loaded = await waitFor(async () => (await (app as NonNullable<typeof app>).evaluate(
-        ({ session }) => session.defaultSession.extensions.getAllExtensions().length
-      )) === 1)
-      check('the fixture extension is loaded into session.defaultSession at boot', loaded)
-
-      // Granted BEFORE navigation, as every other capability e2e does it
-      // (e2e-fetch-routing.test.ts's own header): registerApp is what
-      // orivon.app.manifest() itself needs, and what makes this origin's
-      // CSP the granted-without-'unsafe-inline' one (defaultSessionGranted
-      // OriginCsp reads broker.app.hasGrantsSync).
-      const granted = await app.evaluate(async (_electron, request: DevGrantRequest) => {
-        const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
-        if (typeof hook !== 'function') return false
-        await hook(request)
-        return true
-      }, { origin, manifest: MANIFEST, capability: 'id', patterns: [] } satisfies DevGrantRequest)
-      check('the developer-only grant hook is installed (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)', granted)
-      if (!granted) throw new Error('dev-grant hook missing -- was this built via npm run test:e2e?')
-
-      // The routed network path's own grant: registerApp already
-      // ran above, so this origin's tabs already carry the app-tab flag
-      // (src/main/shell/tab-view.ts's appTabArgsFor) -- one more capability
-      // on the same origin, not a second registration.
-      await app.evaluate(async (_electron, request: DevGrantRequest) => {
-        const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
-        await hook?.(request)
-      }, { origin, manifest: MANIFEST, capability: 'tcp.connect', patterns: [PROBE_PATTERN] } satisfies DevGrantRequest)
+      app = await launchGranted(origin, check)
 
       // ---- baseline: page succeeds; MAIN-world CS, injected script and chrome.scripting are all refused ----
       const view = await navigateToFixture(app, `${origin}/orivon-fixture/`, 'orivon-fixture')
@@ -328,3 +346,32 @@ it('refuses window.orivon to a MAIN-world content script, an injected web-access
     }
   })
 }, TEST_TIMEOUT_MS)
+
+it('[app:use-refused-for-extension-code] refuses orivon.use to a MAIN-world content script while the page\'s own call reaches the broker', async () => {
+  const started = await startFixtureServer()
+  try {
+    await runPhase('orivon.use refuses extension-code callers', async (check) => {
+      let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+      try {
+        app = await launchGranted(started.origin, check, { sandbox: true })
+
+        // The extension asks for a real code; it is refused before anything is sent, so no question opens. The page asks
+        // with a malformed code, which the broker answers 'invalid' without a question: that answer is the proof that the
+        // call arrived, which 'denied' (the filter's answer) is not.
+        const view = await navigateToFixture(app, `${started.origin}/orivon-fixture/use`, 'orivon-fixture')
+        const settled = await waitFor(async () => await evaluateRetrying(view, () => {
+          const d = document.documentElement.dataset
+          return d.orivonUseExtension !== undefined && d.orivonPageUse !== undefined
+        }))
+        check('the extension\'s orivon.use and the page\'s own both settled', settled)
+        const outcomes = await evaluateRetrying(view, () => ({ ...document.documentElement.dataset }))
+        check('the MAIN-world content script\'s orivon.use is refused with the denied shape', outcomes.orivonUseExtension === 'denied', JSON.stringify(outcomes))
+        check('the page\'s own orivon.use reaches the broker, which refuses the malformed code as invalid', outcomes.orivonPageUse === 'invalid', JSON.stringify(outcomes))
+      } finally {
+        if (app !== undefined) await closeElectronApp(app)
+      }
+    })
+  } finally {
+    await new Promise<void>((resolve) => { started.server.close(() => { resolve() }) })
+  }
+}, 90_000)

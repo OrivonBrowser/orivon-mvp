@@ -33,6 +33,11 @@ export interface SecureDialTarget {
   readonly addresses?: readonly string[]
   /** The port the connection leaves from, when the app chose one. */
   readonly localPort?: number
+  /**
+   * The certificate must chain to a root the runtime trusts by itself: one a
+   * `pfx` bundle brought does not count (../capabilities/net-connect-secure.ts).
+   */
+  readonly runtimeRootsOnly?: boolean
 }
 
 /** A dialled secure connection: the plaintext `DialedSocket` plus what its handshake established. */

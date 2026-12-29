@@ -7,9 +7,9 @@ test whose title names the behaviour.
 
 | File | Role |
 |---|---|
-| [`catalogue.md`](catalogue.md) | One row per behaviour: id, the sentence, who relies on it, and the end-to-end spec that proves it. Ends with the **Capability coverage** table, one line per capability kind |
+| [`catalogue.md`](catalogue.md) | One row per behaviour: id, the sentence, who relies on it, and the end-to-end spec that proves it. Ends with the **Capability coverage** table, one line per capability kind, and the **Standard code coverage** table, one line per official Standard code |
 | `e2e-app-*.test.ts` | Generic specs for what no other area proves: stored data across a restart, the page platform on an app origin, the broker's TCP, quota, path and TLS rules, an app's camera, microphone and screen |
-| `app-behaviour-support.ts` | The helper they share: a loopback server on port 0, the developer-only grant, a page call that `window.orivon` answers |
+| `app-behaviour-support.ts` | The helper they share: a loopback server on a free port (a visual spec whose picture draws the address names a port), the developer-only grant, a page call that `window.orivon` answers |
 | `contracts-surface.txt` | `src/contracts/` without its comments: every export, capability kind, error code and `LIMITS` value an app can write against |
 | [`../../scripts/guards/`](../../scripts/guards/README.md) | The two guards that keep all of this true, and their tests |
 
@@ -21,6 +21,7 @@ area. The catalogue links them, and each carries `[app:<id>]` in the title of th
 | You are... | Then |
 |---|---|
 | **Adding a capability kind** or an `orivon.*` member (`src/contracts/`, `src/broker/`) | Add its line under **Capability coverage**, and a row for each thing an app can now count on, each with a spec. CI fails a kind with no line. The contract change also changes `contracts-surface.txt` and needs a *Changed for apps* line |
+| **Adding an official Standard module** (a JSON file in `src/standards/official/`) | Add its code's line under **Standard code coverage**, naming the rows an e2e spec proves for a page that asks for the code through `orivon.use`; a code that only the browser itself uses writes `not covered: browser-only, no page reaches it`, and a code with no such spec yet writes `not covered: <reason>`. CI fails a module with no line, a line for no module, and a line that names a row that does not exist or is not proven. Name a row only in the commit that adds its spec |
 | **Changing what the Node shim does** (`orivon-shim`, built in [its own repository](https://github.com/OrivonBrowser/orivon-shim)) | The change is made there and reaches Orivon as a bump of the pin in `package.json`. The pull request that bumps it carries the row and the spec for each behaviour an app can now count on, as for any other change on this page |
 | **Porting an app** (`../orivon-ports`, its porting guide Step 7) | List what the app relies on and look each up here. A gap the port finds is fixed generically in Orivon, never patched in the port. A behaviour with no proven row is a row and a spec in this folder, or `not covered: <reason>`; never a spec that names the app |
 | **Fixing a bug an app reported** | The fix comes with a row and a spec that fail without it |
@@ -56,7 +57,7 @@ never skip it.
 ## Commands
 
 ```
-npm run check:app-behaviours       rows, specs, markers and capability coverage agree
+npm run check:app-behaviours       rows, specs, markers, and capability and Standard code coverage agree
 npm run check:contracts-surface    the snapshot matches src/contracts/
 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/
 ```

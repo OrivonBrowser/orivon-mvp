@@ -2,9 +2,10 @@
 // main builds for the chosen view. Main keeps the stores; this page draws rows, takes the keys and sends back the
 // id of a row. A view Orivon does not draw (an extension's) is a native view laid over the body, header kept.
 import { h } from '../../pages/shared/dom.js'
-import { closeIcon, searchGlassIcon } from '../../pages/shared/icons.js'
+import { closeIcon, maximizeIcon, panelRightIcon, searchGlassIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { createEdge } from './edge.js'
+import { createModeMenu } from './mode-menu.js'
 import { createPicker } from './picker.js'
 import { rowElement } from './rows-dom.js'
 import { emptyText, howOpens, moveSelection, reconcile, selectableIds, treeKey, withDays } from './rows.js'
@@ -40,7 +41,22 @@ export const sidePanelPage: OverlayPage = {
     const root = h('div', { className: 'sp' })
     const send = (command: unknown): void => { void overlay.request(command) }
     const edge = createEdge((width) => { send({ type: 'resize', width }) }, root)
-    const picker = createPicker((id) => { choose(id) }, (open) => { send({ type: 'picker', open }) })
+    // Main lifts the guest's view while a list this page draws over its body is open; one list at a time, and it is told only when the answer changes.
+    let covered = false
+    const reportCover = (): void => {
+      const now = picker.isOpen() || modeMenu.isOpen()
+      if (now === covered) return
+      covered = now
+      send({ type: 'picker', open: now })
+    }
+    const picker = createPicker((id) => { choose(id) }, (open) => {
+      if (open && modeMenu.isOpen()) modeMenu.close(false)
+      reportCover()
+    })
+    const modeMenu = createModeMenu((mode) => { send({ type: 'guest', action: 'mode', mode }) }, (open) => {
+      if (open && picker.isOpen()) picker.close(false)
+      reportCover()
+    })
     const close = h('button', { type: 'button', className: 'btn icon sp-close', ariaLabel: 'Close side panel', title: 'Close side panel' }, closeIcon())
     const input = h('input', { className: 'text search sp-input', type: 'search', spellcheck: false, autocomplete: 'off' })
     const list = h('ul', { className: 'sp-list' })
@@ -48,8 +64,21 @@ export const sidePanelPage: OverlayPage = {
     const foot = h('div', { className: 'sp-foot' })
     const body = h('div', { className: 'sp-body' }, list, foot)
     const search = h('div', { className: 'sp-search' }, input)
+    // What the browser draws for a guest that shows a page of its own (who it is, where from, Stop) or has only words to show.
+    const frameName = h('span', { className: 'sp-frame-name' })
+    const frameSite = h('span', { className: 'sp-frame-site' })
+    const fullIcon = h('span', { className: 'sp-frame-full-icon' })
+    const fullText = h('span', { className: 'sp-frame-full-text' })
+    const fullButton = h('button', { type: 'button', className: 'btn small sp-frame-full' }, fullIcon, fullText)
+    const stopButton = h('button', { type: 'button', className: 'btn small danger sp-frame-stop', title: 'Stop it and end what it is doing' }, 'Stop')
+    const frame = h('div', { className: 'sp-frame', role: 'group' }, h('span', { className: 'sp-frame-who' }, frameName, frameSite), modeMenu.button, fullButton, stopButton)
+    frame.hidden = true
+    const noticeText = h('p', { className: 'sp-notice-text' })
+    const noticeLink = h('button', { type: 'button', className: 'link-btn sp-notice-link' })
+    const notice = h('div', { className: 'sp-notice' }, noticeText, noticeLink)
+    notice.hidden = true
     root.append(edge.el, h('div', { className: 'sp-main' },
-      h('header', { className: 'sp-head' }, picker.button, close), picker.list, search, body))
+      h('header', { className: 'sp-head' }, picker.button, close), picker.list, frame, modeMenu.list, notice, search, body))
     content.append(root)
 
     const current = (): ViewMeta | undefined => views.find((entry) => entry.id === view)
@@ -113,6 +142,7 @@ export const sidePanelPage: OverlayPage = {
       const guestShown = inGuest()
       search.hidden = guestShown
       body.hidden = guestShown
+      drawGuest(guestShown ? guest : null)
       if (guestShown) return
       input.placeholder = meta?.searchLabel ?? 'Search'
       input.setAttribute('aria-label', meta?.searchLabel ?? 'Search')
@@ -137,6 +167,31 @@ export const sidePanelPage: OverlayPage = {
       })))
       setSelected(selected, false)
       drawFoot(meta)
+    }
+
+    function drawGuest (shownGuest: GuestMeta | null): void {
+      frame.hidden = shownGuest?.frame === undefined
+      notice.hidden = shownGuest?.notice === undefined
+      modeMenu.update(shownGuest?.frame?.modes)
+      if (shownGuest?.frame !== undefined) {
+        frameName.textContent = shownGuest.frame.name
+        frameSite.textContent = shownGuest.frame.site
+        // A name or site the strip cuts short is whole in the tooltip.
+        frameName.title = shownGuest.frame.name
+        frameSite.title = shownGuest.frame.site
+        const fullWords = shownGuest.full === true ? 'Back to side' : 'Full view'
+        fullText.textContent = fullWords
+        fullIcon.replaceChildren(shownGuest.full === true ? panelRightIcon() : maximizeIcon())
+        // The words are hidden in a narrow panel, which leaves the icon: the name stays.
+        fullButton.setAttribute('aria-label', fullWords)
+        fullButton.title = shownGuest.full === true ? 'Show the panel beside the page again' : 'Show the panel across the page'
+        fullButton.setAttribute('aria-pressed', String(shownGuest.full === true))
+      }
+      if (shownGuest?.notice !== undefined) {
+        noticeText.textContent = shownGuest.notice.text
+        noticeLink.hidden = shownGuest.notice.link === undefined
+        noticeLink.textContent = shownGuest.notice.link ?? ''
+      }
     }
 
     /** Shows `next` as the panel's view: its own search and selection, rows asked for. */
@@ -269,12 +324,16 @@ export const sidePanelPage: OverlayPage = {
       setSelected(selected ?? moveSelection(idsNow(), null, event.key === 'ArrowDown' ? 'first' : 'last'), true)
     })
     close.addEventListener('click', () => { send({ type: 'close' }) })
+    stopButton.addEventListener('click', () => { send({ type: 'guest', action: 'stop' }) })
+    fullButton.addEventListener('click', () => { send({ type: 'guest', action: 'full' }) })
+    noticeLink.addEventListener('click', () => { send({ type: 'guest', action: 'link' }) })
 
     // Escape never closes the panel: it clears what was typed, and once nothing is left it hands the keys to the page.
     content.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.preventDefault()
       if (picker.isOpen()) picker.close(true)
+      else if (modeMenu.isOpen()) modeMenu.close(true)
       else if (armed !== null) disarm()
       else if (query !== '' || input.value !== '') {
         clearTimeout(searchTimer)

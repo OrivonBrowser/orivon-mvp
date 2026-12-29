@@ -1,0 +1,213 @@
+@import '../shared/tokens.css';
+@import '../shared/controls.css';
+@import '../shared/budget-row.css';
+@import '../shared/grant-rows.css';
+@import '../shared/row-menu.css';
+@import './types/extensions/extensions.css';
+@import './play.css';
+@import './type-frame.css';
+@import './link-schemes.css';
+@import './card-mark.css';
+@import './entry-page.css';
+@import './scores.css';
+@import './loading.css';
+@import './standards.css';
+@import './nodes.css';
+@import './search-page.css';
+
+/* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
+.integrations-body {
+  /* The names the rows of ../shared/grant-rows.css read that the popup defines and Settings does not. */
+  --wlink: var(--waccent-text);
+  --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
+
+  .integrations-head[hidden] { display: none; }
+  .integrations-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+  .integrations-head-text { min-width: 0; }
+  .pane { min-width: 0; }
+  .banner { margin-bottom: 14px; }
+  /* The Settings row-control caps its width; a row of this list sizes it by its own control. */
+  .row-control { max-width: none; }
+
+  /* The way back to the index, over every view but the index. */
+  .crumb { margin-bottom: 10px; }
+  .back-link { display: inline-flex; align-items: center; gap: 2px; padding-left: 0; font-size: 14px; text-decoration: none; }
+  .back-link:hover { text-decoration: underline; }
+  .back-link .icon { width: 16px; height: 16px; flex: none; }
+
+  /* A type's name, its line, and its groups. */
+  .type-title { font-size: 18px; font-weight: 600; }
+  .type-blurb { margin: 4px 0 4px; color: var(--wink-dim); font-size: 14px; max-width: 640px; }
+  .muted { color: var(--wink-dim); font-size: 13px; }
+
+  /* The Scores list's switch: a row of its own between the type's line and its providers. */
+  .scores-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .scores-header-text { min-width: 0; }
+  .scores-header-title { color: var(--wink-strong); font-size: 14px; font-weight: 600; }
+  .scores-header-detail { margin: 2px 0 0; color: var(--wink-dim); font-size: 13px; max-width: 560px; }
+  /* The Unpacked view: the switch above is the Scores header's, then the Add folder button, then a card for each folder. */
+  .unpacked-bar { margin-top: 14px; }
+  .unpacked-empty, .unpacked-unavailable { margin: 18px 0 0; max-width: 560px; color: var(--wink-dim); font-size: 14px; }
+  .unpacked-cards { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; }
+  .unpacked-card { display: grid; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .unpacked-name { margin: 0; color: var(--wink-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .unpacked-line { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .unpacked-ids { list-style: none; display: grid; gap: 2px; margin: 0; padding: 0; }
+  .unpacked-ids code { font-size: 12.5px; overflow-wrap: anywhere; }
+  .unpacked-detail, .unpacked-last { margin: 0; overflow-wrap: anywhere; }
+  /* The Payments list's rules: a card for each payment type, a line for each rule, with the chips of 'Only these facilitators' under its line. */
+  .rules-intro { max-width: 640px; margin: 0 0 10px; }
+  .rule-cards { display: grid; gap: 12px; }
+  .rule-card { border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .rule-card-title { margin: 0; padding: 10px 14px 8px; color: var(--wink-strong); font-size: 14px; font-weight: 600; }
+  .rule-lines { list-style: none; margin: 0; padding: 0; }
+  .rule-line { display: grid; gap: 8px; padding: 9px 14px; border-top: 1px solid var(--wborder); }
+  .rule-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .rule-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .rule-limit { width: 84px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+  .rule-protocol { width: auto; min-width: 120px; }
+  .rule-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rule-note { font-size: 12.5px; }
+  .rule-unread { margin: 0; padding: 0 14px 9px; color: var(--wink-dim); font-size: 13px; overflow-wrap: anywhere; }
+  .rule-file { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 8px 0 12px; }
+  .rule-file .rule-unread { padding: 0; }
+  .payments-private { margin-top: 22px; }
+  .group { margin-top: 22px; }
+  .group-head { margin-bottom: 8px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+  .group-foot { margin-top: 6px; }
+  .group-note { margin: -4px 0 8px; color: var(--wink-dim); font-size: 13px; }
+  .back-to { padding-left: 2px; }
+  .back-to.armed { color: var(--wdanger-text); font-weight: 600; }
+
+  .rows {
+    position: relative;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--wborder);
+    border-radius: var(--wradius);
+    background: var(--wpanel);
+  }
+
+  .irow { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 12px 8px 8px; border-top: 1px solid var(--wborder); }
+  .irow:first-child { border-top: none; border-radius: 9px 9px 0 0; }
+  .irow:last-of-type { border-radius: 0 0 9px 9px; }
+  .irow:only-child { border-radius: 9px; }
+  .irow:hover { background: var(--whover); }
+  .irow.off .row-main, .irow.off .row-tile, .irow.off .row-health { opacity: 0.6; }
+  .irow.turned-off .row-health { opacity: 1; }
+  .irow.drag-lifted { opacity: 1; background: var(--wpanel); box-shadow: 0 6px 18px color-mix(in srgb, var(--wink) 22%, transparent); position: relative; z-index: 2; }
+
+  .row-lead { display: flex; align-items: center; gap: 4px; width: 50px; flex: none; }
+  .row-lead .drag-grip { width: 24px; height: 28px; }
+  .row-lead .drag-grip svg { width: 16px; height: 16px; }
+  .row-pos { min-width: 14px; color: var(--wink-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; }
+  .row-tile { width: 32px; height: 32px; border-radius: 8px; font-size: 15px; }
+  /* Its basis is nothing: a long Uses line wraps inside it and never takes the room of the health words beside it. */
+  .row-main { display: grid; min-width: 0; flex: 1 1 0; }
+  .row-name { overflow: hidden; color: var(--wink-strong); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+  .row-name:hover { text-decoration: underline; }
+  .row-origin { color: var(--wink-dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-origin.engine-tag { justify-self: start; max-width: 100%; padding: 0 8px; border: 1px solid var(--wborder); border-radius: 999px; font-size: 11.5px; line-height: 18px; }
+  span.row-name:hover { text-decoration: none; }
+  .library-unusable { color: var(--wwarn-text); white-space: normal; }
+  .row-verified { color: var(--wok-text); font-size: 12.5px; }
+  .row-carried { color: var(--wink-dim); font-size: 12.5px; }
+  .row-marks { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+  .row-uses, .row-uses-warn, .row-found { color: var(--wink-dim); font-size: 12.5px; overflow-wrap: anywhere; }
+  .uses-warn, .row-uses-warn { color: var(--wwarn-text); }
+  /* The reason a row is not working is read whole: it wraps inside the cell and the dot stays level with its first line. */
+  .row-health { display: inline-flex; align-items: flex-start; gap: 6px; flex: 0 1 190px; min-width: 0; color: var(--wink-dim); font-size: 13px; }
+  .row-health > .dot { margin-top: calc((1lh - 8px) / 2); }
+  .row-health > span:not(.dot) { min-width: 0; overflow-wrap: anywhere; }
+  .row-filter { justify-self: start; align-items: center; gap: 6px; margin-top: 4px; color: var(--wink-dim); font-size: 12.5px; }
+  .row-filter .muted { font-size: 12px; }
+  .row-control { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: none; min-width: var(--control-width, 108px); }
+  .irow > .btn { flex: none; }
+
+  /* Crypto: an integration that does not answer the coin's rules says so beside Make default. */
+  .row-idle { margin-right: 2px; }
+  /* Accounts: the built-in Account's place in a private window that holds no row of it, and how to change that. */
+  .irow.unavailable .row-health { flex-basis: 260px; }
+  .unavailable-how { margin: 8px 2px 0; }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--wink-off); }
+  .dot.ok { background: var(--wok); }
+  .dot.warn { background: var(--wwarn); }
+  .dot.danger { background: var(--wdanger); }
+
+  .empty-key { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px dashed var(--wborder); border-radius: var(--wradius); color: var(--wink-dim); font-size: 14px; }
+
+  .origin-link { color: var(--waccent-text); }
+
+  /* Health: a card for each integration that is not working. */
+  .health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }
+  .kept-card .card-state { flex-wrap: nowrap; align-items: flex-start; }
+  .kept-card .card-state .dot { margin-top: 7px; }
+  .kept-card .card-words { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
+  .kept-card .card-confirm { margin: 8px 0 0; color: var(--wink-dim); font-size: 13px; line-height: 1.45; }
+  .health-copies { margin-top: 24px; }
+  .health-copies-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+  .health-copies-list { margin: 6px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+  .health-done { margin-top: 18px; color: var(--wink); font-size: 14px; overflow-wrap: anywhere; }
+  .health-cards { list-style: none; display: grid; gap: 10px; margin: 18px 0 0; padding: 0; }
+  .health-card { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .health-card .row-tile { flex: none; }
+  .card-main { display: grid; gap: 6px; min-width: 0; flex: 1 1 auto; }
+  .card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .card-name { color: var(--wink-strong); font-weight: 600; overflow-wrap: anywhere; }
+  .card-type { font-size: 12.5px; }
+  .card-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+  .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  /* The card of a list kept as it is says a paragraph: the dot stays at the first line, beside the words. */
+  .health-card.kept .card-state { flex-wrap: nowrap; align-items: flex-start; }
+  .health-card.kept .dot { margin-top: 6px; }
+  /* The files of a list kept as it is: where each is, and the two buttons that take the person out of it. */
+  .blocked-files { list-style: none; display: grid; gap: 10px; margin: 4px 0 0; padding: 0; }
+  .blocked-file { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--wborder); font-size: 14px; }
+  .blocked-file p { margin: 0; overflow-wrap: anywhere; }
+  .blocked-file code { font-size: 13px; }
+  .blocked-file-confirm { color: var(--wink-strong); }
+  /* The files a new list set aside, below the cards: kept, and listed. */
+  .set-aside { display: grid; gap: 8px; margin-top: 26px; }
+  .set-aside-title { margin: 0; font-size: 15px; font-weight: 600; }
+  .set-aside p { margin: 0; font-size: 14px; }
+  .set-aside .blocked-files { margin-top: 2px; }
+
+  /* Add from a site, top right. */
+  .add-from-site { display: grid; justify-items: end; gap: 6px; }
+  .add-from-site[hidden], .add-form[hidden], .add-from-site .btn[hidden] { display: none; }
+  .add-form { display: flex; align-items: center; gap: 8px; }
+  .add-form .text { width: 260px; max-width: 100%; }
+  .add-message { max-width: 360px; color: var(--wdanger-text); font-size: 13px; text-align: right; }
+  .add-message:empty { display: none; }
+
+  @media (max-width: 900px) {
+    .integrations-head { flex-direction: column; }
+    .add-from-site { justify-items: start; }
+    .add-message { text-align: left; }
+  }
+  /* The cells beside the name take about 554 px, so below 1100 px the name column would collapse: the status goes under the name from here. */
+  @media (max-width: 1100px) {
+    .irow { flex-wrap: wrap; row-gap: 6px; }
+    .row-main { flex-basis: 40%; }
+    .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }
+  }
+  /* A reason too long for the status column reads on a line of its own under the name, as every row does in a narrow window. */
+  .irow:has(> .row-health.long) { flex-wrap: wrap; row-gap: 6px; }
+  .irow:has(> .row-health.long) > .row-main { flex-basis: 40%; }
+  .irow > .row-health.long { flex-basis: 100%; order: 5; padding-left: 4px; }
+
+  .dashboard-choice-wrap { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .dashboard-choice { margin: 0; padding: 0; border: none; min-width: 0; }
+  .dashboard-choice-legend { padding: 0; margin-bottom: 6px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; }
+  .dashboard-choice-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; color: var(--wink-strong); font-size: 14px; overflow-wrap: anywhere; }
+  .dashboard-choice-off { color: var(--wdanger-text); font-size: 12.5px; }
+
+  /* Sheets */
+  .engine-sheet { margin: 12px 0 0; }
+  .engine-sheet-words { margin: 0; color: var(--wink-strong); }
+  .engine-sheet .sheet-note { margin: 0; }
+  .sheet-message { margin: 0; color: var(--wdanger-text); font-size: 13px; overflow-wrap: anywhere; }
+  .sheet-message:empty { display: none; }
+}

@@ -8,13 +8,14 @@ import { FILE_CALL_METHODS, createFileLine } from './file-calls.js'
 import type { RateLimiter } from './token-bucket.js'
 
 /**
- * Calls on a socket the origin already holds, and `net.cancel` (which frees a pending dial and so must never wait
- * behind the control budget the dials it cancels drew on): no grant to consult, no new resource.
+ * Calls on a socket, a stream or a worker the origin already holds (the next read of a stream it opened, `use.next`, included), and `net.cancel` and
+ * `use.cancel` (which free a pending dial, call or stream and so must never wait behind the control budget the requests they cancel
+ * drew on): no grant to consult, no new resource.
  */
 const HANDLE_IO_METHODS: ReadonlySet<string> = new Set<ControlMethod>([
   // Waits for a change in a watched folder, however long, so it is no file call that takes a turn.
   'fs.watchNext',
-  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'
+  'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel', 'use.next', 'use.cancel'
 ])
 
 export interface ControlLimiter extends RateLimiter {

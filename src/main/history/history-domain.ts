@@ -9,6 +9,15 @@ import { packEntries } from './history-pack.js'
 import type { HistoryService } from './history-service.js'
 import type { HistoryOrder } from './history-store.js'
 
+/**
+ * The addresses that wear a badge on the page's mark, as the installed integrations make them: the schemes an installed protocol serves
+ * (`mynet`) and the top-level domains a name resolver answers (`.eth`, as the resolver writes it).
+ */
+export interface HistoryBadges {
+  readonly schemes: readonly string[]
+  readonly domains: readonly string[]
+}
+
 interface HistoryRequest {
   readonly type?: unknown
   readonly search?: unknown
@@ -32,8 +41,8 @@ function cursorFrom (value: unknown): { lastVisit: number, id: number } | undefi
   return Number.isFinite(lastVisit) && Number.isInteger(id) ? { lastVisit: lastVisit as number, id: id as number } : undefined
 }
 
-/** Without `actions` the domain answers only what needs no window: a page's own rows, never a tab. */
-export function historyDomain (history: HistoryService, actions?: HistoryActionDeps): InternalDomain {
+/** Without `actions` the domain answers only what needs no window: a page's own rows, never a tab. `badges` reads the installed integrations at each list. */
+export function historyDomain (history: HistoryService, actions?: HistoryActionDeps, badges: () => HistoryBadges = () => ({ schemes: [], domains: [] })): InternalDomain {
   return {
     pages: ['history'],
     handle: (command, caller) => {
@@ -52,9 +61,9 @@ export function historyDomain (history: HistoryService, actions?: HistoryActionD
           // Most visited and by title have no cursor: the page pages through them by offset.
           if (order !== undefined && order !== 'recent') {
             const offset = Number.isFinite(request.offset) ? Math.trunc(request.offset as number) : undefined
-            return { ...packEntries(history.listOrdered({ ...query, order, ...(offset === undefined ? {} : { offset }) })), status: history.status() }
+            return { ...packEntries(history.listOrdered({ ...query, order, ...(offset === undefined ? {} : { offset }) })), status: history.status(), badges: badges() }
           }
-          return { ...packEntries(history.list({ ...query, ...(after === undefined ? {} : { after }) })), status: history.status() }
+          return { ...packEntries(history.list({ ...query, ...(after === undefined ? {} : { after }) })), status: history.status(), badges: badges() }
         }
         case 'remove':
           if (Number.isInteger(request.id)) history.remove(request.id as number)

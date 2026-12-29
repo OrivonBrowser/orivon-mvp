@@ -19,7 +19,6 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- A native wallet is on the way.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
@@ -41,8 +40,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 - DDOC anchored in DNS.
 - A reading list, address autofill, and a device chooser for WebUSB.
 - Identity export and backup.
-- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md))
-  and Nostr identity as `window.nostr`.
+- Ideas, not scheduled: a BitTorrent streaming app ([`planning/torrent-app.md`](planning/torrent-app.md)).
 - Full nodes such as Bitcoin Core running as sites.
 
 ## Non-goals

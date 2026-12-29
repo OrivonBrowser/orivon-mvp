@@ -41,7 +41,7 @@ export interface SuggestDeps {
 
 const isLoopback = (host: string): boolean => host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
 
-/** The endpoints are fixed in the program, https; a loopback http address exists only for a test build's own seam. */
+/** An endpoint is https, with `%s` where the text goes; a loopback http address exists only for a test build's own seam. Which hosts the main process may reach is `suggest-net.ts`'s question. */
 export function isAllowedEndpoint (template: string): boolean {
   if (!template.includes('%s')) return false
   try {

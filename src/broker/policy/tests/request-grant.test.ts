@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decideGrantRequest, isCapabilityKind } from '../request-grant.js'
 import type { Manifest } from '../../../contracts/index.js'
+import { integrationPrincipal } from '../principal.js'
 
 // app.requestGrant's own security shape: "resolves false if
 // declined OR NOT DECLARED" -- this suite is the "not declared" half, and
@@ -131,6 +132,18 @@ describe('decideGrantRequest -- a request may never declare a shape the manifest
     expect(decideGrantRequest(manifest, 'udp.send', ['*:53'])).toEqual({ allowed: false, patterns: [] })
   })
 
+  it('allows udp.send.lan only where the manifest declares it, and never a port it could not declare', () => {
+    const internet = manifestWith({ net: { udp: { send: ['*:*'] } } })
+    expect(decideGrantRequest(internet, 'udp.send.lan', undefined)).toEqual({ allowed: false, patterns: [] })
+    expect(decideGrantRequest(internet, 'udp.send.lan', ['*'])).toEqual({ allowed: false, patterns: [] })
+    const both = manifestWith({ net: { udp: { send: ['*:*'], sendLan: ['*'] } } })
+    expect(decideGrantRequest(both, 'udp.send.lan', undefined)).toEqual({ allowed: true, patterns: ['*'] })
+    expect(decideGrantRequest(both, 'udp.send.lan', ['5683'])).toEqual({ allowed: true, patterns: ['5683'] })
+    for (const pattern of ['53', '5351', '1-65535', '*:*', 'lan']) expect(decideGrantRequest(both, 'udp.send.lan', [pattern]), pattern).toEqual({ allowed: false, patterns: [] })
+    const onePort = manifestWith({ net: { udp: { sendLan: ['5683'] } } })
+    expect(decideGrantRequest(onePort, 'udp.send.lan', ['*'])).toEqual({ allowed: false, patterns: [] })
+  })
+
   it('does not touch tcp.listen.*/udp.bind.* -- bare port ranges have no host and no equivalent gap', () => {
     const manifest = manifestWith({ net: { tcp: { listen: { network: ['6881-6889'] } } } })
     const decision = decideGrantRequest(manifest, 'tcp.listen.network', ['6881-6889'])
@@ -199,5 +212,33 @@ describe('isCapabilityKind', () => {
   // a persisted web.context grant vanish on restore.
   it('accepting web.context here is independent of decideGrantRequest refusing it', () => {
     expect(isCapabilityKind('web.context')).toBe(true)
+  })
+})
+
+// `tcp.router` is a kind only an integration holds: a site has no door that opens a port on the router, so a grant of it would only change the source port of its connections
+// under a question that promises a port on the router. A holder that is named and is not an integration is refused it whatever the manifest declares.
+describe('decideGrantRequest -- a kind only an integration holds', () => {
+  const declared = manifestWith({ net: { tcp: { router: ['49152-65151'] } } })
+  const NODE = integrationPrincipal('https://nodes.example', 'node') ?? ''
+
+  it('refuses a site the router ports its manifest declares, and creates nothing', () => {
+    expect(decideGrantRequest(declared, 'tcp.router', undefined, 'https://app.example')).toEqual({ allowed: false, patterns: [] })
+    expect(decideGrantRequest(declared, 'tcp.router', ['49152-49200'], 'https://app.example')).toEqual({ allowed: false, patterns: [] })
+  })
+
+  it.each(['internal:browser', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'not a principal', ''])('refuses %j the same way', (holder) => {
+    expect(decideGrantRequest(declared, 'tcp.router', undefined, holder)).toEqual({ allowed: false, patterns: [] })
+  })
+
+  it('grants an integration exactly what its declaration lists, and a narrower request, and still refuses a wider one', () => {
+    expect(decideGrantRequest(declared, 'tcp.router', undefined, NODE)).toEqual({ allowed: true, patterns: ['49152-65151'] })
+    expect(decideGrantRequest(declared, 'tcp.router', ['50000'], NODE)).toEqual({ allowed: true, patterns: ['50000'] })
+    expect(decideGrantRequest(declared, 'tcp.router', ['1024-65535'], NODE)).toEqual({ allowed: false, patterns: [] })
+  })
+
+  it('leaves every other kind to the manifest for a site, and a caller that names no holder to the manifest alone', () => {
+    const manifest = manifestWith({ net: { tcp: { connect: ['api.example.com:443'], router: ['49152-65151'] } } })
+    expect(decideGrantRequest(manifest, 'tcp.connect', undefined, 'https://app.example')).toEqual({ allowed: true, patterns: ['api.example.com:443'] })
+    expect(decideGrantRequest(manifest, 'tcp.router', undefined)).toEqual({ allowed: true, patterns: ['49152-65151'] })
   })
 })

@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { FileStat } from '../../../contracts/handles.js'
+import { SURFACE_BUILDERS } from '../main-world-install.js'
 import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, tick, installOrivon, installerSource } from './main-world-socket.test-helpers.js'
 
 // test:changed reads src/preload/ src/contracts/
@@ -22,6 +23,8 @@ describe('installOrivon', () => {
     const orivon = asPage(target.orivon) as Record<string, unknown>
     expect(orivon.version).toBe(0)
     expect(typeof (orivon.app as Record<string, unknown>).manifest).toBe('function')
+    // The REAL target.orivon, never asPage's copy (test-helpers.ts's own asPage doc).
+    expect((target.orivon as { site: unknown }).site).toBe((target.orivon as { app: unknown }).app)
     expect(typeof (orivon.fs as Record<string, unknown>).readFile).toBe('function')
     expect(typeof (orivon.id as Record<string, unknown>).publicKey).toBe('function')
     expect(typeof (orivon.id as Record<string, unknown>).sign).toBe('function')
@@ -470,6 +473,7 @@ describe('installOrivon', () => {
     // Nested groups are frozen too, not just the top-level object.
     expect(Object.isFrozen(orivon.net)).toBe(true)
     expect(Object.isFrozen((target.orivon as { app: unknown }).app)).toBe(true)
+    expect(Object.isFrozen((target.orivon as { site: unknown }).site)).toBe(true)
     expect(Object.isFrozen((target.orivon as { fs: unknown }).fs)).toBe(true)
   })
 
@@ -584,11 +588,9 @@ describe('installOrivon', () => {
   })
 
   it('P-F6: the SHIPPED bundle\'s installers have no free identifier, not just the per-module transform\'s copy', () => {
-    const builtPath = resolve(process.cwd(), 'out/preload/app.js')
-    if (isStale(builtPath)) execSync('npm run build', { stdio: 'ignore' })
-    const bundled = readFileSync(builtPath, 'utf8')
+    const bundled = builtAppPreload()
 
-    const names = ['installSurfaceErrors', 'installSurfaceSockets', 'installSurfaceFiles', 'installSurfaceAttribution', 'installOrivon']
+    const names = [...SURFACE_BUILDERS.map((install) => install.name), 'installOrivon']
     const source = names.map((name) => extractFunctionSource(bundled, name)).join('\n')
 
     // `new Function` here runs code extracted from THIS REPO'S OWN build
@@ -603,17 +605,17 @@ describe('installOrivon', () => {
     // actually RUN them -- not just eyeball the text -- so a free identifier
     // anywhere in their nested closures surfaces as a real ReferenceError, the
     // same way it would in the page.
-    const [errors, sockets, files, attribution, last] = names.map((name) => new Function(
+    const rebuilt = names.map((name) => new Function(
       'ReadableStream', 'WritableStream', 'ByteLengthQueuingStrategy',
-      `"use strict";\n${extractFunctionSource(bundled, name)}\nreturn ${name};`
+      `${extractFunctionSource(bundled, name)}\nreturn ${name};`
     )(ReadableStream, WritableStream, ByteLengthQueuingStrategy) as (...args: unknown[]) => void)
     expect(source).not.toMatch(/\brequire\s*\(/)
 
     const result = fakeSocketBridgeResult()
     const target: Record<string, unknown> = {}
     expect(() => {
-      for (const install of [errors, sockets, files, attribution]) install?.(LIMITS, target)
-      last?.(fakeBridge(result), LIMITS, target)
+      for (const install of rebuilt.slice(0, -1)) install(LIMITS, target)
+      rebuilt.at(-1)?.(fakeBridge(result), LIMITS, target)
     }).not.toThrow()
 
     const orivon = asPage(target.orivon) as { net: { connect: (opts: unknown) => Promise<{ readable: unknown, writable: unknown }> } }
@@ -621,6 +623,38 @@ describe('installOrivon', () => {
       expect(socket.readable).toBeInstanceOf(ReadableStream)
       expect(socket.writable).toBeInstanceOf(WritableStream)
     })
+  }, INLINE_BUILD_TIMEOUT_MS)
+
+  it('every installer the preload serialises is strict in the shipped bundle', () => {
+    const bundled = builtAppPreload()
+    for (const name of [
+      ...SURFACE_BUILDERS.map((install) => install.name), 'installOrivon', 'installLanguageModel', 'installPageDoors',
+      'installRoutedWire', 'installRoutedDial', 'installRoutedCore', 'installRoutedEvents', 'installFetchRoute', 'installXhrResponse',
+      'installXhrRoute', 'installEventSourceRoute', 'installWebSocketFrames', 'installWebSocketRoute', 'installChildrenBridge',
+      'installAppBadge', 'wrapInMainWorld', 'wrapNotificationFocus', 'wrapPrompt', 'installInMainWorld', 'wrapQuery', 'wrapRequestAdapter'
+    ]) {
+      const source = extractFunctionSource(bundled, name)
+      const body = source.indexOf('{', findMatching(source, source.indexOf('('), '(', ')'))
+      expect(source.slice(body + 1).trimStart(), name).toMatch(/^["']use strict["']/)
+    }
+  }, INLINE_BUILD_TIMEOUT_MS)
+
+  it('a function window.orivon calls cannot see which function called it', () => {
+    const bundled = builtAppPreload()
+    const installers = [...SURFACE_BUILDERS.map((install) => install.name), 'installOrivon']
+    // As executeInMainWorld runs it: each from its text alone, with no outer 'use strict'.
+    const built = installers.map((name) => new Function(`${extractFunctionSource(bundled, name)}\nreturn ${name};`)() as (...args: unknown[]) => void) // eslint-disable-line no-new-func
+    const seen: unknown[] = []
+    // A sloppy function, so reading `.caller` answers: null when the caller is strict.
+    const appManifest = new Function('seen', 'return function appManifest () { seen.push(appManifest.caller); return new Promise(function () {}) }')(seen) as () => Promise<unknown> // eslint-disable-line no-new-func
+    const target: Record<string, unknown> = {}
+    for (const install of built.slice(0, -1)) install(LIMITS, target)
+    built.at(-1)?.({ ...fakeBridge(fakeSocketBridgeResult()), appManifest }, LIMITS, target)
+
+    const orivon = asPage(target.orivon) as { app: { manifest: () => Promise<unknown> } }
+    void orivon.app.manifest()
+
+    expect(seen).toEqual([null])
   }, INLINE_BUILD_TIMEOUT_MS)
 })
 
@@ -649,6 +683,12 @@ function isStale (builtPath: string): boolean {
       .filter((name) => name.endsWith('.ts') && !name.includes('tests/'))
       .some((name) => statSync(join(full, name)).mtimeMs > builtAt)
   })
+}
+
+function builtAppPreload (): string {
+  const builtPath = resolve(process.cwd(), 'out/preload/app.js')
+  if (isStale(builtPath)) execSync('npm run build', { stdio: 'ignore' })
+  return readFileSync(builtPath, 'utf8')
 }
 
 /** Finds `functionName`'s full declaration text in `source` by brace/paren balancing -- a regex alone cannot find the body's opening brace past a default-parameter expression that itself contains `{}` (installOrivon's own `target = ... ? {} : window`). */

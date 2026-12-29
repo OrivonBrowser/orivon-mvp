@@ -3,7 +3,7 @@
 // covers a given URL. Reuses readExtensionManifest's hostPermissions
 // extraction (broker/policy/extension-manifest.ts) so a loaded extension's
 // runtime manifest (`event.extension.manifest`, read here as `unknown`
-// since it arrives through a vendored library's own type) is parsed the
+// since it arrives untyped) is parsed the
 // same way an install-time one is, then matched with Chrome's own
 // match-pattern grammar (broker/policy/extension-host-patterns.ts).
 //
@@ -12,12 +12,14 @@
 // extension inject a script there, not call a host-gated API.
 //
 // No electron import: this file is a thin, pure-ish adapter between the
-// two policy modules above and the vendored setters' own `unknown`-typed
+// two policy modules above and the policy questions' own `unknown`-typed
 // manifest parameter, so it needs none of Electron's own runtime.
 
 import { matchesAnyHostPattern } from '../../broker/policy/extension-host-patterns.js'
 import { readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import { grantedHostRule, revokedHostRule } from './granted-host-rule.js'
+import { siteAccessHostRule } from './site-access-host-rule.js'
+import { isWebStoreUrl } from './web-request/visibility.js'
 
 /** True when `manifest` (an extension's own loaded manifest.json) declares
  * the plain API permission `name` in its top-level `permissions` array --
@@ -30,9 +32,21 @@ export function hasApiPermission (manifest: unknown, name: string): boolean {
   return Array.isArray(permissions) && permissions.includes(name)
 }
 
+/** A page of an extension other than `extensionId`: no pattern or grant reaches one, as in Chrome. With no id, any
+ * extension's page is another's. */
+function isAnotherExtensionsPage (url: string | undefined, extensionId?: string): boolean {
+  if (typeof url !== 'string') return false
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'chrome-extension:' && parsed.hostname !== extensionId
+  } catch {
+    return false
+  }
+}
+
 /** `patterns` (an extension's explicit host permissions, already read out of its manifest) cover `url`. */
 function patternsCover (patterns: readonly string[], url: string | undefined): boolean {
-  if (url === undefined) return false
+  if (typeof url !== 'string') return false
   // No extension ever gets file access, so file: is never covered here --
   // README.md's "allowFileAccess is never true" entry has why.
   if (url.startsWith('file:')) return false
@@ -45,7 +59,7 @@ function patternsCover (patterns: readonly string[], url: string | undefined): b
  * cookie with no resolvable URL yet (a still-loading tab, a malformed
  * cookie domain) carries nothing a host pattern could cover. */
 export function hasHostAccess (manifest: unknown, url: string | undefined): boolean {
-  if (url === undefined || url.startsWith('file:')) return false
+  if (url === undefined || url.startsWith('file:') || isAnotherExtensionsPage(url)) return false
   const result = readExtensionManifest(manifest)
   if (!result.ok) return false
   return patternsCover(result.facts.hostPermissions, url)
@@ -68,6 +82,7 @@ export interface HostAccessQuestion { readonly extensionId: string, readonly url
 export type HostAccessRule = (question: HostAccessQuestion) => boolean | undefined
 
 export const HOST_ACCESS_RULES: ReadonlyArray<HostAccessRule> = [
+  siteAccessHostRule,
   grantedHostRule,
   revokedHostRule
 ]
@@ -76,6 +91,7 @@ export const HOST_ACCESS_RULES: ReadonlyArray<HostAccessRule> = [
  * for a caller that already holds the extension's host permissions: a request
  * path asks this per URL and reads the manifest once, not once per question. */
 export function hostAccessForPatterns (extensionId: string, hostPermissions: readonly string[], url: string | undefined, tabId?: number): boolean {
+  if (isAnotherExtensionsPage(url, extensionId)) return false
   for (const rule of HOST_ACCESS_RULES) {
     const answer = rule({ extensionId, url, tabId })
     if (answer !== undefined) return answer
@@ -94,4 +110,10 @@ export function hostAccessFor (extensionId: string, manifest: unknown, url: stri
 /** `hasApiOrHostAccess` through `hostAccessFor`. */
 export function apiOrHostAccessFor (extensionId: string, manifest: unknown, apiPermission: string, url: string | undefined, tabId?: number): boolean {
   return hasApiPermission(manifest, apiPermission) || hostAccessFor(extensionId, manifest, url, tabId)
+}
+
+/** Whether `chrome.tabs.insertCSS` may style the document at `url`: host access, and never the web store's pages, which
+ * no extension may rewrite (Orivon applies the sheet itself, so Chromium's own refusal does not run). */
+export function mayInsertCss (extensionId: string, manifest: unknown, url: string | undefined, tabId?: number): boolean {
+  return url !== undefined && !isWebStoreUrl(url) && hostAccessFor(extensionId, manifest, url, tabId)
 }

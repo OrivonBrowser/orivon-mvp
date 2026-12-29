@@ -97,6 +97,9 @@ vi.mock('electron', () => ({
 }))
 
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
+// Its fake pages have no session to hold a header handler on.
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage }))
 vi.mock('../../../loader/electron/serve.js', () => ({
   isOriginServedFromCacheSync: (origin: string) => served.has(origin)
 }))
@@ -110,7 +113,7 @@ const fakeBounds = { x: 0, y: 0, width: 800, height: 600 }
 
 function managerWith (registered: Set<string>): InstanceType<typeof TabManager> {
   const known = (origin: string): boolean => registered.has(origin)
-  const ctx = { broker: { dropOrigin: async () => {}, app: { isRegisteredSync: known, hasGrantsSync: (origin: string) => served.has(origin) && known(origin) } } } as unknown as SubsystemContext
+  const ctx = { broker: { dropOrigin: async () => {}, endVisit: async () => {}, app: { isRegisteredSync: known, hasGrantsSync: (origin: string) => served.has(origin) && known(origin) } } } as unknown as SubsystemContext
   return new TabManager(fakeContentView as never, () => fakeBounds, vi.fn(), 'http://localhost:5999/newtab/', ctx)
 }
 
@@ -262,15 +265,19 @@ describe('a swap across partitions keeps the list on the tab', () => {
     expect(manager.getState().tabs[0]?.canGoBack).toBe(true)
 
     manager.back(id)
-    const back = createdViews[2] as RecordedView
+    // The site's own view was kept when the tab entered the app, and Back gives it back.
+    const back = site
+    expect(manager.activeWebContents()).toBe(site.webContents)
     expect(back.webContents.loadURL).toHaveBeenLastCalledWith('https://site.example/b')
     expect(partitionOf(back)).toBeUndefined()
     expect(manager.getState().tabs[0]?.canGoForward).toBe(true)
-    commit(back, ['https://site.example/b'], 0)
+    // It still holds the pages it had and the blank one it was kept on, and is left holding the page it returns to alone.
+    commit(back, ['https://site.example/a', 'https://site.example/b', 'about:blank', 'https://site.example/b'], 3)
+    expect(back.webContents.navigationHistory.entries).toEqual([page('https://site.example/b')])
 
     // The page before is in the same session: it loads in the same view, which then holds it alone.
     manager.back(id)
-    expect(createdViews).toHaveLength(3)
+    expect(createdViews).toHaveLength(2)
     expect(back.webContents.loadURL).toHaveBeenLastCalledWith('https://site.example/a')
     commit(back, ['https://site.example/b', 'https://site.example/a'], 1)
     expect(back.webContents.navigationHistory.entries).toEqual([page('https://site.example/a')])
@@ -279,7 +286,7 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.forward(id)
     commit(back, ['https://site.example/a', 'https://site.example/b'], 1)
     manager.forward(id)
-    expect(createdViews).toHaveLength(3)
+    expect(createdViews).toHaveLength(2)
     expect(manager.activeWebContents()).toBe(app.webContents)
     expect(app.webContents.loadURL).toHaveBeenLastCalledWith(`${APP}/start`)
     commit(app, [`${APP}/start`, 'about:blank', `${APP}/start`], 2)
@@ -295,8 +302,8 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.navigate(id, `${APP}/start`)
     commit(createdViews[1] as RecordedView, [`${APP}/start`], 0)
     manager.back(id)
-    const back = createdViews[2] as RecordedView
-    commit(back, ['https://site.example/b'], 0)
+    const back = createdViews[0] as RecordedView
+    commit(back, ['https://site.example/a', 'https://site.example/b', 'about:blank', 'https://site.example/b'], 3)
 
     // Back to a, in the same view; the page asks "Leave this page?" and the person stays: the load never commits.
     back.webContents.loadURL.mockRejectedValueOnce(new Error('ERR_ABORTED (-3)'))
@@ -317,12 +324,27 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.navigate(id, `${APP}/start`)
     commit(createdViews[1] as RecordedView, [`${APP}/start`], 0)
     manager.back(id)
-    const back = createdViews[2] as RecordedView
-    commit(back, ['https://site.example/a'], 0)
+    const back = createdViews[0] as RecordedView
+    commit(back, ['https://site.example/a', 'about:blank', 'https://site.example/a'], 2)
     expect(manager.getState().tabs[0]?.canGoForward).toBe(true)
 
     commit(back, ['https://site.example/a', 'https://site.example/c'], 1)
     expect(manager.getState().tabs[0]?.canGoForward).toBe(false)
+  })
+})
+
+describe('a page\'s navigation that committed before the tab moved', () => {
+  it('is loaded again taking the cookies the page\'s own load would', () => {
+    const registered = new Set<string>()
+    const manager = managerWith(registered)
+    manager.createTab('https://news.example/')
+    const oldView = createdViews[0] as RecordedView
+    const event = { url: `${APP}/`, isMainFrame: true, defaultPrevented: false, initiator: { url: 'https://news.example/', parent: null }, preventDefault: vi.fn() }
+    oldView.webContents.emit('will-navigate', event)
+    registered.add(APP)
+    loadForPage.mockClear()
+    oldView.webContents.emit('did-navigate', {}, `${APP}/`)
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(createdViews[1]?.webContents, 'https://news.example/', `${APP}/`)
   })
 })
 

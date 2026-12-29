@@ -39,6 +39,11 @@ describe('actionMenuTemplate', () => {
     expect(openSidePanel).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves Remove out for an extension that cannot be removed, and keeps every other entry in place', () => {
+    const template = actionMenuTemplate(input({ remove: undefined }))
+    expect(template.map((item) => ('label' in item ? item.label : item.type))).toEqual(['Alpha', 'separator', 'Options', 'Unpin from Toolbar', 'Manage Extension'])
+  })
+
   it('runs the effect each entry was given', () => {
     const effects = { openOptions: vi.fn(), togglePin: vi.fn(), manage: vi.fn(), remove: vi.fn() }
     const template = actionMenuTemplate(input(effects))

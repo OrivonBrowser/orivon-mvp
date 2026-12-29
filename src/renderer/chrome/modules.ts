@@ -11,6 +11,7 @@ import { createCluster } from './cluster.js'
 import { createExtensionsButton } from './extensions-button.js'
 import { createDownloadsButton } from './downloads-button.js'
 import { createHomeButton } from './home-button.js'
+import { createIntegrationChip } from './integration-chip.js'
 import { createMacWindowButtons } from './mac-window-buttons.js'
 import { createNavigation } from './navigation.js'
 import { createPanes } from './panes.js'
@@ -22,6 +23,7 @@ import { createPromptAnchor } from './prompt-anchor.js'
 import { createReaderButton } from './reader-button.js'
 import { createSearchMode } from './search-mode.js'
 import { createSharingChip } from './sharing-chip.js'
+import { createAiAgentButton } from './ai-agent-button.js'
 import { createSidePanelButton } from './side-panel-button.js'
 import { createSiteAccessChip } from './site-access-chip.js'
 import { createSiteBadges } from './site-badges.js'
@@ -33,6 +35,7 @@ import { decorateTabSleeping } from './tab-sleeping.js'
 import { createTabSearchButton } from './tab-search-button.js'
 import { createTabStrip } from './tab-strip.js'
 import { createTunnelButton } from './tunnel-button.js'
+import { createWalletButton } from './wallet-button.js'
 
 const panes = createPanes()
 
@@ -58,6 +61,7 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createSearchMode(),
   createHomeButton(),
   createSiteBadges(),
+  createIntegrationChip(),
   createTunnelButton(),
   createSiteAccessChip(),
   createSharingChip(),
@@ -71,6 +75,8 @@ export const CHROME_MODULES: readonly ChromeModule[] = [
   createCluster(),
   createExtensionsButton(),
   createDownloadsButton(),
+  createWalletButton(),
+  createAiAgentButton(),
   createSidePanelButton(),
   createBookmarkStar(),
   createBookmarksBar(),

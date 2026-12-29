@@ -1,8 +1,8 @@
-import { mkdirSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { mkdirSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { isLocalFileKey, localFileKey } from '../../broker/policy/origin.js'
+import { isLocalFileKey } from '../../broker/policy/origin.js'
 
 const FILE_VERSION = 1
 
@@ -93,9 +93,27 @@ export function isUnrecordedLocalFile (key: string): boolean {
   return isLocalFileKey(key) && !isRecordedLocalFile(key)
 }
 
-/** Whether `path`, a file-system path, is a recorded file: what a download or a saved page must not be named after. */
-export function isRecordedLocalPath (path: string): boolean {
+/** A path with its folder's links followed and, where the file system takes no account of case or Unicode form, both folded. */
+function samePathForm (path: string, platform: NodeJS.Platform): string {
+  let found = path
+  try {
+    found = join(realpathSync.native(dirname(path)), basename(path))
+  } catch {
+    // A folder that is not there has no links to follow.
+  }
+  return platform === 'win32' || platform === 'darwin' ? found.normalize('NFC').toLowerCase() : found
+}
+
+/** Whether `path`, a file-system path, is a recorded file: what a download or a saved page must not be named after. The
+ * paths are compared, not the keys, since two keys (or a key and a path) may spell one file differently. */
+export function isRecordedLocalPath (path: string, platform: NodeJS.Platform = process.platform): boolean {
   if (installed === undefined) return false
-  const key = localFileKey(pathToFileURL(path).href)
-  return key !== null && installed.has(key)
+  const wanted = samePathForm(path, platform)
+  return installed.list().some((key) => {
+    try {
+      return samePathForm(fileURLToPath(key), platform) === wanted
+    } catch {
+      return false
+    }
+  })
 }

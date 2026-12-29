@@ -52,6 +52,16 @@ describe('wrapSandboxedPreloadBody', () => {
     expect(moduleObject.exports).toEqual({ ok: true })
   })
 
+  it('wraps the integration host\'s chunk too: it runs in a hidden host, with the same sandboxed loader', () => {
+    const plugin = wrapSandboxedPreloadBody()
+    const rendered = (plugin.renderChunk as (code: string, chunk: unknown, options: unknown) => { code: string, map: null })
+      .call({}, REDECLARING_CHUNK, { name: 'integration-host' }, {})
+    expect(() => compileFunction(rendered.code, SANDBOXED_PRELOAD_PARAMS)).not.toThrow()
+    const component = (plugin.renderChunk as (code: string, chunk: unknown, options: unknown) => { code: string, map: null })
+      .call({}, REDECLARING_CHUNK, { name: 'integration-component-host' }, {})
+    expect(() => compileFunction(component.code, SANDBOXED_PRELOAD_PARAMS)).not.toThrow()
+  })
+
   it('leaves every other preload\'s chunk untouched', () => {
     const plugin = wrapSandboxedPreloadBody()
     const rendered = (plugin.renderChunk as (code: string, chunk: unknown, options: unknown) => unknown)

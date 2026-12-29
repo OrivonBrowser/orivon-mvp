@@ -8,12 +8,13 @@ export interface MetricInput {
   readonly type: string
   /** Percent of one core, or null for the first reading, which Electron reports as 0. */
   readonly cpu: number | null
+  /** The process's own memory (`../diagnostics/process-memory.ts`). */
   readonly memoryKb: number
   readonly name?: string | undefined
   readonly serviceName?: string | undefined
 }
 
-export type ContentsKind = 'tab' | 'app' | 'extension' | 'internal' | 'overlay' | 'shell'
+export type ContentsKind = 'tab' | 'app' | 'extension' | 'internal' | 'overlay' | 'shell' | 'integration'
 
 /** A page main can name: a tab, an extension's page, one of Orivon's own views. */
 export interface ContentsInput {
@@ -25,7 +26,7 @@ export interface ContentsInput {
   readonly favicon?: string | null | undefined
 }
 
-export type TaskKind = 'browser' | 'gpu' | 'tab' | 'app' | 'extension' | 'utility' | 'internal' | 'overlay' | 'shell' | 'other'
+export type TaskKind = 'browser' | 'gpu' | 'tab' | 'app' | 'extension' | 'utility' | 'internal' | 'overlay' | 'shell' | 'integration' | 'other'
 
 export interface TaskChild {
   readonly key: string
@@ -51,7 +52,7 @@ export interface TaskTotals {
 }
 
 /** Which page names a shared process: a person's own page before Orivon's. */
-const PRECEDENCE: readonly ContentsKind[] = ['tab', 'app', 'extension', 'internal', 'overlay', 'shell']
+const PRECEDENCE: readonly ContentsKind[] = ['tab', 'app', 'extension', 'internal', 'overlay', 'shell', 'integration']
 
 /** Only a person's own pages: a service process or an extension's page belongs to Orivon, and ending one takes every tab's requests or a subsystem with it. */
 const ENDABLE_KINDS: ReadonlySet<ContentsKind> = new Set(['tab', 'app'])
@@ -61,12 +62,13 @@ export const NEW_TAB_NAME = 'New tab'
 export function labelFor (kind: TaskKind, name: string): string {
   switch (kind) {
     case 'tab': return `Tab: ${name === '' ? NEW_TAB_NAME : name}`
-    case 'app': return `App: ${name}`
+    case 'app': return `Site: ${name}`
     case 'extension': return `Extension: ${name}`
     case 'internal': return `Internal page: ${name}`
     case 'utility': return `Utility: ${name}`
     case 'overlay': return 'Overlay'
     case 'shell': return 'Orivon window'
+    case 'integration': return 'Integrations'
     case 'browser': return 'Browser'
     case 'gpu': return 'GPU process'
     case 'other': return name === '' ? 'Other' : name
@@ -155,6 +157,13 @@ export function totalsOf (rows: readonly TaskRow[]): TaskTotals {
     }
   }
   return { memoryKb, cpu: cpuKnown ? cpu : null }
+}
+
+/** What the page is answered: the rows, their sum, and what the memory figure is on this system. */
+export interface TasksReading {
+  readonly rows: TaskRow[]
+  readonly totals: TaskTotals
+  readonly memoryNote: string
 }
 
 /** Whether the process `pid` may be ended: it is in the fresh rows, and of a kind that can be. */

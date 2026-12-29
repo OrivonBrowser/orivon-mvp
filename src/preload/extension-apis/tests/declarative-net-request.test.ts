@@ -3,7 +3,7 @@ import { ExtensionDNRLimits } from '../../../../vendor/firefox-dnr/src/dnr-limit
 import { declarativeNetRequestApi } from '../declarative-net-request.js'
 import type { DnrActionType, DnrDomainType, DnrModifyHeaderOperation, DnrRequestMethod, DnrResourceType, DnrRuleCondition } from '../../../main/extensions/dnr/types.js'
 
-/** What the entry defines on `chrome.declarativeNetRequest`, rebuilt from its source text as the library runs it. */
+/** What the entry defines on `chrome.declarativeNetRequest`, rebuilt from its source text as the preload runs it. */
 function defined (base: object | undefined = { getDynamicRules: 'method' }): Record<string, unknown> {
   const rebuilt = new Function(`return (${declarativeNetRequestApi.toString()})`)() as () => void
   let result: Record<string, unknown> = {}
@@ -16,7 +16,7 @@ function defined (base: object | undefined = { getDynamicRules: 'method' }): Rec
 const values = (value: unknown): string[] => Object.values(value as Record<string, string>).sort()
 
 describe('chrome.declarativeNetRequest constants', () => {
-  it('keeps the library\'s own methods', () => {
+  it('keeps the object\'s own methods', () => {
     expect(defined().getDynamicRules).toBe('method')
   })
 

@@ -11,15 +11,24 @@ import { createServer as createNetServer, type AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
+import { recordedOutcome, siteRows } from '../integrations/preinstalled-support.js'
+import { PREINSTALLED_SITES } from '../../src/packages/preinstalled.js'
+import { originOf } from '../../src/main/integrations/install-entry-points.js'
+import { IPFS_PACKET } from '../../src/packages/ipfs/listing.js'
 import { privacyNotice } from '../../scripts/build/bundles/privacy-notice-plugin.js'
 import { shimEsbuild, shimTypeScript } from '../../scripts/build/shim-package.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
-import { INTERNAL_PAGES } from '../../src/main/pages/internal-pages.js'
+import { NOBODY_WORDS } from '../../src/renderer/pages/integrations/nodes-model.js'
+import { INTERNAL_PAGES, hostOf } from '../../src/main/pages/internal-pages.js'
 import type { InternalPageId } from '../../src/main/pages/internal-pages.js'
 
 const TEST_TIMEOUT_MS = 60_000
+
+/** The package page shows a package only at `/GUI/<name>`, and only a package whose page the build does not already hold elsewhere: the IPFS package, whose packet's manifest names the page of its own (a built-in package of the table, the wallet, opens as the page that shows it). */
+const PACKAGE_WITH_PAGE = `orivon.${IPFS_PACKET.name}`
 
 let devServer: ViteDevServer
 let devUrl: string
@@ -97,11 +106,11 @@ function watchForCspViolations (app: ElectronApplication, violations: string[]):
   })
 }
 
-async function launched (extraArgs: readonly string[] = []): Promise<{ app: ElectronApplication, chrome: Page, cspViolations: string[] }> {
+async function launched (extraArgs: readonly string[] = [], env: Record<string, string> = {}): Promise<{ app: ElectronApplication, chrome: Page, cspViolations: string[] }> {
   const cspViolations: string[] = []
   const app = await launchElectron({
     args: [HERMETIC_RESOLVER, ...extraArgs],
-    env: { ELECTRON_RENDERER_URL: devUrl, ORIVON_DEV_ORIGINS: '1' },
+    env: { ELECTRON_RENDERER_URL: devUrl, ORIVON_DEV_ORIGINS: '1', ...env },
     // From the app's first window on: the launch no longer returns before the chrome has drawn.
     onLaunch: (launchedApp) => { watchForCspViolations(launchedApp, cspViolations) }
   })
@@ -129,10 +138,14 @@ it('opens each of settings, history and profiles with real content, in dev mode,
   const { app, chrome, cspViolations } = await launched()
   try {
     const pages = INTERNAL_PAGES.filter((id): id is Exclude<InternalPageId, 'private'> => id !== 'private')
+    // Where a page is opened when its root shows nothing of its own.
+    const openAt: Partial<Record<InternalPageId, string>> = { 'package-gui': `/GUI/${PACKAGE_WITH_PAGE}` }
     for (const page of pages) {
-      await openInternal(chrome, page)
-      expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(`orivon://${page}`))), `${page} did not open`).toBe(true)
-      const opened = app.windows().find((w) => w.url().startsWith(`orivon://${page}`)) as Page
+      await openInternal(chrome, page, openAt[page])
+      // A page served under another place's name (the package page, under `integrations`) carries that host.
+      const address = `orivon://${hostOf(page)}`
+      expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(address))), `${page} did not open`).toBe(true)
+      const opened = app.windows().find((w) => w.url().startsWith(address)) as Page
       expect(await rendersRealContent(opened), `${page} rendered no real content`).toBe(true)
     }
     // The HMR client's own connect attempt is async right after load; give
@@ -143,6 +156,22 @@ it('opens each of settings, history and profiles with real content, in dev mode,
     await closeElectron(app)
   }
 }, TEST_TIMEOUT_MS)
+
+it('a dev run adds the sites the build lists at its first start, with no question, as any other run does', async () => {
+  const { app } = await launched([], { ORIVON_TEST_PREINSTALLED_SITES: 'list' })
+  try {
+    const userData = profileDirOf(app) as string
+    expect(PREINSTALLED_SITES.length, 'the build lists no site').toBeGreaterThan(0)
+    for (const site of PREINSTALLED_SITES) {
+      const origin = originOf(site)
+      expect(await waitFor(() => recordedOutcome(userData, origin) === 'installed', 120_000), `${site.folder}: ${String(recordedOutcome(userData, origin))}`).toBe(true)
+      const ids = siteRows(userData, origin).map((row) => row.id)
+      for (const id of site.ids) expect(ids, `${site.folder}: a row for ${id}`).toContain(`${origin}#${id}`)
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, 180_000)
 
 it('renders a deep link into settings (orivon://settings/privacy), not a blank page', async () => {
   const { app, chrome } = await launched()
@@ -169,6 +198,32 @@ it('a private window\'s first page renders real content, in dev mode', async () 
     expect(await rendersRealContent(priv)).toBe(true)
     await new Promise((r) => setTimeout(r, 500))
     expect(cspViolations).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('draws the real mark beside every built-in search engine and network node under the dev server, the letter tile for none', async () => {
+  const { app, chrome } = await launched()
+  try {
+    for (const place of ['/type/search', '/type/network-node']) {
+      const page = await openIntegrations(app, chrome, place)
+      // The Nodes page draws one code's providers at a time beside the list of codes, each line of which wears the mark of the code's provider.
+      // A code nobody provides is no node: its line wears the letter tile of its name, by design.
+      const codes = await page.locator('.code-key').allTextContents()
+      const tiles = async (): Promise<Array<{ readonly name: string, readonly drawn: boolean }>> =>
+        await page.locator('.irow, .code-line').evaluateAll((rows, nobody) => rows.filter((row) => row.querySelector('.code-answer')?.textContent !== nobody).map((row) => {
+          const tile = row.querySelector('.row-tile, .code-tile')
+          return { name: row.querySelector('.row-name, .code-title')?.textContent?.trim() ?? '', drawn: tile instanceof HTMLImageElement && tile.complete && tile.naturalWidth > 0 }
+        }), NOBODY_WORDS)
+      const seen: Array<{ readonly name: string, readonly drawn: boolean }> = []
+      for (const code of codes.length === 0 ? [undefined] : codes) {
+        if (code !== undefined) await chooseCode(page, code)
+        expect(await waitFor(async () => (await tiles()).every((tile) => tile.drawn), 15_000), `${place} ${code ?? ''}: ${JSON.stringify(await tiles())}`).toBe(true)
+        seen.push(...await tiles())
+      }
+      expect(seen.length, place).toBeGreaterThan(2)
+    }
   } finally {
     await closeElectron(app)
   }

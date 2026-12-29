@@ -10,7 +10,7 @@ import type { PageWay, TunnelKind } from '../route/route-state.js'
 const announced = new Set<Session>()
 /** A session an installer failed on stays refused: running the installers again would put some of them on it twice. */
 const failed = new Map<Session, AggregateError>()
-/** The tunnel of each session that belongs to a tunnel profile (Nym's or the proxy's): what the verifier is told of the requests made in them. */
+/** The tunnel of each session that belongs to a tunnel profile (an installed tunnel's, the proxy's or the shared installed key's): what the verifier is told of the requests made in them. */
 const tunnelProfiles = new WeakMap<Session, TunnelKind>()
 /** The session name of each profile session announced (`persist:tunnel-profile`, `direct-profile-memory`, ...). */
 const partitions = new WeakMap<Session, string>()

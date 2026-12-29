@@ -42,7 +42,7 @@ import { createServer, type Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, evaluateRetrying, findChrome, findViewShowing, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import type { BundleEntry } from '../../src/broker/policy/bundle-hash.js'
@@ -197,7 +197,7 @@ it(
         )
         if (!registerOutcome.hookPresent) throw new Error('dev-serve hook missing -- was this built via npm run test:e2e?')
 
-        const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         check('the shell reaches its launch-time window count', windowsReady)
 
         const chrome = findChrome(app)
@@ -312,7 +312,7 @@ it(
       try {
         ({ app } = await launchWithFixtureServed())
 
-        const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         check('the shell reaches its launch-time window count', windowsReady)
 
         const chrome = findChrome(app)
@@ -416,7 +416,7 @@ it(
       try {
         ({ app } = await launchWithFixtureServed())
 
-        const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         check('the shell reaches its launch-time window count', windowsReady)
 
         const chrome = findChrome(app)

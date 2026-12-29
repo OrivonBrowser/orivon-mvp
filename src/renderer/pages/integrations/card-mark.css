@@ -1,0 +1,18 @@
+/* The Web3 mark of a package, on its card (shelf and list of every package) and in the hero of its Info page, and of each integration in that page's list: beside the name, wrapping under it only when the name
+   leaves no room. The mark is drawn by ../shared/web3-marks.css; this places it. A card's cover and the hero are dark in both themes, so in the light theme the mark
+   stands on the plate it is designed for (ink dark enough for a light surface), and in the dark theme on the cover itself. */
+.integrations-body {
+  .pwo-cn1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 7px; }
+  .pwo-cn1 .pwo-cname { min-width: 0; margin: 0; }
+  .pwo-wm { display: inline-flex; flex: none; border-radius: 999px; background: var(--pwo-panel); }
+  .pwo-wm[hidden] { display: none; }
+
+  @media (prefers-color-scheme: dark) {
+    .pwo-wm { background: transparent; }
+  }
+
+  /* An integration's own mark in the Info page's list, beside its name, on the card's surface and so with no plate. */
+  .pwo-itn { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+  .pwo-mm { display: inline-flex; flex: none; }
+  .pwo-mm[hidden] { display: none; }
+}

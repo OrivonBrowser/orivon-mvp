@@ -1,17 +1,14 @@
 // A chosen address, a shared port, a port to leave from and multicast, asked by the way of the page that calls: a page in a
-// tunnel gets none of them, and a page of the same website beside it none that would tell what the tunnel hides.
-// docs/architecture/egress.md has the rows.
+// tunnel gets none of them, a page of the same website beside it none that would tell what the tunnel hides, and an
+// integration behind the system's proxy none that its stand-in socket does not hold. docs/architecture/egress.md has the rows.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Datagram } from '../../contracts/index.js'
 import type { BoundMulticast, Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { createBroker } from '../index.js'
+import { failure, http, NODE, via, world } from '../system-proxy/tests/integration-ways.test-helpers.js'
 import { APP, baseDeps, manifestWith, okListenedServer, okSecureSocket, okSocket, okUdpSocket } from './index.test-helpers.js'
 import { recordedRoute } from './net-route.test-helpers.js'
-
-/** The error a call that must fail rejects with. */
-const failure = async (call: Promise<unknown>): Promise<{ code: string, platformCode?: string, message: string }> =>
-  await call.then(() => { throw new Error('the call was carried out') }, (error: { code: string, platformCode?: string, message: string }) => error)
 
 const HERE = '192.168.1.20'
 const NOT_HERE = '192.168.1.21'
@@ -98,17 +95,6 @@ describe('a page in a tunnel', () => {
   })
 })
 
-describe('the calls that only ask', () => {
-  it('tell a page in a tunnel no address of this computer, and ask this computer\'s DNS servers nothing for it', async () => {
-    const asked: string[] = []
-    const { broker } = await website({ dns: { where: () => ({ kind: 'system' }), systemServers: () => { asked.push('servers'); return ['192.0.2.53'] }, post: async () => { asked.push('post'); return new Uint8Array() }, servesName: () => false } })
-    expect(await broker.net.localAddresses(APP, 'in')).toEqual([])
-    expect((await failure(broker.net.resolve(APP, { hostname: 'example.com', type: 'A' }, 'in'))).code).toBe('denied')
-    expect(asked).toEqual([])
-    expect((await broker.net.localAddresses(APP, 'out')).map(({ address }) => address)).toEqual([HERE])
-  })
-})
-
 describe('a page of the website in no tunnel', () => {
   it('joins and sends nothing once a tunnel comes to its own way, however its socket was opened', async () => {
     const { route } = recordedRoute()
@@ -148,5 +134,33 @@ describe('a page of the website in no tunnel', () => {
     expect(log).toEqual([])
     shown = false
     await expect(socket.joinGroup?.(GROUP)).resolves.toBeUndefined()
+  })
+})
+
+describe('an integration', () => {
+  it('behind the system\'s proxy opens no chosen address and shares no port: its stand-in holds neither', async () => {
+    const bind = vi.fn(async () => okUdpSocket())
+    const w = await world(via(http(1)), { deps: { bind, interfaces: () => TABLE } })
+    await w.broker.grant(NODE, 'udp.discovery', [])
+    for (const opts of [{ port: 5000, address: HERE }, { port: 5000, address: NOT_HERE }, { port: 5353, reuseAddress: true }]) {
+      expect((await failure(w.broker.net.udpBind(NODE, { scope: 'network', ...opts }))).code).toBe('denied')
+    }
+    const standIn = await w.broker.net.udpBind(NODE, { port: 5000, scope: 'network' })
+    expect((await failure(standIn.joinGroup?.(GROUP) ?? Promise.resolve())).code).toBe('denied')
+    expect(await standIn.send(toGroup())).toEqual({ sent: false, code: 'denied' })
+    expect(bind).not.toHaveBeenCalled()
+  })
+
+  it('loses a socket that holds a group when its own grant is withdrawn, as a site does', async () => {
+    const log: string[] = []
+    const w = await world({ kind: 'direct' }, { deps: { bind: async () => okUdpSocket({ multicast: multicastInto(log) }), interfaces: () => TABLE, proxyConfigured: async () => false } })
+    w.applies = false
+    await w.broker.grant(NODE, 'udp.discovery', [])
+    const socket = await w.broker.net.udpBind(NODE, { port: 5000, scope: 'network' })
+    await socket.joinGroup?.(GROUP)
+    expect(log).toEqual([`join ${GROUP}`])
+    const ended = socket.closed.then(() => 'closed', (error: { code: string }) => error.code)
+    await w.broker.revoke(NODE, (await w.broker.app.grants(NODE)).find(({ capability }) => capability === 'udp.discovery')?.id ?? '')
+    expect(await ended).toBe('revoked')
   })
 })

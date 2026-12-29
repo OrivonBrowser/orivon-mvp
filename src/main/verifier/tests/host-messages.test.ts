@@ -1,85 +1,561 @@
-import { describe, expect, it } from 'vitest'
-import { isFromHost, isHostReplyValue } from '../host-messages.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ADDRESSES } from '../../../protocols/address.js'
+import { creditsUnknownResolver, isFromHost, isHostReplyValue, isNameRecord, refusesVersion } from '../host-messages.js'
+import { MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../../../protocols/verifier-host/protocol.js'
+import { clampServedFrom } from '../../../protocols/verifier-host/provenance-limits.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+import { referenceCid } from '../../../packages/swarm/library/reference.js'
 
-describe('isFromHost name-scheme', () => {
-  it.each([
-    ['swarm.eth', 'bzz'],
-    ['sub.name.eth', 'ipfs']
-  ])('accepts %s under %s', (host, scheme) => {
-    expect(isFromHost({ type: 'name-scheme', host, scheme })).toBe(true)
+/** Content, a key and a Swarm reference as their record types spell them: a pointer is held to those forms. */
+const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+const SWARM = referenceCid('ab'.repeat(32))
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+
+describe('isFromHost source-held for a page of a claimed scheme', () => {
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+
+  // A page an integration serves is never held, so no notice names a claim's handle.
+  it('refuses the handle of the row that claims the scheme', () => {
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    expect(isFromHost({ type: 'source-held', host: 'hello.fixproto.orivon', row: 'p0123456789ab', server: 'Fixture protocol', navigation: true })).toBe(false)
+  })
+})
+
+describe('isFromHost code-wait', () => {
+  const wait = { type: 'code-wait', id: 3, code: 'NAMES_0_1', onBehalfOf: 'load of bisq.eth', state: 'start' }
+
+  it.each(['start', 'end'])('accepts a %s', (state) => {
+    expect(isFromHost({ ...wait, state })).toBe(true)
+  })
+
+  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('accepts a wait on the names code %s', (code) => {
+    expect(isFromHost({ ...wait, code })).toBe(true)
   })
 
   it.each([
-    ['not a .eth name', { host: 'example.com', scheme: 'bzz' }],
-    ['an address host', { host: 'bafy.bzz.orivon', scheme: 'bzz' }],
-    ['a name spelled in capitals', { host: 'Swarm.eth', scheme: 'bzz' }],
-    ['a trailing dot', { host: 'swarm.eth.', scheme: 'bzz' }],
-    ['a scheme no protocol serves', { host: 'swarm.eth', scheme: 'gopher' }],
-    ['a scheme with its separator', { host: 'swarm.eth', scheme: 'bzz://' }],
-    ['no scheme', { host: 'swarm.eth' }],
-    ['a host that is not a string', { host: 5, scheme: 'bzz' }]
+    ['a code the host does not wait on', { code: 'IPFS_0_1' }],
+    ['the Ethereum read-only code, which is not a code the host waits on', { code: 'ETH_NET_0_1_READONLY' }],
+    ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a fetch for a host with a capital or a slash', { onBehalfOf: 'fetch for Evil.example/x' }],
+    ['a fetch for no host', { onBehalfOf: 'fetch for ' }],
+    ['a fetch for a host past 253 characters', { onBehalfOf: `fetch for ${'a'.repeat(254)}` }],
+    ['a load of a name with a space', { onBehalfOf: 'load of a b.eth' }],
+    ['a load of nothing', { onBehalfOf: 'load of ' }],
+    ['a load of a name with a bidi override', { onBehalfOf: 'load of a\u202eb.eth' }],
+    ['a load of a name outside the punycode spelling', { onBehalfOf: 'load of Bisq.eth' }],
+    ['a name past the longest a host name may be', { onBehalfOf: `load of ${'a'.repeat(254)}` }],
+    ['a state that is neither', { state: 'middle' }],
+    ['an id that is not a count', { id: -1 }],
+    ['an id that is not a number', { id: '3' }]
   ])('refuses %s', (_what, fields) => {
-    expect(isFromHost({ type: 'name-scheme', ...fields })).toBe(false)
+    expect(isFromHost({ ...wait, ...fields })).toBe(false)
+  })
+})
+
+describe('isFromHost code-call, for the lane a call serves', () => {
+  const call = { type: 'code-call', id: 3, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], deadlineMs: 5_000, onBehalfOf: 'load of site.fixturens', provider: 'a1b2c3' }
+
+  it('accepts a call with no lane, as it always was, and a call in the page lane', () => {
+    expect(isFromHost(call)).toBe(true)
+    expect(isFromHost({ ...call, lane: 'page' })).toBe(true)
+  })
+
+  it('refuses a call over the Ethereum read-only code, with the handle of a node or of a resolver, in the page lane or out of it', () => {
+    const read = { ...call, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth' }
+    expect(isFromHost(read)).toBe(false)
+    expect(isFromHost({ ...read, lane: 'page' })).toBe(false)
+    expect(isFromHost({ ...read, provider: 'r1' })).toBe(false)
+  })
+
+  it.each([
+    ['another word', 'urgent'],
+    ['the word in another case', 'Page'],
+    ['a number', 1],
+    ['true', true],
+    ['null', null],
+    ['an object', { lane: 'page' }]
+  ])('refuses a lane that is %s', (_what, lane) => {
+    expect(isFromHost({ ...call, lane })).toBe(false)
+  })
+
+  it('accepts a call that says it is for a read made for no tab, or that says it is not, and one that says nothing', () => {
+    expect(isFromHost(call)).toBe(true)
+    expect(isFromHost({ ...call, background: true })).toBe(true)
+    expect(isFromHost({ ...call, background: false })).toBe(true)
+    expect(isFromHost({ ...call, lane: 'page', background: false })).toBe(true)
+  })
+
+  it('refuses a call that is both in the page lane and for a read made for no tab', () => {
+    expect(isFromHost({ ...call, lane: 'page', background: true })).toBe(false)
+  })
+
+  it.each([
+    ['a word', 'true'],
+    ['a number', 1],
+    ['null', null],
+    ['an object', { background: true }],
+    ['a list', [true]]
+  ])('refuses a call whose background mark is %s', (_what, background) => {
+    expect(isFromHost({ ...call, background })).toBe(false)
+  })
+})
+
+describe('isFromHost gather-call', () => {
+  const KEY = 'k'.repeat(43)
+  const ask = (call: Record<string, unknown>, over: Record<string, unknown> = {}): Record<string, unknown> =>
+    ({ type: 'gather-call', id: 4, row: 'https://source.example#arw', onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, call, ...over })
+  const mount = { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY }
+  const read = { fn: 'read', value: 'A'.repeat(43), mountId: 'm1', path: '/index.html', offset: 0, length: 1024 }
+
+  it.each([
+    ['a mount', mount],
+    ['a read', read],
+    ['a read of the largest range', { ...read, length: 1024 * 1024 }],
+    ['a report', { fn: 'report', mountId: 'm1' }]
+  ])('accepts %s', (_what, call) => {
+    expect(isFromHost(ask(call))).toBe(true)
+  })
+
+  it.each([
+    ['a mount of a record type no source is asked for', { ...mount, recordType: 'https' }],
+    ['a mount of an IPFS record, whose blocks the host checks and a page would only claim to have', { ...mount, recordType: 'ipfs' }],
+    ['a mount of a Swarm record', { ...mount, recordType: 'bzz' }],
+    ['a mount whose value is not text', { ...mount, value: 5 }],
+    ['a mount whose value is empty', { ...mount, value: '' }],
+    ['a mount whose value is past the longest a record holds', { ...mount, value: 'a'.repeat(2049) }],
+    ['a mount whose space is not the one of the call', { ...mount, partition: 'j'.repeat(43) }],
+    ['a read of a path that is not absolute', { ...read, path: 'index.html' }],
+    ['a read of a path past 1024 characters', { ...read, path: `/${'a'.repeat(1024)}` }],
+    ['a read of no bytes', { ...read, length: 0 }],
+    ['a read past the largest range', { ...read, length: 1024 * 1024 + 1 }],
+    ['a read at a negative offset', { ...read, offset: -1 }],
+    ['a read of a mount id with a space', { ...read, mountId: 'm 1' }],
+    ['a read of a mount id past 64 characters', { ...read, mountId: 'm'.repeat(65) }],
+    ['a report of no mount', { fn: 'report' }],
+    ['a call of another function', { fn: 'fetch', recordType: 'arw', value: 'A'.repeat(43) }],
+    ['no call', undefined]
+  ])('refuses %s', (_what, call) => {
+    expect(isFromHost(ask(call as Record<string, unknown>))).toBe(false)
+  })
+
+  it.each([
+    ['a row that is not a row of the load order', { row: 'not a row' }],
+    ['a party that is not a load', { onBehalfOf: 'the page at https://evil.example' }],
+    ['a space that is not a key', { partition: 'https://bisq.eth' }],
+    ['a space past 64 characters', { partition: 'k'.repeat(65) }],
+    ['no time to answer in', { deadlineMs: 0 }],
+    ['more time than a call may take', { deadlineMs: 60_001 }],
+    ['an id that is not a count', { id: -1 }]
+  ])('refuses %s', (_what, fields) => {
+    expect(isFromHost(ask(read, fields))).toBe(false)
+  })
+
+  it('accepts the calls made for a page\'s fetch, whose party names the page\'s host', () => {
+    for (const call of [mount, read, { fn: 'report', mountId: 'm1' }]) expect(isFromHost(ask(call, { onBehalfOf: 'fetch for app.example' }))).toBe(true)
+  })
+
+  it('accepts the cancel of a call, and refuses one without an id', () => {
+    expect(isFromHost({ type: 'gather-cancel', id: 4 })).toBe(true)
+    expect(isFromHost({ type: 'gather-cancel' })).toBe(false)
   })
 })
 
 describe('isHostReplyValue, for where a site was served from', () => {
-  const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
-  it.each([undefined, { kind: 'node' }, { kind: 'gateways' }, { kind: 'gateways', reason: 'a proxy is configured' }])('accepts %j', (servedFrom) => {
+  it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: `0x${'a'.repeat(40)}:eth` } }])('accepts %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(servedFrom === undefined ? {} : { servedFrom }) })).toBe(true)
   })
 
-  it.each([{ kind: 'elsewhere' }, { kind: 'node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
+  it.each([{ source: 5 }, { source: 'ipfs-node', reason: 5 }, 'node', null, { via: 'p0123456789ab' }, { via: { id: 'p0123456789ab' } }, { via: { id: 5, name: 'x' } }, { via: { id: 'p0123456789ab', name: 'a\u202eb' } }, { via: { id: 'p0123456789ab', name: 'x'.repeat(121) } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: 5 } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: 'x'.repeat(81) } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: '' } }])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
   })
 })
 
-describe('isFromHost status, for how far the computer\'s clock is behind or ahead', () => {
-  const synced = { state: 'synced', block: 1, at: 2 }
+describe('isHostReplyValue, for the source a site was loaded through', () => {
+  const provenance = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
-  it.each([undefined, 0, 90_000, -90_000])('accepts a lead of %j', (clockLeadMs) => {
-    expect(isFromHost({ type: 'status', status: { ...synced, ...(clockLeadMs === undefined ? {} : { clockLeadMs }) } })).toBe(true)
+  it.each([undefined, { id: 'ipfs-node', name: 'IPFS node' }, { id: 'pinning@ipfs', name: 'Pinning gateway' }])('accepts %j', (source) => {
+    expect(isHostReplyValue('mount', { ...provenance, ...(source === undefined ? {} : { source }) })).toBe(true)
   })
 
-  it.each(['x', Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, null])('refuses a lead of %j', (clockLeadMs) => {
-    expect(isFromHost({ type: 'status', status: { ...synced, clockLeadMs } })).toBe(false)
-  })
-})
-
-describe('isFromHost status, for names read from an older block', () => {
-  const synced = { state: 'synced', block: 1, at: 2 }
-
-  it('accepts a whole number of minutes', () => {
-    expect(isFromHost({ type: 'status', status: { ...synced, olderHeadMinutes: 7 } })).toBe(true)
-  })
-
-  it.each(['x', -1, 1.5, null])('refuses %j minutes', (olderHeadMinutes) => {
-    expect(isFromHost({ type: 'status', status: { ...synced, olderHeadMinutes } })).toBe(false)
+  it.each([
+    ['a name past the cap', { id: 'ipfs-node', name: 'n'.repeat(MAX_SOURCE_NAME + 1) }],
+    ['a name with a control character', { id: 'ipfs-node', name: 'IPFS\u202e node' }],
+    ['a name that is not text', { id: 'ipfs-node', name: 5 }],
+    ['no id', { name: 'IPFS node' }],
+    ['a bare string', 'ipfs-node']
+  ])('refuses %s', (_what, source) => {
+    expect(isHostReplyValue('mount', { ...provenance, source })).toBe(false)
   })
 })
 
-describe('isFromHost status, for a failure caused by a missing bootstrap', () => {
-  const failed = { state: 'failed', reason: 'x', retryAt: 1 }
+describe('isHostReplyValue, for a served-from the host clamped', () => {
+  const failed = [{ source: 'ipfs-node', record: 'ipfs' as const, failure: 'unavailable' as const, sourceFault: false, message: 'm'.repeat(MAX_SOURCE_MESSAGE * 3) }]
+  const reply = (servedFrom: unknown): unknown => ({ host: 'a.eth', resolver: 'ens', pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: 1, servedFrom })
 
-  it.each([undefined, true])('accepts bootstrapMissing %j', (bootstrapMissing) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ...(bootstrapMissing === undefined ? {} : { bootstrapMissing }) } })).toBe(true)
-  })
-
-  it.each([false, 'yes', 1, null])('refuses bootstrapMissing %j', (bootstrapMissing) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, bootstrapMissing } })).toBe(false)
+  it('refuses a message past the cap, and accepts it once the host clamps it', () => {
+    expect(isHostReplyValue('mount', reply({ failed }))).toBe(false)
+    expect(isHostReplyValue('mount', reply(clampServedFrom({ failed })))).toBe(true)
   })
 })
 
-describe('isFromHost status, for a failure that is the person\'s servers\'', () => {
-  const failed = { state: 'failed', reason: 'x', retryAt: 1 }
+describe('isHostReplyValue, for the widened record model', () => {
+  const base = { host: 'a.eth', resolver: 'ens', root: { identity: 'cid:bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
+  const onAddress = { via: 'address' }
+  const mount = (fields: Record<string, unknown>): boolean => isHostReplyValue('mount', { ...base, ...fields })
+  const stepWith = (pointer: unknown, extra: Record<string, unknown> = {}): unknown => ({ step: 'contenthash', name: 'a.eth', pointer, provenance: onAddress, ...extra })
 
-  it.each([undefined, true])('accepts ownServersFailed %j', (ownServersFailed) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ...(ownServersFailed === undefined ? {} : { ownServersFailed }) } })).toBe(true)
+  it.each([
+    { kind: 'url', scheme: 'https', url: 'https://example.com/site' },
+    { kind: 'url', scheme: 'http', url: 'http://example.com/' },
+    ipfsContent(CID),
+    swarmContent(SWARM),
+    ipnsKey(KEY),
+    arweaveContent(`${'abc_def-1'.repeat(4)}abc_def`),
+    magnetContent('a'.repeat(40), 1),
+    magnetContent('b'.repeat(64), 2),
+    ethfsFile(`0x${'d'.repeat(40)}`),
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'es-m' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'oeth' },
+    { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` },
+    { kind: 'link', url: 'https://example.com/about' }
+  ])('accepts the pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
   })
 
-  it.each([false, 'yes', 1, null])('refuses ownServersFailed %j', (ownServersFailed) => {
-    expect(isFromHost({ type: 'status', status: { ...failed, ownServersFailed } })).toBe(false)
+  it.each([
+    { kind: 'url', scheme: 'ftp', url: 'ftp://example.com/' },
+    { kind: 'url', scheme: 'https', url: '' },
+    { kind: 'url', scheme: 'https', url: `https://example.com/${'a'.repeat(2100)}` },
+    { kind: 'url', scheme: 'https' },
+    { kind: 'content', type: 'arw', identity: 5 },
+    arweaveContent('a'.repeat(129)),
+    arweaveContent('a'.repeat(42)),
+    { kind: 'url', scheme: 'https', url: 'http://example.com/' },
+    { kind: 'url', scheme: 'https', url: 'not a url' },
+    { kind: 'link', url: 'javascript:alert(1)' },
+    magnetContent('a'.repeat(64), 1),
+    magnetContent('A'.repeat(40), 1),
+    { kind: 'content', type: 'magnet', identity: `btxx:${'a'.repeat(40)}` },
+    { kind: 'content', type: 'magnet' },
+    ethfsFile('d'.repeat(40)),
+    ethfsFile(`0x${'D'.repeat(40)}`),
+    ethfsFile(`0x${'d'.repeat(39)}`),
+    ethfsFile(`0x${'d'.repeat(41)}`),
+    { kind: 'content', type: 'ethfs' },
+    { kind: 'web3', address: `0x${'D'.repeat(40)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(39)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'OETH' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: '' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'a'.repeat(33) },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}` },
+    { kind: 'web3', chain: 'eth' },
+    ...[5, null].map((identity) => ({ kind: 'content', type: 'ethfs', identity })),
+    { kind: 'ddoc-root', bundleHash: '' },
+    { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },
+    { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(129)}` },
+    { kind: 'link', url: 7 },
+    { kind: 'link' },
+    // The pointer kinds one network each had, which no longer exist.
+    { kind: 'ipfs', cid: CID },
+    { kind: 'swarm', cid: SWARM },
+    { kind: 'ipns-key', key: KEY },
+    { kind: 'arweave', id: 'a'.repeat(43) },
+    { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
+    { kind: 'ethfs', pointer: `0x${'d'.repeat(40)}` },
+    // Content is held to the forms its own record type fixes: another type's form, a type that names no content, a type nobody defines, a spelling the form refuses, a path.
+    { kind: 'content', type: 'ipfs', identity: `btih:${'a'.repeat(40)}` },
+    { kind: 'content', type: 'bzz', identity: `cid:${CID}` },
+    { kind: 'content', type: 'arw', identity: `cid:${CID}` },
+    { kind: 'content', type: 'https', identity: `cid:${CID}` },
+    { kind: 'content', type: 'nosuch', identity: `cid:${CID}` },
+    { kind: 'content', type: 7, identity: `cid:${CID}` },
+    { kind: 'content', type: 'ipfs', identity: `cid:${CID.toUpperCase()}` },
+    { kind: 'content', type: 'ipfs', identity: `cid:${CID}/index.html` },
+    { kind: 'content', type: 'ipfs', identity: 'cid:bafy' },
+    { kind: 'content', type: 'ipfs', identity: `cid:${'a'.repeat(200)}` },
+    { kind: 'content', type: 'ipfs', identity: CID },
+    // A key is the canonical key of a type that has keys.
+    { kind: 'key', type: 'ipfs', key: 'k51notakey' },
+    { kind: 'key', type: 'ipfs', key: KEY.toUpperCase() },
+    { kind: 'key', type: 'ipfs', key: `${KEY}/path` },
+    { kind: 'key', type: 'ipfs', key: 'docs.example' },
+    { kind: 'key', type: 'bzz', key: KEY },
+    { kind: 'key', type: 'ipfs', key: 7 },
+    { kind: 'key', key: KEY },
+    // A DNS name is of a type whose records may name one.
+    { kind: 'dnslink', type: 'bzz', domain: 'docs.example' },
+    { kind: 'dnslink', type: 'nosuch', domain: 'docs.example' },
+    { kind: 'dnslink', domain: 'docs.example' }
+  ])('refuses the malformed or oversize pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(false)
+  })
+
+  it.each([
+    dnslinkName('docs.example'),
+    dnslinkName('docs.example', '/ipfs/bafy'),
+    dnslinkName('docs.example', `/ipns/${'a'.repeat(2042)}`),
+    dnslinkName('docs.example', '/arw/abc')
+  ])('accepts the DNSLink pointer %j', (pointer) => {
+    expect(mount({ pointers: [stepWith(pointer)] })).toBe(true)
+  })
+
+  it.each([
+    ['not starting with a slash', 'ipfs/bafy'],
+    ['empty', ''],
+    ['past 2048 characters', `/ipns/${'a'.repeat(2043)}`],
+    ['with a space', '/ipfs/a b'],
+    ['with a bidi override', '/ipfs/a\u202eb'],
+    ['not a string', 5]
+  ])('refuses a DNSLink target %s', (_what, target) => {
+    expect(mount({ pointers: [stepWith({ ...dnslinkName('docs.example'), target })] })).toBe(false)
+  })
+
+  it('accepts the name of the source that followed a DNSLink hop, and refuses one that cannot be shown or is not a string', () => {
+    const hop = { step: 'dnslink', domain: 'docs.example', target: '/ipfs/bafy' }
+    expect(mount({ pointers: [stepWith(ipfsContent(CID)), { ...hop, viaSource: 'Arweave example' }] })).toBe(true)
+    for (const viaSource of ['', 5, 'a'.repeat(200), 'a\u202eb']) {
+      expect(mount({ pointers: [stepWith(ipfsContent(CID)), { ...hop, viaSource }] }), String(viaSource).slice(0, 8)).toBe(false)
+    }
+  })
+
+  it('refuses a hop only one reader follows, a key\'s signed record or a feed\'s signed update, whoever says it', () => {
+    const first = stepWith(ipfsContent(CID))
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'ipns-record', key: 'k51abc', sequence: 7n, target: '/ipfs/bafy', viaSource: 'Arweave example' }] })).toBe(false)
+    expect(mount({ pointers: [first, { step: 'swarm-feed', owner: 'ab'.repeat(20), topic: 'cd'.repeat(32), index: 3n, target: 'bafy' }] })).toBe(false)
+  })
+
+  it('accepts a step that names its record type, and refuses an unknown one', () => {
+    expect(mount({ pointers: [stepWith(ipfsContent(CID), { record: 'ipfs' })] })).toBe(true)
+    expect(mount({ pointers: [stepWith(ipfsContent(CID), { record: 'torrent' })] })).toBe(false)
+  })
+
+  it('accepts a DDOC bundle root and no root, and refuses a malformed root, and a root that names a CID, which only an identity does', () => {
+    expect(mount({ root: { kind: 'ddoc', bundleHash: `sha256:${'d'.repeat(64)}` } })).toBe(true)
+    expect(mount({ root: { kind: 'ddoc', bundleHash: 'd'.repeat(64) } })).toBe(false)
+    expect(mount({ root: { kind: 'ddoc' } })).toBe(false)
+    expect(mount({ root: { kind: 'ftp', cid: 'x' } })).toBe(false)
+    expect(mount({ root: { kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+    expect(mount({ root: { kind: 'swarm', cid: 'bafy' } })).toBe(false)
+    const { root: _root, ...withoutRoot } = base
+    expect(isHostReplyValue('mount', withoutRoot)).toBe(true)
+  })
+
+  it('accepts a reported identity as the root, and refuses an empty, oversize, mistyped or doubled one', () => {
+    expect(mount({ root: { identity: `btih:${'0a'.repeat(20)}` } })).toBe(true)
+    expect(mount({ root: { identity: 'a'.repeat(128) } })).toBe(true)
+    expect(mount({ root: { identity: '' } })).toBe(false)
+    expect(mount({ root: { identity: 'a'.repeat(129) } })).toBe(false)
+    expect(mount({ root: { identity: 7 } })).toBe(false)
+    for (const bad of ['btih: x', 'btih:a\nb', 'btih:\u00e9', 'btih:a\u0007b', 'btih:a\rb']) expect(mount({ root: { identity: bad } })).toBe(false)
+    expect(mount({ root: { identity: `btih:${'0a'.repeat(20)}`, kind: 'ipfs', cid: 'bafy' } })).toBe(false)
+  })
+
+  it('accepts an unchecked report, and refuses one without its refusals', () => {
+    expect(mount({ ddoc: { status: 'unchecked', refusals: [] } })).toBe(true)
+    expect(mount({ ddoc: { status: 'unchecked' } })).toBe(false)
+  })
+
+  it('accepts a served-from that names a row, and refuses a malformed one', () => {
+    const failed = { source: 'ipfs-node', record: 'contenthash', failure: 'unavailable', sourceFault: false, message: 'no peers' }
+    expect(mount({ servedFrom: { source: 'https', record: 'https', checks: 'unchecked', failed: [failed] } })).toBe(true)
+    expect(mount({ servedFrom: { source: 'owner', record: 'contenthash', checks: 'verified' } })).toBe(true)
+    expect(mount({ servedFrom: { source: 'https', checks: 'trusted' } })).toBe(false)
+    expect(mount({ servedFrom: { source: 'https', record: 'carrier-pigeon' } })).toBe(false)
+    expect(mount({ servedFrom: { source: 5 } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, failure: 'exploded' }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, sourceFault: 'yes' }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: [{ ...failed, message: 'x'.repeat(2000) }] } })).toBe(false)
+    expect(mount({ servedFrom: { failed: 'none' } })).toBe(false)
+  })
+
+  it('accepts rows, and refuses a malformed one', () => {
+    expect(mount({ rows: [{ row: 'owner', record: 'contenthash' }, { row: 'ipfs-gateways', record: 'ipfs' }] })).toBe(true)
+    expect(mount({ rows: [{ row: 'owner' }] })).toBe(false)
+    expect(mount({ rows: [{ row: 'owner', record: 'nope' }] })).toBe(false)
+    expect(mount({ rows: 'owner' })).toBe(false)
+  })
+
+  it('accepts the report of a cross-check, within its caps, and refuses a malformed one', () => {
+    expect(mount({ crossCheck: { compared: 0, differed: [] } })).toBe(true)
+    expect(mount({ crossCheck: { with: 'swarm-node', compared: 12, differed: [{ path: '/app.js' }], failed: 'it has no /x.js' } })).toBe(true)
+    expect(mount({ crossCheck: { with: 'swarm-node', compared: MAX_CROSS_CHECKS, differed: Array.from({ length: MAX_CROSS_CHECK_DIFFERED }, (_, i) => ({ path: `/f${String(i)}` })) } })).toBe(true)
+    expect(mount({ crossCheck: 'swarm-node' })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0 } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1.5, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: -1, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: MAX_CROSS_CHECKS + 1, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { with: '', compared: 0, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { with: 'r'.repeat(MAX_SOURCE_ID + 1), compared: 0, differed: [] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: Array.from({ length: MAX_CROSS_CHECK_DIFFERED + 1 }, (_, i) => ({ path: `/f${String(i)}` })) } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: '' }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: `/${'a'.repeat(MAX_CROSS_CHECK_PATH)}` }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: [{ path: '/a\u202eb' }] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 1, differed: ['/app.js'] } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0, differed: [], failed: 'x'.repeat(MAX_SOURCE_MESSAGE + 1) } })).toBe(false)
+    expect(mount({ crossCheck: { compared: 0, differed: [], failed: 5 } })).toBe(false)
+  })
+})
+
+describe('isNameRecord', () => {
+  const record = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(CID), provenance: { via: 'integration', provider: 'Fixture names', proven: false } }
+
+  it('accepts a record with and without a key', () => {
+    expect(isNameRecord(record)).toBe(true)
+    const { key: _key, ...withoutKey } = record
+    expect(isNameRecord({ ...withoutKey, type: 'contenthash' })).toBe(true)
+  })
+
+  it('accepts a DNSLink value record and the DDOC record of the domain itself', () => {
+    const provenance = { via: 'address' }
+    expect(isNameRecord({ type: 'ipfs', key: 'dnslink', pointer: dnslinkName('docs.example', '/ipfs/bafy'), provenance })).toBe(true)
+    expect(isNameRecord({ type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` }, provenance: { via: 'dns', domain: 'docs.example' } })).toBe(true)
+  })
+
+  it('accepts a key of 64 characters and refuses one of 65', () => {
+    expect(isNameRecord({ ...record, key: 'k'.repeat(64) })).toBe(true)
+    expect(isNameRecord({ ...record, key: 'k'.repeat(65) })).toBe(false)
+  })
+
+  it.each([
+    ['the light client that proved the answer', { id: 'helios', provider: 'Helios', proven: true }],
+    ['a node that proved nothing', { id: 'drpc', provider: 'dRPC', proven: false }],
+    ['a node with no name', { id: 'drpc', provider: '', proven: true }],
+    ['a node name past 64 characters', { id: 'drpc', provider: 'n'.repeat(65), proven: true }],
+    ['a node name with a zero-width character', { id: 'drpc', provider: 'dR\u200bPC', proven: true }],
+    ['a node name with a bidi override', { id: 'drpc', provider: 'dRPC\u202e', proven: true }],
+    ['a node with no id', { provider: 'dRPC', proven: true }],
+    ['a node name with a control character', { id: 'drpc', provider: 'dRPC\n', proven: true }],
+    ['a node whose level is not a boolean', { id: 'drpc', provider: 'dRPC', proven: 'yes' }],
+    ['no node', undefined]
+  ])('refuses a chain record with %s: the host reads no Ethereum node, so it has none to give', (_what, answeredBy) => {
+    expect(isNameRecord({ ...record, provenance: { via: 'chain', block: 5, offchain: false, ...(answeredBy === undefined ? {} : { answeredBy }) } })).toBe(false)
+  })
+
+  it('refuses a fixture record in a build that runs no test seam, where no host has fixture names to give', () => {
+    expect(isNameRecord({ ...record, provenance: { via: 'fixture' } })).toBe(false)
+  })
+
+  it.each([{ type: 'torrent' }, { key: 5 }, { pointer: { kind: 'nothing' } }, { provenance: { via: 'rumour' } }])('refuses %j', (fields) => {
+    expect(isNameRecord({ ...record, ...fields })).toBe(false)
+  })
+})
+
+describe('isHostReplyValue, for a read for a principal\'s code', () => {
+  const cid = `b${'a'.repeat(58)}`
+  const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }
+
+  it('accepts a failure of each kind', () => {
+    for (const failure of ['refused', 'unavailable', 'unverifiable', 'not-found', 'limit']) expect(isHostReplyValue('record-fetch', { ok: false, failure, reason: 'why' })).toBe(true)
+  })
+
+  it('accepts what a fetch of a record answers: the bytes, a content type a page may be told, and the identity', () => {
+    const fetched = { ok: true, bytes: new Uint8Array(4), identity: `arw:${'A'.repeat(43)}` }
+    expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
+    expect(isHostReplyValue('record-fetch', { ...fetched, contentType: 'text/plain' })).toBe(true)
+    expect(isHostReplyValue('record-fetch', { ...fetched, servedBy: 'Arweave example' })).toBe(true)
+    expect(isHostReplyValue('record-fetch', failed)).toBe(true)
+  })
+
+  it('refuses a fetch\'s answer without its identity, with a content type a page must not be told, or with bytes past the limit', () => {
+    const fetched = { ok: true, bytes: new Uint8Array(4), identity: `cid:${cid}` }
+    expect(isHostReplyValue('record-fetch', { ok: true, bytes: new Uint8Array(4) })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, identity: 'has a space' })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, identity: 'x'.repeat(129) })).toBe(false)
+    for (const contentType of ['', 'text/\nplain', 'a'.repeat(129), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, contentType }), String(contentType)).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ...fetched, bytes: new Uint8Array(4 * 1024 * 1024 + 1) })).toBe(false)
+    for (const servedBy of ['', 'two\nlines', 'a'.repeat(121), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, servedBy }), String(servedBy)).toBe(false)
+  })
+
+  it('refuses bytes that are not bytes, and a failure with an unknown kind or a reason past the limit', () => {
+    const fetched = { identity: `cid:${cid}` }
+    expect(isHostReplyValue('record-fetch', { ok: true, bytes: 'abc', ...fetched })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: true, ...fetched })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: false, failure: 'weird', reason: 'why' })).toBe(false)
+    expect(isHostReplyValue('record-fetch', { ok: false, failure: 'limit', reason: 'x'.repeat(1025) })).toBe(false)
+    expect(isHostReplyValue('record-fetch', null)).toBe(false)
+  })
+
+  it('takes no reply to a read of IPFS content or of what the node keeps: the host answers neither request, so each is an unknown kind whatever it carries', () => {
+    for (const kind of ['ipfs-get', 'ipfs-pins'] as const) {
+      for (const value of [{ ok: true, bytes: new Uint8Array(4) }, { ok: true, pins: [{ cid }] }, failed, null]) expect(isHostReplyValue(kind as never, value), `${kind} ${JSON.stringify(value)}`).toBe(false)
+    }
+  })
+})
+
+describe('isFromHost, for what the host no longer posts', () => {
+  it('refuses a light client\'s status and a checkpoint: the host runs no light client', () => {
+    expect(isFromHost({ type: 'status', status: { state: 'off' } })).toBe(false)
+    expect(isFromHost({ type: 'checkpoint', root: `0x${'ab'.repeat(32)}`, timestamp: 5 })).toBe(false)
+  })
+})
+
+describe('isNameRecord, for a record an installed resolver said', () => {
+  const said = (provenance: unknown): unknown => ({ type: 'contenthash', pointer: ipfsContent(CID), provenance })
+
+  it('accepts the provenance of a resolver under its own name, proven or not as it said, and at a block that is a whole number', () => {
+    for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }]) expect(isNameRecord(said({ via: 'integration', provider: 'Fixture names', ...proof }))).toBe(true)
+  })
+
+  it.each<[string, unknown]>([
+    ['with no word on proof', { via: 'integration', provider: 'Fixture names' }],
+    ['with a word on proof that is not a boolean', { via: 'integration', provider: 'Fixture names', proven: 'true' }],
+    ...[1.5, -1, '5', 2 ** 53].map((block): [string, unknown] => [`at a block that is no safe whole number (${String(block)})`, { via: 'integration', provider: 'Fixture names', proven: true, block }]),
+    ['proven under the name of the light client', { via: 'integration', provider: 'Helios', proven: true }],
+    ['under the name of the light client', { via: 'integration', provider: 'Helios', proven: false }],
+    ['under a spaced name of the light client', { via: 'integration', provider: 'H e l i o s', proven: false }],
+    ['with no name', { via: 'integration', proven: false }],
+    ['with an empty name', { via: 'integration', provider: '', proven: false }],
+    ['with a name too long to show', { via: 'integration', provider: 'x'.repeat(65), proven: false }],
+    ['with a bidi override in the name', { via: 'integration', provider: 'Fixture\u202e names', proven: false }]
+  ])('refuses a provenance %s', (_what, provenance) => {
+    expect(isNameRecord(said(provenance))).toBe(false)
+  })
+})
+
+describe('isNameRecord, for a record the host says it read from an Ethereum node', () => {
+  const read = (answeredBy: unknown): unknown => ({ type: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'chain', block: 5, offchain: false, answeredBy } })
+
+  it.each([
+    ['the light client under its own id, as having proved it', { id: 'helios', provider: 'Helios', proven: true }],
+    ['a node under its own name', { id: 'n0123456789ab', provider: 'dRPC', proven: false }],
+    ['a node that does not prove its answers under the name of the light client', { id: 'n0123456789ab', provider: 'Helios', proven: false }],
+    ['a node that does not prove its answers under the name of Orivon', { id: 'n0123456789ab', provider: 'Orivon', proven: false }]
+  ])('refuses it, naming %s', (_what, answeredBy) => {
+    expect(isNameRecord(read(answeredBy))).toBe(false)
+  })
+})
+
+describe('creditsUnknownResolver, for a site a host says an installed resolver answered', () => {
+  const site = (provider: string): unknown => ({ host: 'site.fixturens', resolver: 'name-resolver', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: ipfsContent(CID), provenance: { via: 'integration', provider, proven: false } }] })
+  const known = new Set(['Fixture names'])
+
+  it('lets a resolver on the list through, and a site no resolver was credited for', () => {
+    expect(creditsUnknownResolver('mount', site('Fixture names'), known)).toBe(false)
+    expect(creditsUnknownResolver('provenance', null, known)).toBe(false)
+    expect(creditsUnknownResolver('mount', { host: 'a.eth', resolver: 'ens', pointers: [{ step: 'contenthash', provenance: { via: 'chain' } }] }, known)).toBe(false)
+  })
+
+  it.each(['mount', 'provenance'] as const)('refuses a %s credited to a name main did not give', (kind) => {
+    expect(creditsUnknownResolver(kind, site('As Ledger said'), known)).toBe(true)
+    expect(creditsUnknownResolver(kind, site('Fixture names'), new Set())).toBe(true)
+  })
+})
+
+describe('isFromHost, for the messages of a client the host no longer runs', () => {
+  it.each([
+    [{ type: 'gnosis-status', status: { state: 'synced', block: 1, at: 2 } }],
+    [{ type: 'checkpoint-wanted', id: 3, network: 'gnosis' }]
+  ])('refuses %j: Gnosis Chain\'s light client is the Helios package\'s, so the host sends nothing of it', (message) => {
+    expect(isFromHost(message)).toBe(false)
   })
 })
 
@@ -135,26 +611,30 @@ describe('isFromHost, for a question about the addresses of a name', () => {
   })
 })
 
-describe('isFromHost, for what a bug report counts', () => {
-  const server = { role: 'execution', place: 1, answered: 2, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }
+describe('the version of a mount reply', () => {
+  const reply = (version: unknown): unknown => ({ host: 'a.eth', resolver: 'ens', ...(version === undefined ? {} : { version }), pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 })
 
-  it.each([
-    { type: 'eth-servers', servers: [server] },
-    { type: 'eth-page', result: 'opened', ms: 12 },
-    { type: 'eth-page', result: 'name', failure: 'not-synced', ms: 20_004 },
-    { type: 'status', status: { state: 'failed', reason: 'r', code: 'clock-behind', clockLeadMs: 31_000 } }
-  ])('accepts %j', (message) => {
-    expect(isFromHost(message)).toBe(true)
+  it('is refused unless it is short printable text without a space or a quote, and the check that says so is the one the guard uses', () => {
+    for (const version of ['1', 'v1.2.3', 'a'.repeat(128), '0xabc']) {
+      expect(refusesVersion(reply(version)), String(version)).toBe(false)
+      expect(isHostReplyValue('mount', reply(version)), String(version)).toBe(true)
+    }
+    for (const version of ['', 'a'.repeat(129), 'two words', 'a"b', 7, null, { a: 1 }]) {
+      expect(refusesVersion(reply(version)), JSON.stringify(version)).toBe(true)
+      expect(isHostReplyValue('mount', reply(version)), JSON.stringify(version)).toBe(false)
+    }
   })
 
-  it.each([
-    { type: 'eth-servers', servers: [{ ...server, role: 'other' }] },
-    { type: 'eth-servers', servers: [{ ...server, silent: -1 }] },
-    { type: 'eth-page', result: 'elsewhere', ms: 1 },
-    { type: 'eth-page', result: 'name', failure: 'site.eth', ms: 1 },
-    { type: 'eth-page', result: 'opened', ms: 1.5 },
-    { type: 'status', status: { state: 'failed', reason: 'r', code: 'site.eth' } }
-  ])('refuses %j', (message) => {
-    expect(isFromHost(message)).toBe(false)
+  it('is never refused when the reply names none, and a value that is not a reply names no version', () => {
+    expect(refusesVersion(reply(undefined))).toBe(false)
+    expect(refusesVersion(null)).toBe(false)
+    expect(refusesVersion('text')).toBe(false)
+  })
+})
+
+describe('isFromHost and the IPNS floors the host once reported', () => {
+  it('refuses an ipns-sequence message however well formed: the host reports no floor and main keeps none', () => {
+    expect(isFromHost({ type: 'ipns-sequence', key: KEY, sequence: '7' })).toBe(false)
+    expect(isFromHost({ type: 'ipns-sequence', key: 'not-a-key', sequence: 'x' })).toBe(false)
   })
 })

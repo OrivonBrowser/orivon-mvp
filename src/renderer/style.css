@@ -11,6 +11,7 @@
 @import './styles/address-display.css';
 @import './styles/extensions-button.css';
 @import './styles/downloads-button.css';
+@import './styles/wallet-button.css';
 @import './styles/tabstrip.css';
 @import './styles/tab-badges.css';
 @import './styles/tab-marks.css';
@@ -18,6 +19,7 @@
 @import './styles/content-dot.css';
 @import './styles/tunnel-button.css';
 @import './styles/files-chip.css';
+@import './styles/integration-chip.css';
 @import './styles/popups-chip.css';
 @import './styles/search-mode.css';
 @import './styles/sharing-chip.css';
@@ -30,14 +32,7 @@
 @import './styles/toolbar.css';
 @import './styles/bookmarks.css';
 @import './styles/focus.css';
-/* Same-entry import, unlike site-info/style.css's copy of these same
-   tokens/rules below: this file already @imports its other rows the same
-   way, and web3-shield.ts is the one module both this chrome view and the
-   site-info popup build the shield from, so its colours living in one file
-   here (and a literal copy there, matching this codebase's established
-   cross-entry convention -- newtab/style.css's own header) keeps the two
-   surfaces from ever drawing it differently. */
-@import './styles/web3-level.css';
+@import './pages/shared/web3-marks.css';
 
 :root {
   /* Light is DERIVED, not measured -- orivon-browser-v2's light theme is
@@ -108,6 +103,32 @@
 :root { --wshare-mark: #b91c1c; }
 @media (prefers-color-scheme: dark) {
   :root { --wshare-mark: #f87171; }
+}
+
+/* The four risk levels a consent row is drawn at: Low grey, Medium amber, High red, Severe black on red with a stop icon.
+   There is no green: a prompt never says a grant is safe. These are not the Web3 Score's colours (--wlevel1..4), which
+   run from red to green and say how far to trust a site, not how much a grant reaches. */
+:root {
+  --wrisk-low-bg: #e5e7eb;
+  --wrisk-low-fg: #374151;
+  --wrisk-medium-bg: #fde68a;
+  --wrisk-medium-fg: #78350f;
+  --wrisk-high-bg: #fecaca;
+  --wrisk-high-fg: #991b1b;
+  --wrisk-severe-bg: #ef4444;
+  --wrisk-severe-fg: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wrisk-low-bg: #3b3c42;
+    --wrisk-low-fg: #d1d5db;
+    --wrisk-medium-bg: #5b4510;
+    --wrisk-medium-fg: #fcd34d;
+    --wrisk-high-bg: #5c1f1f;
+    --wrisk-high-fg: #fca5a5;
+    --wrisk-severe-bg: #f87171;
+    --wrisk-severe-fg: #000000;
+  }
 }
 
 * { box-sizing: border-box; }

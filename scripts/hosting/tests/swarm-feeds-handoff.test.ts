@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { referenceCid } from '../../../src/protocols/swarm/reference.js'
+import { referenceCid } from '../../../src/packages/swarm/library/reference.js'
 import { readSettings, UsageError } from '../swarm-feeds.mjs'
 import { feedsText, scoreId } from '../swarm-feeds/handoff.mjs'
 import { cid, makeRun } from './swarm-feeds.test-helpers.js'

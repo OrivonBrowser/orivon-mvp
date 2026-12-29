@@ -3,8 +3,9 @@
 // Electron-free over the calls it is handed.
 
 import { isIP } from 'node:net'
-import { isOnionHost } from '../../../broker/route/onion.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import { isIntegrationHost } from '../../../protocols/integration-path-host.js'
+import { isFoundName } from '../found-names.js'
+import type { IsFoundName } from '../found-names.js'
 import { keepResolverOrder } from './addresses.js'
 import { LookupRefusal } from './proxied-lookup.js'
 import type { NameLookup } from './proxied-lookup.js'
@@ -21,12 +22,15 @@ export interface RelayLookupDeps {
   readonly lookup: NameLookup
   /** The addresses this computer gives `host`, for a URL the system sends outside any proxy. A rejection counts as no address. */
   readonly lookupDirect: (host: string) => Promise<readonly string[]>
+  /** Whether a host is a name under a domain found for a proxy or a tunnel integration, which only its carrier looks up: the browser's record unless given. */
+  readonly found?: IsFoundName
 }
 
 export function createRelayLookup (deps: RelayLookupDeps): RelayHostLookup {
+  const found = deps.found ?? isFoundName
   return async (host, url) => {
     const name = host.replace(/^\[(.*)\]$/, '$1')
-    if (isOnionHost(name) || BUILTIN_ADDRESSES.namesServedHost(name)) throw new RelayRefusal('refused')
+    if (found(name) || isIntegrationHost(name)) throw new RelayRefusal('refused')
     if (isIP(name) !== 0) return [name]
     let answer
     try {

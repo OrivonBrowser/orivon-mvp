@@ -26,7 +26,7 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
       try {
         // A download no page started (Retry, `session.downloadURL`) comes with `null`, whatever the typings say: past
         // here, no page is `undefined`, which is what every check downstream looks for.
-        host.downloads.track(item, contents ?? undefined, event)
+        host.downloads.track(item, contents ?? undefined, event, target)
       } catch (error) {
         // A download with no path set would wait for ever, so one the service could not take is refused.
         console.error('[orivon] a download could not be started:', error)
@@ -41,7 +41,8 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
     // A tab is registered just after its contents exist, so whether it is one is asked a moment later.
     // The embed, child and web-context sessions hold no tab and keep their own refusal of downloads.
     setImmediate(() => {
-      if (!contents.isDestroyed() && host.windows.findTab(contents) !== null) attach(contents.session)
+      const found = contents.isDestroyed() ? null : host.windows.findTab(contents)
+      if (found !== null) attach(contents.session)
     })
   })
 }

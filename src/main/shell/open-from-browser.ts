@@ -3,7 +3,8 @@
 // A page's link, `window.open` and an extension never come here: they cannot open a file.
 import { localFileKey } from '../../broker/policy/origin.js'
 import { parseLocalFileInput } from '../browsing/local-file-input.js'
-import type { TabState } from './tab-types.js'
+import { keptRoute } from './held-route.js'
+import type { TabRecord, TabState } from './tab-types.js'
 import type { TabManager } from './tabs.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
@@ -23,10 +24,23 @@ export function openFromBrowser (tabs: Pick<BrowserTabs, 'createTab' | 'openLoca
 }
 
 /**
+ * A new tab at `url` opened from the tab `source`: it keeps that tab's tunnel choice and, for a tab held in a routed
+ * session (`./held-route.ts`), that session, so the address does not leave outside the tunnel. Answers the new tab's id.
+ */
+export function openFromTab (tabs: Pick<TabManager, 'createTab' | 'openBlobTab'>, source: TabRecord | undefined, url: string, active = true): string {
+  const kept = source === undefined ? undefined : keptRoute(source, url)
+  if (kept === undefined) return tabs.createTab(url, active, undefined, source?.tunnelChoice)
+  return tabs.openBlobTab(kept.url, kept.route.partition, active, undefined, source?.tunnelChoice, kept.route)
+}
+
+/**
  * An address that a surface of the tab in front asks for (the pop-ups bubble, the site-info panel) opens in a tab that keeps the
  * tunnel choice of the tab in front, so the new tab's first request leaves by the tunnel of the page it was asked from.
  */
-export function openFromActiveTab (tabs: Pick<TabManager, 'createTab' | 'activeTunnelChoice'>, url: string): string {
+export function openFromActiveTab (tabs: Pick<TabManager, 'createTab' | 'openBlobTab' | 'activeTunnelChoice' | 'record' | 'getState'>, url: string): string {
+  const id = tabs.getState().activeTabId
+  const record = id === null ? undefined : tabs.record(id)
+  if (record !== undefined && keptRoute(record, url) !== undefined) return openFromTab(tabs, record, url)
   return tabs.createTab(url, true, undefined, tabs.activeTunnelChoice())
 }
 

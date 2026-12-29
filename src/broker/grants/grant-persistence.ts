@@ -6,8 +6,9 @@
 // README.md's "what a persisted grant may trust" design note for the full
 // reasoning this file implements.
 
+import { restoredConnectPatterns } from '../policy/ask-connect.js'
 import { decideGrantRequest, isCapabilityKind } from '../policy/request-grant.js'
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey, parsePrincipal } from '../policy/principal.js'
 import { sameOwnPatterns } from '../policy/update.js'
 import type { CapabilityKind, Grant, GrantId, Manifest } from '../../contracts/index.js'
 import type { LedgerStorage, PersistedGrant } from './ledger-storage.js'
@@ -59,9 +60,13 @@ export function hydrateGrants (
     // the seven real CapabilityKind literals -- a hand-edited or tampered
     // file could name anything.
     if (!isCapabilityKind(key)) continue
-    const decision = decideGrantRequest(manifest, key, entry.patterns)
-    if (!decision.allowed) continue
-    restored.set(key, { id: newId(), origin, capability: key, patterns: decision.patterns, grantedAt: entry.grantedAt })
+    const decision = decideGrantRequest(manifest, key, entry.patterns, origin)
+    // An integration that declares `askConnect` holds, beside what it declared, the addresses its person added at use: the one place a
+    // restored grant may exceed the declaration, bounded by `restoredConnectPatterns` to exact host:port patterns. A site never does.
+    const askedAtUse = !decision.allowed && key === 'tcp.connect' && parsePrincipal(origin)?.kind === 'integration' ? restoredConnectPatterns(manifest, entry.patterns) : []
+    if (!decision.allowed && askedAtUse.length === 0) continue
+    const patterns = decision.allowed ? decision.patterns : askedAtUse
+    restored.set(key, { id: newId(), origin, capability: key, patterns, grantedAt: entry.grantedAt })
   }
   return restored
 }
@@ -120,6 +125,25 @@ export function replaceHydratedGrants (
   return superseded
 }
 
+/**
+ * Rewrites `origin`'s stored grants without those `manifest` no longer covers,
+ * once it is the registered one: a grant left on disk would come back, with no
+ * question, under a later manifest that asks for it again. Nothing is written
+ * when nothing was read. A failed write is logged, not thrown: the grant is
+ * already left out of memory, and the next registration tries again.
+ */
+export function dropUnfitting (storage: LedgerStorage | undefined, origin: string, manifest: Manifest, newId: () => GrantId): void {
+  if (storage === undefined || !isPersistableKey(origin)) return
+  const stored = Object.keys(storage.readGrants(origin) ?? {})
+  const kept = hydrateGrants(storage, origin, manifest, newId)
+  if (!stored.some((key) => isCapabilityKind(key) && !kept.has(key))) return
+  try {
+    persistGrants(storage, origin, kept)
+  } catch (error) {
+    console.error('[broker] a grant the manifest no longer covers could not be removed from disk', origin, error)
+  }
+}
+
 /** `GrantLedger`'s live `grants` map, reshaped for `LedgerStorage.writeGrants` -- `id` and `origin` are dropped, since `hydrateGrants` never reads either back. */
 export function grantsToPersist (grants: ReadonlyMap<CapabilityKind, Grant>): Readonly<Record<string, PersistedGrant>> {
   const result: Record<string, PersistedGrant> = {}
@@ -143,6 +167,6 @@ export function persistGrants (
   grants: ReadonlyMap<CapabilityKind, Grant>,
   appName?: string
 ): void {
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   storage.writeGrants(origin, grantsToPersist(grants), appName)
 }

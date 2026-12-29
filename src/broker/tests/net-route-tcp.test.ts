@@ -43,15 +43,15 @@ describe('orivon.net.connect for a routed app', () => {
     const { route, connects } = recordedRoute({ target: echo.port })
     const deps = noLocalNetwork()
     const broker = routedBroker(route, deps)
-    await registerAndGrant(broker, { net: { tcp: { connect: ['onion-like.example:443'] } } }, [['tcp.connect', ['onion-like.example:443']]])
+    await registerAndGrant(broker, { net: { tcp: { connect: ['carried-name.example:443'] } } }, [['tcp.connect', ['carried-name.example:443']]])
 
-    const socket = await broker.net.connect(APP, { host: 'onion-like.example', port: 443 })
+    const socket = await broker.net.connect(APP, { host: 'carried-name.example', port: 443 })
 
-    expect(connects).toEqual([{ host: 'onion-like.example', port: 443 }])
+    expect(connects).toEqual([{ host: 'carried-name.example', port: 443 }])
     expect(deps.resolve).not.toHaveBeenCalled()
     expect(deps.dial).not.toHaveBeenCalled()
     expect(deps.proxyConfigured).not.toHaveBeenCalled()
-    expect(socket.remoteAddress).toBe('onion-like.example')
+    expect(socket.remoteAddress).toBe('carried-name.example')
     expect(socket.remotePort).toBe(443)
 
     await socket.writable.getWriter().write(new Uint8Array([104, 105]))

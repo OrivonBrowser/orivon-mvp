@@ -1,30 +1,32 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { taggedRootOf } from '../answer-headers.js'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
-import { ResolutionError, SiteFileError } from '../../../resolution/records.js'
+import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
-import { IPFS } from '../../../ipfs/descriptor.js'
-import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
+import { IPFS, createIpfsAddressResolvers } from '../../../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
-import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, OWN_READ_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, ROUTE_HEADER } from '../../../../loader/fetch/content-root.js'
-import { ShellRelay } from '../shell-relay.js'
-import { DIRECT_ROUTE } from '../../../route-pace.js'
+import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
-import type { EthPageLoad } from '../../protocol.js'
-import { RoutedSites, Sites } from '../sites.js'
-import { BlockSource } from '../../../ipfs/blockstore.js'
-import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
-import { openPath } from '../../../ipfs/unixfs.js'
+import { SITE_TTL_MS } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
+import { BlockSource } from '../../../../packages/ipfs/library/blockstore.js'
+import { DEFAULT_LIMITS } from '../../../../packages/ipfs/library/limits.js'
+import { openPath } from '../../../../packages/ipfs/library/unixfs.js'
 import { GatewayPool } from '../../../gateways/gateways.js'
-import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
+import { buildDag, fakeGateways } from '../../../../packages/ipfs/library/tests/dag.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { NOT_CONTENT, cidOf, ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -91,22 +93,15 @@ const folder = await buildDag({ 'a.txt': 'first', 'sub/b.txt': 'second' })
 const folderSource = new BlockSource(fakeGateways(folder.blocks).fetch, new GatewayPool(['https://a.gateway'], 4), DEFAULT_LIMITS)
 
 const opened: string[] = []
-/** Whether each open was asked for from behind, in the order of `opened`. */
-const openedBehind: boolean[] = []
 const partitions: string[] = []
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
-  open: async (p, r, signal, behind) => {
+  open: async (p, r, signal) => {
     opened.push(p)
-    openedBehind.push(behind === true)
     if (p === '/file-root') return fileRoot(r)
-    if (p === '/old') return { ...open('/app.js'), size: 0, status: 302, location: '/new?a=rule&b=rule' }
-    if (p === '/named') return { ...open('/app.js'), size: 0, status: 301, location: 'ipfs://somecid/x' }
-    if (p === '/gone') return { ...open('/app.js'), status: 410, rewritten: true }
-    if (p === '/swap') return { ...open('/docs/index.html'), rewritten: true }
-    if (p === '/broken') throw new SiteFileError('_redirects: line 1: missing')
+    if (p === '/own-404') return { ...open('/app.js'), status: 404 }
     if (p === '/slow.html') throw new ResolutionError('unavailable', 'no answer in time')
     if (p === '/off.html') throw Object.assign(new ResolutionError('unavailable', 'the node is off'), { lasting: true })
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
@@ -114,7 +109,28 @@ const site: MountedSite = {
   },
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+/** A source that vouches for no identity of its content: a web server's answer. */
+const { root: _unvouched, ...rootlessBase } = site
+const rootless: MountedSite = { ...rootlessBase, root: undefined, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
+/** A site anchored by a DDOC tree: its root is the tree's hash. */
+const BUNDLE = `sha256:${'ab'.repeat(32)}`
+const anchored: MountedSite = { ...site, root: { kind: 'ddoc', bundleHash: BUNDLE } }
+/** A site an installed reader read: it reports the CID it read as the identity `cid:<cid>`, as the IPFS reader does. */
+const reported: MountedSite = { ...site, root: { identity: `cid:${ROOT}` } }
+/** A site whose every opened file says when it is let go of unread, as a web server's response is. */
+const released: string[] = []
+const held: MountedSite = {
+  ...rootless,
+  open: async (path, range) => {
+    const file = open(path, range)
+    const iterator = file.body[Symbol.asyncIterator]()
+    return { ...file, body: { [Symbol.asyncIterator]: () => ({ next: async () => await iterator.next(), return: async () => { released.push(`${path} ${range === undefined ? 'whole' : `${String(range.start)}-${String(range.end)}`}`); return await iterator.return?.() ?? { done: true as const, value: undefined } } }) } }
+  }
+}
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
+/** A site anchored by a DDOC tree is a web server's: only its row is handed the tree's record and may report the tree as the root. */
+const serverRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://ddoc.example/' }, provenance: { via: 'fixture' } }
+const treeRecord: NameRecord = { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: BUNDLE }, provenance: { via: 'dns', domain: 'ddoc.example' } }
 const flakyResolves = new Map<string, number>()
 const resolver: NameResolver = {
   id: 'stub',
@@ -126,37 +142,36 @@ const resolver: NameResolver = {
       if (seen === 1) throw new ResolutionError('unavailable', 'no gateway answered')
     }
     if (name === 'syncing.eth') throw new ResolutionError('not-synced', 'light client syncing')
-    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth') return [record]
+    if (name === 'site.eth' || name.endsWith('flaky.eth') || name === 'part.eth' || name === 'own.eth' || name === 'rootless.eth' || name === 'held.eth' || name === 'reported.eth') return [record]
+    if (name === 'ddoc.eth') return [serverRecord, treeRecord]
     throw new ResolutionError('not-found', 'no such name')
   }
 }
-const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return site } }
+const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async (_name, _records, _signal, partition) => { partitions.push(partition ?? ''); return _name === 'rootless.eth' ? rootless : _name === 'ddoc.eth' ? anchored : _name === 'held.eth' ? held : _name === 'reported.eth' ? reported : site } }
 
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer), { row: 'https', gatherer }] }),
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 const certificate = createRunCertificate()
-const OWN_TOKEN = 'a-secret-chosen-for-this-run'
 let server: Server
 let port: number
-const ethPages: EthPageLoad[] = []
-let proxyAsks = false
-let cutShort = false
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, proxyAsks: () => proxyAsks, cutShort: () => cutShort }, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }), (load) => { ethPages.push(load) })
+  routeDomains('eth')
+  // The reader of the default site hashes every block of its content: a service worker's script is a mount a check covered.
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), certificate, undefined, undefined, undefined, undefined, undefined, undefined)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
-afterAll(() => { server.close() })
+afterAll(() => { server.close(); routeNothing() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 
-async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
+async function get (path: string, options: { host?: string, servername?: string, method?: string, headers?: Record<string, string>, port?: number } = {}): Promise<Reply> {
   const host = options.host ?? 'site.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: options.port ?? port, path, method: options.method ?? 'GET', servername: options.servername ?? host, rejectUnauthorized: false, headers: { host, ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })
@@ -168,13 +183,16 @@ async function get (path: string, options: { host?: string, servername?: string,
   })
 }
 
+/** The tag of a page the installed row served on its own word: the root, after a hash that names the row without saying which it is. */
+const tagOf = (root: string): string => `"${taggedRootOf(root, undefined, { servedFrom: { source: NODE_ROW_ID, checks: 'unchecked', failed: [] } }, { [NODE_ROW_ID]: true })}"`
+
 describe('the .eth loopback server', () => {
   it('serves a verified file with its type, a CID validator and no caching without revalidation', async () => {
     const reply = await get('/')
     expect(reply.status).toBe(200)
     expect(reply.body.toString()).toBe('<h1>home</h1>')
     expect(reply.headers['content-type']).toBe('text/html; charset=utf-8')
-    expect(reply.headers.etag).toBe(`"${ROOT}"`)
+    expect(reply.headers.etag).toBe(tagOf(ROOT))
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
@@ -194,11 +212,50 @@ describe('the .eth loopback server', () => {
 
   it('answers a matching validator with 304 before opening anything, carrying the same CSP a full reply would', async () => {
     opened.length = 0
-    const reply = await get('/app.js', { headers: { 'if-none-match': `"${ROOT}"` } })
+    const reply = await get('/app.js', { headers: { 'if-none-match': tagOf(ROOT) } })
     expect(reply.status).toBe(304)
     expect(opened).toEqual([])
     // A copy cached from before this CSP existed must not keep revalidating under its old headers.
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
+  })
+
+  it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': tagOf(ROOT) } })
+    expect(reply.status).toBe(200)
+    expect(reply.headers.etag).toBeUndefined()
+    expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('refuses a service worker script from a mount nothing checked, and serves one from a mount a check covered', async () => {
+    const worker = { 'service-worker': 'script' }
+    const refused = await get('/app.js', { host: 'rootless.eth', headers: worker })
+    expect(refused.status).toBe(403)
+    expect(refused.headers['cache-control']).toBe('no-store')
+    expect(refused.body.toString()).toContain('cannot install a service worker')
+    expect((await get('/app.js', { headers: worker })).status).toBe(200)
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: worker })).status).toBe(200)
+    // The same file asked for as a page's own subresource is served: only a worker's script is held back.
+    expect((await get('/app.js', { host: 'rootless.eth' })).status).toBe(200)
+  })
+
+  it('validates a site anchored by a DDOC tree by the tree\'s hash', async () => {
+    const reply = await get('/app.js', { host: 'ddoc.eth' })
+    expect(reply.headers.etag).toBe(`"${BUNDLE}"`)
+    expect(reply.headers['cache-control']).toBe('no-cache')
+    expect((await get('/app.js', { host: 'ddoc.eth', headers: { 'if-none-match': `"${BUNDLE}"` } })).status).toBe(304)
+  })
+
+  it('names the CID a reader reported as the identity `cid:<cid>` as a pin does, bare: a request pinned to it is served, and one pinned to another is refused', async () => {
+    expect((await get('/app.js', { host: 'reported.eth', headers: { 'x-orivon-content-root': ROOT } })).status).toBe(200)
+    const moved = await get('/app.js', { host: 'reported.eth', headers: { 'x-orivon-content-root': 'bafkqaaa' } })
+    expect(moved.status).toBe(409)
+    expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it('refuses a request pinned to a root once the name loads from a source with no root', async () => {
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'x-orivon-content-root': ROOT } })
+    expect(reply.status).toBe(409)
+    expect(reply.body.toString()).toContain('names no content root')
   })
 
   it('serves a request pinned to the current root, and refuses one pinned to another', async () => {
@@ -208,21 +265,59 @@ describe('the .eth loopback server', () => {
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
   })
 
-  it('opens a file from behind only for a read of the shell\'s own that says it is being kept for later', async () => {
-    const own = { [OWN_READ_HEADER]: OWN_TOKEN }
-    openedBehind.length = 0
-    await get('/app.js', { headers: own })
-    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
-    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: 'something else' } })
-    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: PRIORITY_BACKGROUND, range: 'bytes=1-3' } })
-    expect(openedBehind).toEqual([false, true, false, true, true])
+  it("serves a page's own requests from the root its document came from after the name moved, and an install's read from where the name points now", async () => {
+    const NEXT = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+    const clock = { now: 0 }
+    let points = ROOT
+    const moving: DataGatherer = { id: 'stub', supports: () => true, mount: async () => ({ ...site, root: { identity: `cid:${points}` } }) }
+    const resolves: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [{ type: 'contenthash', pointer: ipfsContent(points), provenance: { via: 'fixture' } }] }
+    const movingRegistry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolves], sources: [rowOf(moving)] }), defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })])
+    const movingServer = createVerifierServer(movingRegistry, new RoutedSites(sitesOf(movingRegistry, () => clock.now), () => sitesOf(movingRegistry)), certificate)
+    await new Promise<void>((resolve) => movingServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const at = (movingServer.address() as AddressInfo).port
+      const page = { 'sec-fetch-site': 'same-origin' }
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
+      points = NEXT
+      clock.now = SITE_TTL_MS + 1
+      await get('/app.js', { port: at, headers: page })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
+      const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
+      expect(install.status).toBe(200)
+      expect(install.headers.etag).toBe(tagOf(NEXT))
+      const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
+      expect(fromPage.status).toBe(409)
+      expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
+    } finally {
+      movingServer.close()
+    }
   })
 
-  it('opens a page\'s own read in front whatever it claims about itself', async () => {
-    openedBehind.length = 0
-    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
-    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND, [OWN_READ_HEADER]: 'a guess' } })
-    expect(openedBehind).toEqual([false, false])
+  it('serves a request pinned to a root from the mount held to the record that root came from', async () => {
+    const other = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
+    const textRecord: NameRecord = { type: 'ipfs', key: 'content.ipfs', pointer: ipfsContent(other), provenance: { via: 'fixture' } }
+    const twoRecords: NameResolver = { id: 'two', namespaces: ['.eth'], resolve: async (name) => name === 'held.eth' ? [record, textRecord] : [] }
+    const node: DataGatherer = { id: 'node', supports: () => true, mount: async (_name, records) => ({ ...site, root: { identity: `cid:${cidOf(records[0]?.pointer ?? NOT_CONTENT, 'ipfs') ?? ROOT}` } }) }
+    const own = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [twoRecords], sources: [rowOf(node)] })])
+    const sites = sitesOf(own)
+    const heldServer = createVerifierServer(own, new RoutedSites(sites, () => sitesOf(own)), certificate)
+    await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
+    const heldPort = (heldServer.address() as AddressInfo).port
+    const ask = async (headers: Record<string, string>): Promise<number> => await new Promise((resolve) => {
+      const req = request({ host: '127.0.0.1', port: heldPort, path: '/app.js', servername: 'held.eth', rejectUnauthorized: false, headers: { host: 'held.eth', ...headers } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) })
+      req.on('error', () => { resolve(0) })
+      req.end()
+    })
+    try {
+      const partition = { 'x-orivon-partition': 'https://held.eth' }
+      await sites.get('held.eth', 'https://held.eth', false, false, { crossCheck: false, only: 'ipfs' })
+      expect(await ask({ ...partition, 'x-orivon-content-root': ROOT })).toBe(200)
+      expect(await ask({ ...partition, 'x-orivon-content-root': other })).toBe(200)
+      expect(await ask({ 'x-orivon-partition': 'https://elsewhere.example', 'x-orivon-content-root': other })).toBe(409)
+    } finally {
+      heldServer.close()
+    }
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {
@@ -242,7 +337,7 @@ describe('the .eth loopback server', () => {
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
     expect(page.headers['x-content-type-options']).toBe('nosniff')
     expect(page.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; treat-as-public-address; frame-ancestors 'self'")
-    expect(page.headers.etag).toBe(`"${ROOT}"`)
+    expect(page.headers.etag).toBe(tagOf(ROOT))
   })
 
   it('answers a listing whole and without ranges, whatever range or method asks', async () => {
@@ -258,6 +353,20 @@ describe('the .eth loopback server', () => {
     expect(head.body.length).toBe(0)
     expect(Number(head.headers['content-length'])).toBe(whole.body.length)
     expect(Number(whole.headers['content-length'])).toBe(whole.body.length)
+  })
+
+  it('serves a range made for the version it has, and the whole file for one made for another', async () => {
+    const whole = await get('/app.js')
+    const etag = String(whole.headers.etag)
+    expect((await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': etag } })).status).toBe(206)
+    for (const other of ['"an-earlier-version"', `W/${etag}`, 'Tue, 15 Nov 1994 12:45:26 GMT']) {
+      const reply = await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': other } })
+      expect(reply.status).toBe(200)
+      expect(reply.headers['content-range']).toBeUndefined()
+      expect(reply.body.equals(whole.body)).toBe(true)
+    }
+    // Nothing to resume into: an earlier version's offset past this one's end is not an error.
+    expect((await get('/app.js', { headers: { range: 'bytes=10-20', 'if-range': '"an-earlier-version"' } })).status).toBe(200)
   })
 
   it('serves a byte range, and refuses an unsatisfiable one', async () => {
@@ -309,15 +418,6 @@ describe('the .eth loopback server', () => {
     expect((await get('/app.js')).status).toBe(200)
   })
 
-  it('ends a WebSocket before it looks at the name, whose mount would be the direct route\'s, and keeps serving', async () => {
-    partitions.length = 0
-    opened.length = 0
-    const socket = { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'AAAAAAAAAAAAAAAAAAAAAA==', origin: 'https://news.example' }
-    expect(await get('/', { host: 'part.eth', headers: socket })).toMatchObject({ status: 0, error: 'socket hang up' })
-    expect({ partitions, opened }).toEqual({ partitions: [], opened: [] })
-    expect((await get('/app.js', { host: 'part.eth' })).status).toBe(200)
-  })
-
   it('stops a large response when its client leaves, releasing the body and aborting its open', async () => {
     await new Promise<void>((resolve) => {
       const req = request({ host: '127.0.0.1', port, path: '/stream.bin', servername: 'site.eth', rejectUnauthorized: false, headers: { host: 'site.eth' } }, (res) => {
@@ -336,6 +436,23 @@ describe('the .eth loopback server', () => {
     expect((await get('/', { method: 'POST' })).status).toBe(405)
   })
 
+  it('never takes a protocol switch, and opens nothing for a request that asks for one', async () => {
+    opened.length = 0
+    const reply = await get('/app.js', { headers: { upgrade: 'websocket', connection: 'Upgrade', 'sec-websocket-version': '13', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==' } })
+    expect(reply.status).toBe(400)
+    expect(reply.headers.upgrade).toBeUndefined()
+    expect(opened).toEqual([])
+  })
+
+  it('lets go of a file it opened only for its size: when a range is asked for, on HEAD, on a refused range and on the redirect to a folder', async () => {
+    released.length = 0
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=1-3' } })).body.toString()).toBe('un(')
+    expect((await get('/app.js', { host: 'held.eth', method: 'HEAD' })).status).toBe(200)
+    expect((await get('/app.js', { host: 'held.eth', headers: { range: 'bytes=10-20' } })).status).toBe(416)
+    expect((await get('/docs', { host: 'held.eth' })).status).toBe(301)
+    expect(released).toEqual(['/app.js whole', '/app.js whole', '/app.js whole', '/docs whole'])
+  })
+
   it('shows the not-found page, which can run and load nothing, for a missing path or name', async () => {
     for (const reply of [await get('/missing.js'), await get('/', { host: 'nobody.eth' })]) {
       expect(reply.status).toBe(404)
@@ -351,6 +468,18 @@ describe('the .eth loopback server', () => {
     const missingName = await get('/', { host: 'nobody.eth' })
     expect(missingName.status).toBe(404)
     expect(missingName.headers['x-orivon-content-root']).toBeUndefined()
+  })
+
+  it('names the root on the 404 a site answers with a page of its own, and none where nothing vouches for one', async () => {
+    const own = await get('/own-404')
+    expect(own.status).toBe(404)
+    expect(own.body.toString()).toBe('run()')
+    expect(own.headers['x-orivon-content-root']).toBe((await get('/missing.js')).headers['x-orivon-content-root'])
+    expect(own.headers['x-orivon-content-root']).toBeDefined()
+    expect((await get('/app.js')).headers['x-orivon-content-root']).toBeUndefined()
+    const rootlessOwn = await get('/own-404', { host: 'rootless.eth' })
+    expect(rootlessOwn.status).toBe(404)
+    expect(rootlessOwn.headers['x-orivon-content-root']).toBeUndefined()
   })
 
   it('asks to retry while the light client is syncing', async () => {
@@ -409,35 +538,6 @@ describe('the .eth loopback server', () => {
     expect((await get('/bad.js')).headers['x-orivon-failure']).toBe('unverifiable')
     expect((await get('/', { host: 'syncing.eth' })).headers['x-orivon-failure']).toBeUndefined()
     expect((await get('/missing.js')).headers['x-orivon-failure']).toBeUndefined()
-  })
-
-  it('says that the network cuts connections short while it does, and not for a tunnel\'s website or a name that points nowhere', async () => {
-    const page = async (host: string, headers: Record<string, string> = {}): Promise<string> => (await get('/', { host, headers })).body.toString()
-    cutShort = true
-    try {
-      expect(await page('syncing.eth')).toContain('cuts connections short')
-      expect(await page('syncing.eth', { [ROUTE_HEADER]: 'nym' })).not.toContain('cuts connections short')
-      expect(await page('nowhere.eth')).toContain('Nothing here')
-    } finally {
-      cutShort = false
-    }
-  })
-
-  it('says that the proxy asks for a sign-in while it does, only for a failure that is its doing, and never for a tunnel\'s website', async () => {
-    const page = async (host: string, headers: Record<string, string> = {}): Promise<{ status: number, text: string }> => await get('/', { host, headers }).then(({ status, body }) => ({ status, text: body.toString() }))
-    proxyAsks = true
-    try {
-      const asks = await page('syncing.eth')
-      expect(asks.status).toBe(503)
-      expect(asks.text).toContain('id="sign-in-to-proxy"')
-      expect(asks.text).not.toContain('refresh')
-      expect((await page('syncing.eth', { [ROUTE_HEADER]: 'nym' })).text).not.toContain('sign-in-to-proxy')
-      expect((await page('nowhere.eth')).text).toContain('Nothing here')
-      expect((await page('site.eth')).status).toBe(200)
-    } finally {
-      proxyAsks = false
-    }
-    expect((await page('syncing.eth')).text).not.toContain('sign-in-to-proxy')
   })
 
   it('keeps its error page for a source that lied, and does not say the content failed: no gateway delivered the real bytes', async () => {
@@ -510,15 +610,14 @@ describe('the loopback server, for an address scheme', () => {
     expect(reply.headers.location).toBeUndefined()
   })
 
-  it('refuses a host under the address suffix that no protocol serves', async () => {
-    expect((await get('/', { host: `${ROOT}.nope.orivon` })).status).toBe(421)
+  it('refuses a host that is no address and answers a scheme nothing serves with its own page (server-no-integration)', async () => {
     expect((await get('/', { host: 'example.com' })).status).toBe(421)
+    expect((await get('/', { host: `${ROOT}.nope.orivon` })).status).toBe(404)
   })
 
   it('sends a top-level-domain name written under an address scheme straight to its own origin', async () => {
     const reply = await get('/vitalik.eth/p?q=1', { host: 'ipns.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p?q=1')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p?q=1'])
   })
 
   it.each([
@@ -537,14 +636,12 @@ describe('the loopback server, for an address scheme', () => {
 
   it('sends a name written in capitals to its lowercase origin', async () => {
     const reply = await get('/Vitalik.ETH/p', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p'])
   })
 
   it('still sends a longer top-level-domain name to its own origin', async () => {
     const reply = await get('/sub.vitalik.eth/', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://sub.vitalik.eth/')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://sub.vitalik.eth/'])
   })
 })
 
@@ -617,63 +714,5 @@ describe('the loopback server, for a file whose leaf the caller expects', () => 
 
   it('does not hold a file against the leaf of a path that does not exist', async () => {
     expect((await get('/missing.js', { headers: { [EXPECT_LEAF_HEADER]: await leafOfFile('/app.js') } })).status).toBe(404)
-  })
-})
-
-describe('what the server says of a .eth page load', () => {
-  const navigation = { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
-  async function load (host: string, path = '/', headers: Record<string, string> = navigation): Promise<EthPageLoad[]> {
-    ethPages.length = 0
-    await get(path, { host, headers })
-    return [...ethPages]
-  }
-
-  it('says it opened, with no name and no address', async () => {
-    expect(await load('site.eth')).toEqual([{ type: 'eth-page', result: 'opened', ms: expect.any(Number) }])
-  })
-
-  it('says the name failed, with the failure code', async () => {
-    expect(await load('gone.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-found', ms: expect.any(Number) }])
-    expect(await load('syncing.eth')).toEqual([{ type: 'eth-page', result: 'name', failure: 'not-synced', ms: expect.any(Number) }])
-  })
-
-  it('says the content failed once the name was proven', async () => {
-    expect(await load('site.eth', '/no-such-page')).toEqual([{ type: 'eth-page', result: 'content', failure: 'not-found', ms: expect.any(Number) }])
-  })
-
-  it('says nothing of a request that is not a page load', async () => {
-    expect(await load('site.eth', '/app.js', {})).toEqual([])
-    expect(await load('gone.eth', '/', { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' })).toEqual([])
-  })
-})
-
-describe('what a site\u2019s own rules answer', () => {
-  it('redirects, with the person\u2019s query over the rule\u2019s', async () => {
-    const reply = await get('/old?a=mine&c=3')
-    expect(reply.status).toBe(302)
-    expect(reply.headers.location).toBe('/new?b=rule&a=mine&c=3')
-  })
-
-  it('sends an ipfs destination through the address this server redirects from', async () => {
-    expect((await get('/named')).headers.location).toBe('https://ipfs.orivon/somecid/x')
-  })
-
-  it('sends the page a rule names with its status, whole whatever range is asked', async () => {
-    const reply = await get('/gone', { headers: { range: 'bytes=0-1' } })
-    expect(reply.status).toBe(410)
-    expect(reply.body.toString()).toBe('run()')
-    expect(reply.headers['content-type']).toContain('javascript')
-  })
-
-  it('serves a rewrite at the address asked, with no redirect to a folder form', async () => {
-    const reply = await get('/swap')
-    expect(reply.status).toBe(200)
-    expect(reply.body.toString()).toBe('<h1>docs</h1>')
-  })
-
-  it('answers 500 with the reason when the site\u2019s file does not read', async () => {
-    const reply = await get('/broken')
-    expect(reply.status).toBe(500)
-    expect(reply.body.toString()).toContain('line 1: missing')
   })
 })

@@ -2,6 +2,7 @@
 // multicast. handles.ts re-exports these types, so no import site names this file.
 
 import type { OrivonErrorCode } from './errors.js'
+import type { LanPort } from './lan.js'
 import type { BindScopes, Pattern } from './manifest.js'
 
 /** One UDP packet. The broker never splits or coalesces a datagram. */
@@ -128,8 +129,10 @@ export interface UdpCapability {
    * (ADR-0034). Same rules as `TcpCapability.listen`.
    */
   readonly bind?: BindScopes
-  /** host:port patterns, same rules as tcp.connect. */
+  /** host:port patterns, same rules as tcp.connect: `"*:*"` is every PUBLIC address, never the person's own network. */
   readonly send?: readonly Pattern[]
+  /** Ports to send to on the devices of the person's own network: a grant of its own, `udp.send.lan` (`LanPort`). */
+  readonly sendLan?: readonly LanPort[]
   /**
    * Finding devices on the local network: joining multicast groups, sending to
    * them and to broadcast addresses, and `udpBind`'s `reuseAddress` (see

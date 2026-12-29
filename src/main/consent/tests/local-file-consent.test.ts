@@ -42,7 +42,7 @@ describe('createLocalFileConsentPrompt', () => {
     expect(spec).toMatchObject({ kind: 'consent', warning: true, title: LOCAL_FILE_CONSENT_TITLE, buttons: ["Don't allow", 'Allow (press twice)'], cancelId: 0, doublePress: [1], focus: 'dialog' })
     expect(LOCAL_FILE_CONSENT_TITLE).toBe('Let a file on this computer use Orivon permissions?')
     const text = `${String(spec['message'])}\n${String(spec['detail'])}`
-    expect(text).toContain('Orivon cannot check files on your computer: no Web3 Score, no pinned copy.')
+    expect(text).toContain('Orivon cannot check files on your computer: no Web3 Score, and it cannot be kept offline.')
     expect(text).toContain('Whoever can change this file can change what it does and use what you allow here.')
     expect(text).toContain('Permissions and saved data belong to this location: a different file saved here later gets them.')
     expect(text).toContain('What the page stored before starts afresh.')

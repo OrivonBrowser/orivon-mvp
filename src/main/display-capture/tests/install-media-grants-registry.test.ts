@@ -18,7 +18,7 @@ describe('installMediaGrants and the per-site asker registry', () => {
     const services = { windows: { findTab: () => ({}) }, settings: { get: (key: string) => blocked.has(key) ? 'block' : 'ask' }, siteSettings: { get: (origin: string, kind: string) => blocked.has(`${origin}:${kind}`) ? 'block' : undefined } } as unknown as ShellServices
     installMediaGrants.install({} as never, services, ctx, {} as never)
 
-    const tab = { getURL: () => `${APP}/`, on: () => {} } as unknown as WebContents
+    const tab = { isDestroyed: () => false, mainFrame: { url: `${APP}/`, origin: APP }, on: () => {} } as unknown as WebContents
     const details = { isMainFrame: true, mediaType: 'video', securityOrigin: `${APP}/` }
     expect(siteAsks.check(tab, 'media', APP, details)).toBe(true)
     expect(siteAsks.check(tab, 'media', APP, { ...details, mediaType: 'audio' })).toBe(false)

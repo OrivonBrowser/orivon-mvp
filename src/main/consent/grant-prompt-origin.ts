@@ -7,7 +7,8 @@
 // needs all three in front of them.
 
 import { isIP } from 'node:net'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { getDomain } from 'tldts'
+import { ADDRESSES } from '../../protocols/address.js'
 
 
 // ASCII, not the Unicode ellipsis glyph -- guaranteed to render identically
@@ -15,6 +16,9 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 // could otherwise leave a blank box exactly where "text was cut here" needs
 // to be unambiguous.
 const ELISION_MARKER = '...'
+
+/** Address text that starts with a scheme. */
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
 // Always show the last three dot-separated labels of the host -- "the sub
 // domain, the domain name, and the domain name level 1 (the www, the
@@ -37,6 +41,20 @@ const RECOGNISED_PRIVATE_SUFFIXES: ReadonlyArray<readonly string[]> = [
   ['compute', 'amazonaws', 'com'],
   ['storage', 'googleapis', 'com']
 ]
+
+// Shared-hosting domains whose tenant label can sit anywhere left of the suffix, where no list says which.
+const SHARED_HOSTING_DOMAINS: ReadonlySet<string> = new Set(['amazonaws.com', 'windows.net'])
+
+/** How many trailing labels of `host` name its tenant: the whole host when nothing tells which label that is. */
+function tenantLabelCount (host: string, labels: readonly string[]): number {
+  const known = matchingPrivateSuffix(labels)
+  const listed = known === null ? 0 : known.length + 1
+  const registrable = getDomain(host, { allowPrivateDomains: true })
+  const registry = getDomain(host)
+  // Azure lists a zone as its suffix, so what the list keeps there is still not the account's own name.
+  if (registry !== null && SHARED_HOSTING_DOMAINS.has(registry) && (registry === 'windows.net' || (listed === 0 && registrable === registry))) return labels.length
+  return Math.max(listed, registrable === null ? 0 : registrable.split('.').length)
+}
 
 /** The recognised suffix `labels` ends with, longest match first, or null.
  * Compared label-for-label, never as a substring -- `nots3.amazonaws.com`
@@ -76,10 +94,12 @@ function matchingPrivateSuffix (labels: readonly string[]): readonly string[] | 
  * no failure mode of its own.
  */
 export function formatOriginForDisplay (servedOrigin: string): string {
-  const origin = BUILTIN_ADDRESSES.displayOrigin(servedOrigin)
+  const origin = ADDRESSES.displayOrigin(servedOrigin)
+  // A name nothing was learned for is shown bare, which is its `https` origin without the scheme.
+  const bare = !HAS_SCHEME.test(origin)
   let parsed: URL
   try {
-    parsed = new URL(origin)
+    parsed = new URL(bare ? `https://${origin}` : origin)
   } catch {
     return origin
   }
@@ -98,16 +118,11 @@ export function formatOriginForDisplay (servedOrigin: string): string {
   const labels = withoutRoot.split('.')
   if (labels.length <= DISPLAYED_LABEL_COUNT) return origin
 
-  // A161: a host ending in a RECOGNISED private suffix widens the kept
-  // window to that suffix plus one more label, so the label an attacker
-  // actually controls (a bucket name, an EC2 region) is what survives,
-  // rather than a string that reads as the platform's own domain. Every
-  // other host keeps the plain three-label cut, unchanged.
-  const suffix = matchingPrivateSuffix(labels)
-  const keepCount = suffix !== null ? suffix.length + 1 : DISPLAYED_LABEL_COUNT
+  // A tenant's own label (a bucket, an instance, an account) has to survive the cut, or the line reads as the platform's domain.
+  const keepCount = Math.max(DISPLAYED_LABEL_COUNT, tenantLabelCount(withoutRoot, labels))
   if (labels.length <= keepCount) return origin
 
   const tail = labels.slice(-keepCount).join('.')
   const port = parsed.port === '' ? '' : `:${parsed.port}`
-  return `${parsed.protocol}//${ELISION_MARKER}${tail}${port}`
+  return `${bare ? '' : `${parsed.protocol}//`}${ELISION_MARKER}${tail}${port}`
 }

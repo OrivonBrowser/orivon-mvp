@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 
-// Drives the REAL ExtensionRouter with the REAL bookmarks, history, topSites and search modules, the way
-// notifications-permission.test.ts does for the library's own API: a handler runs only for an extension
-// whose permission is held, and the namespace's events are gated by the same permission.
-vi.mock('electron', () => ({ app: { on: vi.fn() }, ipcMain: { handle: vi.fn(), on: vi.fn() }, session: { defaultSession: { extensions: { getExtension: () => null } } } }))
+// Drives the REAL router with the REAL bookmarks, history, topSites and search modules: a handler runs only for an
+// extension whose permission is held, and the namespace's events are gated by the same permission.
+const handles = new Map<string, (...args: any[]) => unknown>()
+vi.mock('electron', () => ({
+  app: { on: vi.fn() },
+  ipcMain: { handle: vi.fn((channel: string, fn: (...args: any[]) => unknown) => { handles.set(channel, fn) }), removeHandler: vi.fn(), on: vi.fn() },
+  session: { defaultSession: { extensions: { getExtension: () => null } } }
+}))
 
-const { ExtensionRouter, setPermissionCheck } = await import('../../../../../vendor/electron-chrome-extensions/src/browser/router.js')
+const { createMessageRouter } = await import('../../../extension-platform/message-router.js')
+const { setExtensionPolicy } = await import('../../../extension-platform/policy.js')
+const { EXTENSION_CALL_CHANNEL } = await import('../../../extension-platform/messages.js')
 const { installExtensionApis } = await import('../api-context.js')
 const { createExtensionPrefsStore } = await import('../../extension-prefs-runner.js')
 const { bookmarksApi } = await import('../bookmarks-api.js')
@@ -32,10 +38,10 @@ function setup () {
   const extensions = new Map([[HOLDER, { id: HOLDER, manifest: {} }], [OTHER, { id: OTHER, manifest: {} }]])
   const session = {
     extensions: { on: vi.fn(), getExtension: (id: string) => extensions.get(id) ?? null, getAllExtensions: () => [...extensions.values()] },
-    serviceWorkers: { on: vi.fn() }
+    serviceWorkers: { on: vi.fn(), getAllRunning: () => ({}) }
   } as unknown as Session
-  const router = new ExtensionRouter(session)
-  setPermissionCheck((id: string, permission: string) => held.has(`${id}:${permission}`))
+  const router = createMessageRouter(session)
+  setExtensionPolicy({ senderIs: () => true, holds: (id, permission) => held.has(`${id}:${permission}`) })
   const store = {
     load: async () => {}, onChange: () => () => {}, children: () => [], node: () => undefined, path: () => [],
     addUrl: () => null, addFolder: () => null, update: () => false, move: () => false, remove: () => 0, count: () => 0
@@ -49,7 +55,7 @@ function setup () {
     internalPages: { pageOf: () => undefined }
   }
   installExtensionApis({
-    host: { getRouter: () => router } as never,
+    host: { router } as never,
     hostFor: () => undefined,
     session,
     userDataPath: '/data',
@@ -62,20 +68,21 @@ function setup () {
     popupParent: () => undefined
   }, [bookmarksApi, historyApi, topSitesApi, searchApi])
   const frame = (id: string) => ({ type: 'frame', sender: { session }, senderFrame: { url: `chrome-extension://${id}/p.html`, origin: `chrome-extension://${id}` } })
-  return { router, frame }
+  const call = async (id: string, handler: string, ...args: unknown[]): Promise<unknown> => await handles.get(EXTENSION_CALL_CHANNEL)!(frame(id), id, handler, ...args)
+  return { call }
 }
 
-describe('library namespaces: the permission', () => {
+describe('bookmarks, history, topSites and search: the permission', () => {
   for (const [permission, handler, args] of CASES) {
     it(`${handler} requires an extension with ${permission} permissions`, async () => {
-      const { router, frame } = setup()
-      await expect(router.onExtensionMessage(frame(OTHER) as never, OTHER, handler, ...args)).rejects.toThrow(`requires an extension with ${permission} permissions`)
+      const { call } = setup()
+      await expect(call(OTHER, handler, ...args)).rejects.toThrow(`requires an extension with ${permission} permissions`)
     })
 
     it(`${handler} runs for an extension holding ${permission}`, async () => {
-      const { router, frame } = setup()
+      const { call } = setup()
       let reached = true
-      try { await router.onExtensionMessage(frame(HOLDER) as never, HOLDER, handler, ...args) } catch (error) {
+      try { await call(HOLDER, handler, ...args) } catch (error) {
         reached = !/requires an extension with/.test(String((error as Error).message))
       }
       expect(reached).toBe(true)
@@ -83,7 +90,7 @@ describe('library namespaces: the permission', () => {
   }
 })
 
-describe('library namespaces: the events', () => {
+describe('bookmarks, history, topSites and search: the events', () => {
   it('reach only an extension that holds the permission', () => {
     installPermissionCheck({
       stripped: () => [],

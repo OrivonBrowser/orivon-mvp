@@ -13,6 +13,12 @@
 // prompt, so this file isolates what a granted live origin can DO from how it
 // gets granted. The real prompt-to-app-tab path is e2e-loopback-grant.test.ts.
 //
+// THE PAGE'S POLICY IS THE INSTALLED ONE. The server hosts the page, and Orivon
+// adds the Content-Security-Policy an installed copy is served to that response
+// (src/main/install/granted-origin-csp.ts), so a port is tried against what it
+// ships into. The media checks below hold the live origin to the media-src an
+// installed copy has: blob: admitted, a CDN host the manifest cannot name refused.
+//
 // NO HERMETIC_RESOLVER: the app has to reach real YouTube for this to mean
 // anything, so this is not hermetic and must not gate CI. SKIPPED UNDER CI
 // (`CI=true`, set by GitHub Actions) unless `ORIVON_E2E_LIVE=1`: YouTube
@@ -27,7 +33,7 @@ import type { ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, killChild, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { AS_PAGE_SCRIPT_URL, PORT_APP_FREETUBE, clearFreetubeAsPageScript, grantOriginOnly, readAppManifest, setFreetubeAsPageScript, startOwnServer } from '../support/freetube-fixture.js'
 
 const LIVE = process.env['CI'] !== 'true' || process.env['ORIVON_E2E_LIVE'] === '1'
@@ -61,7 +67,7 @@ it.skipIf(!LIVE)(
         check('the origin is registered and granted -- no pin, no cached bundle, no serve registration', granted.hooksPresent)
         if (!granted.hooksPresent) throw new Error('dev grant hook missing -- build with node scripts/build/build-e2e.mjs')
 
-        await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+        await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
         const chrome = findChrome(app)
         await waitForAddressBarStable(chrome)
         await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
@@ -115,31 +121,43 @@ it.skipIf(!LIVE)(
           JSON.stringify(searched)
         )
 
-        // Does the CSP wall exist here at all? A live origin is served by its
-        // own host, so nothing applies the loader's own CSP to it.
+        // The policy is measured on a live <video>, not read: MSE playback hands
+        // the element a blob: URL, which media-src must admit, and a CDN host
+        // outside the manifest's hosts must be refused.
         const mediaProbe = await evaluateRetrying(view, async () => {
           const violations: string[] = []
           document.addEventListener('securitypolicyviolation', (event) => { violations.push(`${event.violatedDirective} <- ${event.blockedURI}`) })
+          const tryLoad = async (src: string): Promise<string> => {
+            const video = document.createElement('video')
+            return await new Promise((resolve) => {
+              const timer = setTimeout(() => resolve('timeout'), 6_000)
+              video.addEventListener('loadedmetadata', () => { clearTimeout(timer); resolve('loaded') })
+              video.addEventListener('error', () => { clearTimeout(timer); resolve(`error code ${video.error?.code ?? '?'}`) })
+              video.src = src
+              video.load()
+            })
+          }
           const blob = URL.createObjectURL(new Blob([new Uint8Array([0, 0, 0, 0])], { type: 'video/mp4' }))
-          const video = document.createElement('video')
-          const outcome = await new Promise<string>((resolve) => {
-            const timer = setTimeout(() => resolve('timeout'), 6_000)
-            video.addEventListener('loadedmetadata', () => { clearTimeout(timer); resolve('loaded') })
-            video.addEventListener('error', () => { clearTimeout(timer); resolve(`error code ${video.error?.code ?? '?'}`) })
-            video.src = blob
-            video.load()
-          })
-          return { outcome, violations }
+          const blobOutcome = await tryLoad(blob)
+          const blobViolations = violations.filter((entry) => entry.startsWith('media-src') && entry.includes('blob')).length
+          const remoteOutcome = await tryLoad('https://rr1---sn-4g5ednsk.googlevideo.com/videoplayback?probe=1')
+          return { blobOutcome, remoteOutcome, blobViolations, violations }
         }, 30_000)
 
         check(
-          'on a LIVE origin no Orivon CSP applies, so a media load raises no policy violation',
-          mediaProbe.violations.length === 0,
+          "on a LIVE origin, the served media-src admits a blob: URL (MSE playback), as an installed copy's does",
+          mediaProbe.blobViolations === 0,
+          JSON.stringify(mediaProbe)
+        )
+        check(
+          "on a LIVE origin, the served media-src refuses a CDN host the manifest cannot name, as an installed copy's does",
+          (mediaProbe.violations as string[]).some((entry: string) => entry.startsWith('media-src') && entry.includes('googlevideo.com')),
           JSON.stringify(mediaProbe)
         )
 
-        // If no CSP applies here, the wall that blocks playback on an
-        // installed app should be absent, and a real stream should play.
+        // With that policy, a stream from a host the manifest cannot name is
+        // blocked, and the player has to say so: it reports the wall it hit
+        // rather than going blank. A stream from a host the manifest names would play (unmeasured).
         const playback = await evaluateRetrying(view, async () => {
           globalThis.location.hash = '#/watch/dQw4w9WgXcQ'
           const deadline = Date.now() + 60_000
@@ -158,9 +176,11 @@ it.skipIf(!LIVE)(
           return { status: 'timed out', readyState: -1, duration: 0 }
         }, 75_000)
 
+        const playing = playback.readyState > 0
+        const namesTheWall = playback.status.includes('Content-Security-Policy (media-src)')
         check(
-          `PLAYBACK on a live origin: "${playback.status}" (readyState ${String(playback.readyState)}, duration ${String(Math.round(playback.duration))}s)`,
-          playback.readyState > 0,
+          `PLAYBACK on a live origin plays, or names the media-src wall that stops it: "${playback.status}" (readyState ${String(playback.readyState)}, duration ${String(Math.round(playback.duration))}s)`,
+          playing || namesTheWall,
           JSON.stringify(playback)
         )
 

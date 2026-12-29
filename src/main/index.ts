@@ -1,14 +1,20 @@
+import { provideHistoryToHostSeam } from './dev/dev-integration-install.js'
 import { join } from 'node:path'
-import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
+import { app, BaseWindow, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
+import type { TabManager } from './shell/tabs.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
 import { answerLaunch } from './shell/opener.js'
+import { openBeside } from './shell/open-beside.js'
 import { createShellServices } from './shell/shell-services.js'
+import { createShellSoftening, questionTabOn } from './shell/shell-softening.js'
 import { runShellAfterStart, runShellInstallers } from './shell/shell-installers.js'
 import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
+import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { installCookieMirror } from './route/cookie-mirror/install-cookie-mirror.js'
+import { foundDomains } from './route/tunnel-domains-subsystem.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './newtab/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
@@ -22,7 +28,7 @@ import { internalSession } from './pages/internal-session.js'
 import { installHistory } from './history/install-history.js'
 import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
-import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreVerdictFor, publishShowNotice, publishWebsiteScore, publishWindowForSender, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
+import { createSubsystemContext, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './registry.js'
 import { subsystems } from './subsystems.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
@@ -32,45 +38,72 @@ import { waitForSlowConnects } from '../protocols/slow-connects.js'
 import { readSettingBeforeReady } from './settings/settings-file.js'
 import { chromeUserAgent } from './shell/user-agent.js'
 import { planIntro } from './shell/intro-state.js'
-import { whatsNewDue } from './info/whats-new-runner.js'
+import { readWhatsNew } from './info/whats-new-runner.js'
 import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../telemetry/runner.js'
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
 import { flavourOfCommandLine, offerFirstRunFlavour } from './launch/first-run-flavour.js'
-import { atStartup, readLaunchRequest } from './launch/launch-request.js'
-import type { LaunchRequest } from './launch/launch-request.js'
+import { readLaunchRequest, type LaunchRequest } from './launch/launch-request.js'
+import { createLaunchQueue } from './launch/launch-queue.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
-import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { privateDirToRemove, removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { restartRequested } from './launch/relaunch.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
+import { carryPreferencesOrExit, preinstalledOrigins } from './install/integration-install-subsystem.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
+import { createAfterWindow } from './startup/after-window.js'
+import { startWriteBehind } from '../broker/adapters/write-behind.js'
 import { verifyDeferredTrees } from '../loader/electron/serve.js'
+import { pruneRestoredApps } from '../loader/electron/restore.js'
+import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { quitHeld } from './shell/closing/quit-gate.js'
-import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
-import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
-import { noteSecret } from './diagnostics/secret-scrub.js'
-import { createPageScoreLookup } from './browsing/page-score-lookup.js'
+import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
+import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierCanonical, codeRetirementsOf, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
+import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
+import { installRowEndpoints } from './verifier/row-endpoint-install.js'
+import { portHolderOf } from './verifier/page-node.js'
+import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
+import { installPageReads } from './browsing/install-page-reads.js'
+import { forgetEvents } from './verifier/forget-events.js'
+import { installStandards } from './standards/install-standards.js'
+import { builtInCarryStep } from './integrations/built-in-carry.js'
+import { lendEarlierSettings } from '../packages/preinstalled.js'
+import { openModelVault } from './keyring/model-vault.js'
+import { alsoAfterEachPass, carryInputsOf } from './preinstalled/carry-inputs.js'
+import { installPasswordsCode } from './passwords/install-passwords-code.js'
+import { installHeldSources } from './shell/install-held-sources.js'
+import { resumePayments } from './payments/payments-subsystem.js'
+import { installWalletPayments } from './payments/install-wallet-payments.js'
+import { startBuiltins } from './networks/builtins-runner.js'
+import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
+import { bringAtFirstPass, bringKeptSettings, resumeOnceBrought } from './integrations/bring-at-first-pass.js'
+import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { releaseWhenAnotherWindow } from './session-restore/session-hook.js'
+import { endFailedStart, reportSubsystemFailures as report, stopOnCritical } from './startup/failed-start.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
-import { netFetchJson } from './browsing/score-provider-client.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { needsNoVerifierHost } from './shell/app-session.js'
+import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
-import { recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
-import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
+import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
+import { recordFatal } from './startup/record-fatal.js'
+import { makeListenerRoom } from './listener-room.js'
 
-// Do not add `ozone-platform: x11` here: the GPU process crashes under
-// XWayland. A window that never appears is `shell/window-frame.ts`'s
-// `showOnce` (README.md, Design notes).
+// Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
+// A window that never appears is `shell/window-frame.ts`'s `showOnce` (README.md, Design notes).
 
 // Before any subsystem or hook exists (startup/fetch-stack.ts says why).
 loadFetchStack()
@@ -78,52 +111,24 @@ loadFetchStack()
 // Before the first menu exists: Electron's menus ask it on every click (focus/focused-contents-guard.ts).
 installFocusedContentsGuard()
 
-// Before any subsystem runs: Electron applies this fallback reliably only when
-// it is set ahead of the first session. Its own default carries `Electron/`
-// and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
+// Before any subsystem runs: Electron applies this fallback reliably only when it is set ahead of the first session.
+// Its own default carries `Electron/` and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
 app.userAgentFallback = chromeUserAgent(process.versions.chrome, process.platform)
 waitForSlowConnects()
 
-// Command-line switches apply only if set before app.whenReady(), same as
-// verifierSubsystem's own beforeReady -- this one is not `.eth`-specific
-// (dev-switches.ts), so it lives here rather than there.
+// Command-line switches apply only if set before app.whenReady(), same as verifierSubsystem's own beforeReady --
+// this one is not `.eth`-specific (dev-switches.ts), so it lives here rather than there.
 for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 
 // Always: a page's dns-prefetch hint would resolve a name here that a proxy or tunnel resolves far away (privacy/dns-prefetch-switch.ts).
 disableDnsPrefetching(app.commandLine)
 
 // Subsystems register in subsystems.ts (the append point), never here.
-function report (failures: readonly SubsystemFailure[]): void {
-  // Loud, never silent. A subsystem that failed to start may be a capability
-  // that is now enforcing nothing, and handle-contracts.md's "What the shim
-  // must do" section (rule 2) makes it binding that error visibility in
-  // security-relevant code is HIGHER than the default, not lower.
-  for (const { name, phase, error } of failures) {
-    console.error(`[orivon] subsystem "${name}" failed during ${phase}:`, error)
-  }
-}
-
-// A CRITICAL subsystem failing (today: the broker and the route) means the
-// capability layer or the routing is dark -- a browser that only looks like it
-// works is strictly worse than none: every orivon.* call from every app would be
-// silently unroutable, with only a main-process console line as evidence. Fail
-// loud instead (open-questions.md A51). True when it ended the start; checked
-// after `afterReady` and again when the tail has ended, where the gate on web
-// pages then never opens (startup/window-first.ts).
-function stopOnCritical (failures: readonly SubsystemFailure[]): boolean {
-  const fatal = criticalFailureMessage([...failures])
-  if (fatal === null) return false
-  dialog.showErrorBox('Orivon failed to start', fatal)
-  x11VulkanStartAborted()
-  app.exit(1)
-  return true
-}
 
 // A change made within the debounce window of the browser closing (a starred
 // page, a setting) must not be silently lost -- that is precisely what
-// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A
-// subsystem's own quit work (telemetry's last send) runs beside it and shares
-// the same bound.
+// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A subsystem's
+// own quit work (telemetry's last send) runs beside it and shares the same bound.
 // Bounded, not indefinite: flushAll() itself never rejects (a slow or failed
 // store reports its own failure), runBeforeQuit never rejects either, and the
 // race below caps the wait so a stuck disk or a dead network turns into a lost
@@ -157,14 +162,7 @@ app.on('before-quit', (event) => {
 /** A private directory a crash left is removed a while after start, when nothing else needs the disk. */
 const SWEEP_DELAY_MS = 20_000
 
-/** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
-const APP_LISTENER_ROOM = 24
-
-/** Called by `start.ts` when an error ends the process: the crash record the next start offers a report for. An error of Orivon's own is not the WebGPU-on-X11 switches' doing, so a start it ends does not count against them. */
-export function recordFatal (kind: string, error: unknown): void {
-  x11VulkanStartAborted()
-  recordFatalCrash(kind, error)
-}
+export { recordFatal }
 
 /** Starts the browser this process is. */
 export function boot (runtime: Runtime): void {
@@ -172,14 +170,15 @@ export function boot (runtime: Runtime): void {
   markStartup('bootStart')
   // First of all, so the log holds everything this run printed and the marker is down before anything can fail.
   startDiagnostics({ dir: runtime.dir, isPrivate: runtime.isPrivate })
-  // Read before any store or subsystem opens a file of the profile.
+  // Both before any store or subsystem opens a file of the profile: what a power cut left half written is put right, then whether the profile is new is read.
+  startWriteBehind(runtime.dir)
   decideDefaultProfile(runtime.dir, process.env)
   const launch = startupLaunchOf(app.isPackaged, process.env['APPIMAGE'], process.execPath)
   describeStartup({ firstRun: startsFromDefaultProfile(), electron: process.versions.electron, node: process.versions.node, app: app.getVersion(), packaged: app.isPackaged, launch })
   printStartupLineAtCap()
   // Before any session is made: a session opens the folder its name says, so the folders of the old names move first.
   moveLongNamedPartitionFolders(runtime.dir)
-  app.setMaxListeners(Math.max(app.getMaxListeners(), APP_LISTENER_ROOM))
+  makeListenerRoom(app)
   // Before any session: each one asks for its spelling dictionary as it is made (spellcheck/README.md).
   const dictionaries = holdDictionaries(app)
   // Chromium reads the feature at start, so the saved choice is read here, before the settings store exists.
@@ -193,26 +192,21 @@ export function boot (runtime: Runtime): void {
   // A second start of this profile asks it to show itself, to open a window or a private session, and to open what it was given.
   // The ask can arrive while this one is still starting, so it waits for it. A private session takes no lock, so no second start reaches it.
   let opener: (request: LaunchRequest) => void = () => {}
-  let markStarted: () => void = () => {}
-  let started = false
-  const startedUp = new Promise<void>((resolve) => { markStarted = () => { started = true; resolve() } })
-  const requested: LaunchRequest[] = []
-  const queueLaunch = (request: LaunchRequest): void => {
-    requested.push(started ? request : atStartup(request))
-    void startedUp.then(() => { for (const waiting of requested.splice(0)) opener(waiting) }).catch((error: unknown) => { console.error('[main] opening a queued launch request failed:', error) })
-  }
-  // A private session nobody started from another browser removes its own directory once its process is gone: Chromium
-  // writes more as it quits, so a removal from inside would be undone. The sweep at a later start removes what is left.
-  const madeDir = runtime.madeDir
-  if (madeDir !== undefined) process.once('exit', () => { if (!removeAfterExit(madeDir, process.pid)) removePrivateDir(madeDir) })
+  const launches = createLaunchQueue((request) => { opener(request) })
+  // A private session removes its own directory once its process is gone: Chromium writes more as it quits, so a removal
+  // from inside would be undone, and the browser that opened it may be gone. The sweep at a later start removes what is left.
+  process.once('exit', () => {
+    const own = privateDirToRemove(runtime, restartRequested())
+    if (own !== undefined && !removeAfterExit(own, process.pid)) removePrivateDir(own)
+  })
   if (!runtime.isPrivate) {
-    app.on('second-instance', (_event, argv, _workingDirectory, data) => { queueLaunch(readLaunchRequest(data, argv)) })
+    app.on('second-instance', (_event, argv, _workingDirectory, data) => { launches.ask(() => readLaunchRequest(data, argv)) })
     // A flavour on an `orivon:` link that started this browser is a first-run hint; one that reaches a browser already open is not.
     offerFirstRunFlavour(flavourOfCommandLine(process.argv, app.isPackaged))
     // macOS hands a clicked link to the running app as an event; it joins the same queue.
-    app.on('open-url', (event, url) => { handleOpenUrl(event, url, (urls, flavour) => { if (!started) offerFirstRunFlavour(flavour); queueLaunch({ kind: 'open', urls }) }) })
-    // A document the system hands to the browser (the file manager's Open with, a drop on the dock icon) opens as the command line's would.
-    app.on('open-file', (event, path) => { handleOpenFile(event, path, (urls) => { queueLaunch({ kind: 'open', urls }) }) })
+    app.on('open-url', (event, url) => { handleOpenUrl(event, url, (read) => { launches.ask(() => { const urls = read(); return urls.length === 0 ? undefined : { kind: 'open', urls } }) }, (flavour) => { if (!launches.hasStarted()) offerFirstRunFlavour(flavour) }) })
+    // A document the system hands to the browser (the file manager's Open with, a drop on the dock icon) opens as the command line's would. Its path is read as it arrives.
+    app.on('open-file', (event, path) => { handleOpenFile(event, path, (urls) => { launches.ask(() => ({ kind: 'open', urls })) }) })
   }
 
   // A private session ends with its last window on every platform: there is nothing to keep resident, and no window to bring back.
@@ -222,14 +216,14 @@ export function boot (runtime: Runtime): void {
 
   void app.whenReady().then(async () => {
     markStartup('appReady')
-    // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
-    if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
-    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null)
+    // A private session this process made for itself gets its preference files (the process ends here when one cannot be carried) and its extensions now, before any subsystem reads its folder; no window exists to hold up.
+    if (runtime.extensionsFrom !== undefined) await Promise.all([carryPreferencesOrExit(runtime.extensionsFrom, runtime.dir, (code) => { app.exit(code) }), copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
+    const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.identity : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
     report(afterReadyFailures)
 
-    if (stopOnCritical([...beforeReadyFailures, ...afterReadyFailures])) return
+    if (stopOnCritical([...beforeReadyFailures, ...afterReadyFailures], runtime.isPrivate)) return
 
     // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, where it always
     // did, and is not awaited: the services, the stores and the window below are made while it runs, and the start ends
@@ -238,13 +232,19 @@ export function boot (runtime: Runtime): void {
     const tail = startTail({
       afterWindow: async () => await runAfterWindow(subsystems, ctx, noteStartupHook),
       report,
-      stopOnCritical,
+      stopOnCritical: (failures) => stopOnCritical(failures, runtime.isPrivate),
       openWebContent: async () => { openWebContent(); await webContentReady(); markStartup('webContentReady') },
       mark: markStartup
     })
+    // Wiring no first frame needs runs once the window shows, and web pages wait for it: the list is made before the tail can open the gate (startup/after-window.ts).
+    const afterWindow = createAfterWindow()
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
-    // Wires every window's tab lifecycle into the extensions library
-    // (extensionsSubsystem.afterReady already constructed it, above) and
+    // Read beside the wiring below; awaited where the first of them is needed.
+    const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
+    // What the first window opens on, read now so that nothing waits for it later: both only read the profile. A private session has neither.
+    const introRead = runtime.isPrivate ? undefined : planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } })
+    const newsRead = runtime.isPrivate ? undefined : readWhatsNew(app.getPath('userData'))
+    // Wires every window's tab lifecycle into the extension platform (extensionsSubsystem.afterReady already built it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
     // Published here, not by a subsystem: every subsystem's afterReady ran
@@ -256,28 +256,54 @@ export function boot (runtime: Runtime): void {
     // is about to show one.
     publishWindowForSender(ctx, (sender) => shell.windows.findTab(sender)?.window.window)
     // The same lateness: the app-update offers look at open tabs and ask the chosen Web3 Score provider.
-    publishOpenTabs(ctx, { on: (origin) => shell.windows.liveTabsOn(origin), origins: () => shell.windows.liveTabOrigins() })
+    publishOpenTabs(ctx, {
+      on: (origin) => shell.windows.liveTabsOn(origin),
+      origins: () => shell.windows.liveTabOrigins(),
+      open: (url, from) => openBeside(shell.windows, url, from)
+    })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
-    // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058).
-    publishWebsiteScore(ctx, createPageScoreLookup({
-      providerAddress: () => shell.settings.get('web3.scoreProvider'),
-      isDevEthName,
-      fetchJson: netFetchJson,
-      // An app or a website with a route of its own; a page in a tunnel's profile says so itself (`way`).
-      routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
-      resolveEthContent: verifierEthContentCid,
-      manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }
-    }).websiteScore)
-    // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell)
+    // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
+    publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin, asking) => questionTabOn(shell.windows.liveTabsOn(origin), origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn }, asking), siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
+    // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
+    const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveNameContent: verifierNameContentCid, canonicalName: verifierCanonical })
+    const modelVault = openModelVault(app.getPath('userData'), ctx.privateSession)
+    const carryOn = alsoAfterEachPass(lendEarlierSettings(carryInputsOf(ctx, modelVault, { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) }, set: (key, value) => { shell.settings.set(key, value) }, loaded: () => shell.settings.isLoaded(), held: (key) => shell.settings.heldKeys().includes(key), retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, onChange: (listener) => { shell.settings.onChange(({ key }) => { listener(key) }) } }))) // lent before anything can start a host; the switch is carried once the settings are read and the standards have put the rows there, and again as each pass that adds the packets ends (a packet has its rows only then)
+    installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, verifier: { verifierCodePartition, verifierSiteId, siteIds: hostedSiteIds, verifierNameForget, verifierNameRecords, verifierRecordFetch }, models: { vault: modelVault }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, settings: { retiredValue: (key) => shell.settings.retiredValue(key), dropRetired: (key) => { shell.settings.dropRetired(key) }, isLoaded: () => shell.settings.isLoaded() }, retirementsOf: codeRetirementsOf, forgets: forgetEvents, replaceSalt: () => { verifierStore().rotatePartitionSalt(); idleHost({ forgetting: true }) } })
+    // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
+    installPasswordsCode(ctx, shell.passwords)
+    // The wallet's codes, and the gate and sheet `orivon.pay`, a link a row reads as a payment and `window.webln` pay through.
+    const paymentLinks = installWalletPayments(ctx, shell)
+    // The verifier host reads names through the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
+    followNameResolvers(ctx.integrations)
+    ctx.integrations?.onChange(installedNodesChanged)
+    // A link of a scheme an app declares can open in that app, and one a row reads as a payment opens the sheet, once the windows that show it exist.
+    installSchemeRouting(ctx, shell, paymentLinks)
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
-    // Before the first window, so it opens in the chosen theme with the chosen
-    // bookmarks bar rather than changing after it is on screen, and so a page
-    // starred in the first moments is added to the bookmarks on disk, not to an
-    // empty tree the file then replaces.
-    await Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
-    markStartup('storesLoaded')
+    // Before the first window, so it opens in the chosen theme with the chosen bookmarks bar rather than changing after it is on screen, and so a page
+    // starred in the first moments is added to the bookmarks on disk, not to an empty tree the file then replaces.
+    const carryBuiltIns = alsoAfterEachPass(builtInCarryStep(ctx))
+    const storesRead = loads.then(() => {
+      markStartup('storesLoaded')
+      carryOn() // the earlier switch is read from the settings file, so it is carried only once the file is read: before this line every setting reads as its default
+    })
+    // What an earlier version kept is brought into the registry once the packages the build carries are in it; web pages and the payments left in flight wait for that (integrations/bring-at-first-pass.ts).
+    const quitting = (): boolean => quitFlush !== undefined
+    const brought = bringAtFirstPass({
+      read: storesRead,
+      firstPass: ctx.integrationInstall?.firstPass,
+      quitting,
+      bring: () => {
+        if (ctx.integrations === undefined) return
+        shell.scoreSources.override(bringKeptSettings({ service: ctx.integrations, install: ctx.integrationInstall, settings: shell.settings, isDevEthName }))
+        carryBuiltIns()
+      },
+      bringModes: () => {
+        ctx.integrations?.carryModes(ctx.integrationInstall?.rowCarries ?? [])
+        carryBuiltIns()
+      }
+    })
+    await storesRead
     // A picture left over by a run that ended before its setting was saved goes, now that the setting is known.
     shell.newTabBackground.reconcile().catch((error: unknown) => { console.error('[orivon] the new tab picture could not be reconciled:', error) })
     const seeded = seedClosedStack(shell.closedTabs, shell.session.previous())
@@ -286,42 +312,59 @@ export function boot (runtime: Runtime): void {
       shell.session.carry(() => shell.closedTabs.list().flatMap((entry) => entry.kind === 'window' && seeded.includes(entry.id) ? [entry.window] : []))
     }
     applyThemeSetting(shell.settings, nativeTheme)
-    // The proxy an app can be routed through is the saved one until now; from here the setting itself.
+    // The proxy an app can be routed through is the saved one until now; from here the setting itself, and the rows of the tunnels report their own condition.
     ctx.routes?.followSettings(shell.settings)
+    registerTunnelConditionsOf(ctx, shell.settings)
+    // The domains found for a proxy go with its address.
+    foundDomains()?.followProxy(shell.settings)
+    // A private session's pass adds nothing: what it is given is brought in before its first window.
+    if (runtime.isPrivate) await brought
+    // The built-in integrations that mirror a setting or an extension follow it from here, and report the health of the nodes the settings switch.
+    startBuiltins(shell.settings, ctx, () => { shell.searchEngines.announce() })
+    // An integration that asked for Background execution starts with the browser, once the standards can make the channel of its host and the start has set the route's sessions.
+    webContentReady().then(async () => { await ctx.integrationHost?.launch() }).catch((error: unknown) => { console.error('[main] starting the background integrations failed:', error) })
     // With "Keep tunneled sites separate" off, the tunnel profiles' cookies follow the default session's.
     installCookieMirror({ settings: shell.settings, isPrivate: runtime.isPrivate, userData: app.getPath('userData') })
-    // The Ethereum servers the person chose. Their addresses may hold a key: whatever the choice is now, each is noted for the log and report scrub before anything is printed.
-    const ethServers = (choice = shell.settings.get('web3.ethServers')): ReturnType<typeof effectiveEthServers> => effectiveEthServers({ choice, rpcs: shell.settings.get('web3.ethRpcs'), beacon: shell.settings.get('web3.ethBeacon') })
-    const noteEthServers = (): void => { noteEthSecrets(ethServers('custom'), noteSecret) }
-    noteEthServers()
     // The host starts only when a .eth address is needed, by which time the settings have been read: the person's choice reaches it.
+    const rowEndpoints = installRowEndpoints(() => ctx.integrations?.entries() ?? [])
+    const fromTheBuild = preinstalledOrigins()
     configureVerifier({
-      lightClientEnabled: () => shell.settings.get('web3.lightClient'),
       windows: () => shell.windows.all(),
       servedFromCache: needsNoVerifierHost,
-      ipfsSource: () => shell.settings.get('web3.ipfsSource') === 'gateways' ? 'gateways' : 'node',
-      ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
-      swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
-      nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
-      ethServers: () => ethServers()
+      siteKeepsData,
+      loadOrder: () => ctx.integrations === undefined ? DEFAULT_LOAD_ORDER : loadOrderOf(ctx.integrations.entries()),
+      endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
+      gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
+      protocolRows: () => ctx.integrations === undefined ? [] : rowSourcesOf(ctx.integrations),
+      protocolProviderOf: (handle, scheme, scope, chosen) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope, undefined, chosen),
+      protocolRowOf: (handle, scheme, chosen, call) => ctx.integrations === undefined ? undefined : protocolRowOf([ctx.integrations], handle, scheme, call === undefined ? undefined : rowEndpoints(call), chosen),
+      installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries(), (origin) => fromTheBuild.has(origin)),
+      integrationEntries: () => ctx.integrations === undefined ? [] : unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf),
+      portHolder: { of: (principal, port) => portHolderOf(ctx.broker?.app, principal, port), onChange: (listener) => ctx.broker?.app.onListenersChanged(listener) ?? (() => {}) },
+      settings: shell.settings,
+      nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes')
     })
-    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
+    // A site holding a broad grant it was not asked about for a server's files is held back from one, and asked about when it is opened: the broker exists now.
+    installHeldSources(ctx, shell)
+    // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice. The watch tells of changes made after it, so a host built before the registry held its rows is settled here.
+    const watched = ctx.integrations
+    if (watched !== undefined) { watchLoadOrder(watched, loadOrderChanged, () => rowSourcesOf(watched).map((each) => each.handle)); settleInstalledSources() }
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsSource') ipfsSettingsChanged('source')
-      else if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.lightClient') lightClientSettingChanged()
-      // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
-      else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
-      else if (key === 'web3.swarmNode') swarmSettingChanged()
-      else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
+      if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
     const internalPages = startInternalPages(shell, ctx)
+    afterWindow.add('internal pages', internalPages.buildDomains)
+    // The extensions installed before this start have their rows in the registry from here.
+    afterWindow.add('extension rows', async () => { await restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []) })
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
-    // Another profile's own process can rename, add, remove or start one --
-    // profiles-watcher.ts's own header on why this is the one store the
+    // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
+    const registeredAt = ctx.broker?.app
+    if (registeredAt !== undefined) setWebsiteLookup((origin) => !registeredAt.isRegisteredSync(origin))
+    // Another profile's own process can rename, add, remove or start one -- profiles-watcher.ts's own header on why this is the one store the
     // filesystem itself has to announce.
-    shell.profiles.startWatching()
+    afterWindow.add('profiles watcher', () => { shell.profiles.startWatching() })
     app.once('will-quit', () => { shell.profiles.stopWatching() })
     shell.commands.bind({ services: shell, openWindow: (options) => { createShellWindow(ctx, shell, options) }, displays: () => screen.getAllDisplays(), quit: () => { app.quit() } })
     installShortcuts(app, shell.shortcuts, shell.windows, shell.commands, ctx.extensions?.commandKeys)
@@ -329,10 +372,11 @@ export function boot (runtime: Runtime): void {
     installShellStyle(app, shell.settings, { shellSession: session.fromPartition(SHELL_PARTITION), internalSession, dashboardUrl: resolveDashboardUrl() })
     installSpellcheck(app, shell.windows, shell.settings, dictionaries)
     installHistory(app, shell.windows, shell.internalPages, shell.history)
+    provideHistoryToHostSeam(shell.history)
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk))
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk), () => ctx.dashboard, () => ctx.newTabWidgets)
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()
@@ -356,14 +400,20 @@ export function boot (runtime: Runtime): void {
       markStartup('firstWindowStart')
       // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
       // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: x11VulkanWindowShown, painted: x11VulkanWindowPainted })
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: x11VulkanWindowPainted })
+      // A window closed before it showed still has its wiring.
+      window.once('closed', () => { afterWindow.start() })
       markStartup('firstWindowCreated')
       const asked = news()
       const fill = async (): Promise<void> => {
         await fuse
         const tabs = shell.windows.all().find((entry) => entry.window === window)?.tabs
-        // A window closed before it was filled is not refilled, and the hold stays: nothing of the previous session was opened, so the file keeps it.
-        if (tabs === undefined) return
+        // A window closed before it was filled is not refilled: nothing of the previous session was opened, so the file keeps
+        // it for as long as no other window is there.
+        if (tabs === undefined) {
+          if (release !== undefined) releaseWhenAnotherWindow(shell, release)
+          return
+        }
         try {
           planned?.(tabs)
           // With the plan's tabs in, the front one is the first tab (createShellWindow marks it when the window made one itself).
@@ -382,13 +432,14 @@ export function boot (runtime: Runtime): void {
     // opener with a window that has none of its tabs yet, or with no window open, creating one of its own -- two windows for
     // one launch. endStart marks it even when the window cannot be made, so a failure does not strand a second launch.
     const begin = async (open: () => Promise<ReturnType<typeof createFirstWindow>>): Promise<void> => {
-      await endStart(tail, open(), markStarted)
+      await endStart(tail, open(), launches.markStarted, afterWindow.start)
     }
     if (runtime.isPrivate) {
       await begin(async () => {
         // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
-        return createFirstWindow(plan, plan.first === undefined ? { first: (tabs) => { tabs.openInternal('private') } } : {}, async () => false)
+        const privatePage = (tabs: TabManager): void => { tabs.openInternal('private') }
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: [...process.argv, ...runtime.addresses ?? []], packaged: app.isPackaged, empty: privatePage })
+        return createFirstWindow(plan, plan.first === undefined && !shell.kiosk ? { first: privatePage } : {}, async () => false)
       })
     } else {
       await begin(async () => {
@@ -397,23 +448,28 @@ export function boot (runtime: Runtime): void {
         // A package tagged for an app opens it, after the welcome screen, on the first run of a new profile.
         const afterWelcome = startFirstRunFlavour(shell, runtime.dir, runtime.launch.kind === 'default', process.argv, process.env, process.execPath)
         const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
-        const intro = afterWelcome.wrap(plan.intro ?? await planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } }))
-        const firstWindow = createFirstWindow(plan, { intro }, async () => await whatsNewDue(app.getPath('userData')))
+        const intro = afterWelcome.wrap(plan.intro ?? await introRead)
+        const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)
         // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
-        app.on('activate', () => {
-          if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
-        })
+        app.on('activate', () => { if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell) })
         return firstWindow
       })
+      // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window. A facilitator's row may come from a package.
+      // orivon:floating-ok -- it never rejects: `brought` does not, and the resume is caught
+      void resumeOnceBrought(brought, quitting, resumePayments)
     }
     // Nothing the first window needs: it waits until the start has ended instead of delaying the window (startup/after-start.ts).
     afterStart([
       { name: 'launcher entries', run: () => { runShellAfterStart(app, shell, ctx, runtime) } },
       { name: 'history retention', run: () => { shell.history.prune() } },
       { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions },
+      // The files of earlier builds the installed apps left, removed under each app's own queue so an install or update of it is never met half done (loader/electron/restore.ts). Before the hashing: it only walks file names, so a short run reaches it.
+      { name: 'superseded files of installed apps', run: async () => { await pruneRestoredApps(withOriginQueue) } },
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
       { name: 'installed apps', run: verifyDeferredTrees }
     ])
-  }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
+  }).catch((error: unknown) => {
+    endFailedStart(error, runtime.isPrivate)
+  })
 }

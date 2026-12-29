@@ -102,7 +102,9 @@
 .entry:hover .row-check, .entry:focus-within .row-check, .selecting .row-check { opacity: 1; }
 
 .site-mark { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; }
-.site-mark.protocol { border-radius: 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+.site-mark.protocol { border-radius: 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; overflow: hidden; white-space: nowrap; }
+/* A scheme or a domain of more than four characters, which the badge's own width would cut: smaller type, its full text in the title. */
+.site-mark.protocol.long { font-size: 8px; letter-spacing: 0; }
 /* The tile is a surface of its own so a dark icon stays visible in the dark theme. */
 .site-mark.icon { border-radius: 7px; background: var(--wsurface); }
 .site-mark.icon img { width: 16px; height: 16px; object-fit: contain; }

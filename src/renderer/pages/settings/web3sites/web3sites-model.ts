@@ -1,0 +1,431 @@
+// What the Web3sites lists decide, apart from the page they are drawn on: the rows main lists for a site, which list a
+// site belongs in, their order, and the words a row, its tunnel and its stored files are told in.
+import { ADDRESSES } from '../../../../protocols/address.js'
+import type { SiteKind } from '../../../../main/site-settings/kinds.js'
+import type { TunnelView } from '../../../../main/route/tunnel-view.js'
+import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
+import { installedTunnelLabel } from '../../shared/tunnel-words.js'
+import { shortVersion } from '../../shared/version-words.js'
+
+export interface SiteRow {
+  readonly origin: string
+  /** The name the site gives itself; its address when it gives none. */
+  readonly appName: string
+  /** The address as the address bar shows it. */
+  readonly display: string
+  /** The icon history remembers for the site, as a data URL. */
+  readonly icon: string | null
+  /** The bundle kept on this computer, or null when the site is loaded from the network. */
+  readonly keptOffline: { readonly version: string, readonly pinnedAt: number } | null
+  /** One row per capability the site declares or holds, each with the switch that moves it. */
+  readonly capabilityRows: ReadonlyArray<CapabilityRow>
+  readonly pickedPathRows: ReadonlyArray<{ readonly pickId: string, readonly kind: string, readonly warning: boolean, readonly message: string }>
+  readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
+  /** What the person told the site about a website's permissions (location, notifications), each with a switch that takes it back. */
+  readonly siteRows: ReadonlyArray<{ readonly kind: SiteKind, readonly label: string, readonly value: string }>
+  /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
+  readonly budgets?: readonly BudgetRow[]
+  /** What the site used through each integration that spends a metered group for it, against the figure it is held to, each with a box to change the figure. Absent from an older answer. */
+  readonly throughBudgets?: readonly BudgetRow[]
+  /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
+  readonly linkSchemes: readonly string[]
+  readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
+  /** The choice of the tunnel the site's traffic goes through: what its route is doing, which tunnel it uses, and why a tunnel cannot be chosen now. */
+  readonly route: {
+    readonly state: RouteView
+    readonly via: SiteTunnel | null
+    readonly blocked: Readonly<Partial<Record<SiteTunnel, 'no-proxy' | 'no-integration' | 'not-cached' | 'off' | 'missing'>>>
+    readonly unreadable?: boolean
+    /** The tunnels the choice lists: every one offered, then the site's own when that is off or missing. */
+    readonly tunnels: readonly TunnelView[]
+  }
+}
+
+export interface CapabilityRow {
+  readonly capability: string
+  readonly on: boolean
+  /** False for an off row that cannot be turned on from here: the site is not open, so its manifest cannot bound a grant. */
+  readonly canTurnOn: boolean
+  readonly warning: boolean
+  readonly message: string
+  /** What turning the row on would grant, sent back so main can tell the manifest moved since the row was drawn. */
+  readonly patterns: readonly string[]
+}
+
+export type RouteView = 'off' | 'no-proxy' | 'idle' | 'ok' | 'down'
+
+/** The key of a tunnel a site can be sent through. */
+export type SiteTunnel = string
+
+export type IdentityStorage = 'keychain' | 'session-only' | 'not-started'
+
+export type SiteList = 'kept' | 'permissions'
+
+/** An integration or an extension the site added to the browser, as main words it. */
+export interface ProvidedItem {
+  readonly id: string
+  readonly name: string
+  /** The kind in the words a person reads: "Web3 Score", "extension". */
+  readonly typeWords: string
+}
+
+/** What main says of a site's data when its panel opens. */
+export interface SiteDataStatus {
+  /** What keeps the site in use: a page of it, a copy of its storage, or only a worker; null when nothing does. */
+  readonly busy: 'open' | 'copying' | 'background' | null
+  readonly filesFolder: 'exists' | 'none'
+  readonly private: boolean
+  /** The integrations the site added to the browser: Delete lists each, and takes away the ones the person ticks. Absent from an older answer. */
+  readonly providedIntegrations?: readonly ProvidedItem[]
+  /** The extensions the site carried and the person added: listed and ticked the same way. Absent from an older answer. */
+  readonly providedExtensions?: readonly ProvidedItem[]
+  /** The libraries the site added: no item of their own, they go with the last of its integrations. The question names them, and the Delete releases only the ones it named. Absent from an older answer. */
+  readonly libraries?: readonly LibraryItem[]
+  /** How many rows of installed.json and records of grants.json this version of Orivon cannot read are kept for the site: the question lists them, ticked, and a Delete that leaves them ticked sets them aside with a copy. Absent from an older answer. */
+  readonly keptRecords?: number
+  /** How many of `keptRecords` are rows of installed.json. Absent from an older answer. */
+  readonly keptRows?: number
+  /** The other sites a record kept for this one names too: setting it aside ends what their integrations were given as well. Absent from an older answer. */
+  readonly alsoFor?: readonly string[]
+  /** True when some integration was handed the site's id and no Delete has ended it: the question holds one more box, ticked unless the person unticks it, that ends the id with the Delete. Absent when none was, in a private window and from an older answer. */
+  readonly knownToIntegrations?: true
+}
+
+/** A library the site added to the browser, as the Delete question names it. */
+export interface LibraryItem {
+  readonly id: string
+  readonly name: string
+}
+
+/** One row of the Delete question: an item the site added to the browser, which stays unless the person ticks it. */
+export interface DeleteItem extends ProvidedItem {
+  readonly kind: 'integration' | 'extension' | 'kept'
+}
+
+/** The id of the row of the Delete question that stands for the records of the site this version cannot read. */
+export const KEPT_RECORDS_ID = 'kept-records'
+
+/** What main answers to an export. */
+export type ExportReply =
+  | { readonly ok: true, readonly fileName: string, readonly leftOut?: string }
+  | { readonly ok: false, readonly reason: string }
+
+/** What main answers to an import of an export or a folder. */
+export type ImportReply =
+  | { readonly ok: true, readonly kind: 'folder', readonly imported: { readonly files: number, readonly bytes: number }, readonly source: string }
+  | {
+    readonly ok: true
+    readonly kind: 'archive'
+    readonly imported: { readonly files: number, readonly bytes: number }
+    readonly source: string
+    readonly storage: string
+    readonly permissions: number
+    readonly notes: readonly string[]
+    readonly notUnderstood: number
+  }
+  | { readonly ok: false, readonly reason: string, readonly detail?: unknown, readonly size?: unknown }
+
+/** What an import left to read: the lines under the buttons, and whether the site can be opened from here. */
+export interface ImportOutcome {
+  readonly lines: readonly string[]
+  readonly offerOpen: boolean
+}
+
+const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+
+/** The site as a person reads it: `https://` is the expected case and is left off, any other scheme stays. */
+export function domainOf (site: Pick<SiteRow, 'display'>): string {
+  return site.display.startsWith('https://') ? site.display.slice('https://'.length) : site.display
+}
+
+/** A name that is one token shaped like an address (`uniswap.eth`, `https://x`, `127.0.0.1`) would pass for another site's domain on a row that names the permissions a site holds. */
+const ADDRESS_SHAPED = /^[a-z][a-z0-9+.-]*:\/\/|^\S+\.\S+$/i
+/** A scheme, or a dot between a word and a letter, anywhere in the name: `uniswap.eth (official)` is an address with words around it. A version number (`Wallet 2.0`) has no letter after its dot. */
+const ADDRESS_INSIDE = /[a-z][a-z0-9+.-]*:\/\/|[\p{L}\p{N}-]\.\p{L}/iu
+
+/** The name as an address is read: look-alike dots (U+FF0E, U+2024) folded to the dot, and the ideographic full stops (U+3002, U+FF61) written as one. */
+const foldedName = (name: string): string => name.normalize('NFKC').replace(/[。｡]/g, '.').replace(/[\p{Default_Ignorable_Code_Point}\p{M}]/gu, '')
+
+/** The name the site gives itself, or its domain when it gives none or gives one with an address in it. */
+export function nameOf (site: Pick<SiteRow, 'appName' | 'origin' | 'display'>): string {
+  const name = site.appName.trim()
+  const folded = foldedName(name)
+  const unnamed = name === '' || ADDRESS_SHAPED.test(folded) || ADDRESS_INSIDE.test(folded) || name === site.origin || name === site.display || name === ADDRESSES.displayOrigin(site.origin)
+  return unnamed ? domainOf(site) : name
+}
+
+export function isKept (site: Pick<SiteRow, 'keptOffline'>): boolean {
+  return site.keptOffline !== null
+}
+
+/** By name, then by address. */
+export function sortSites (sites: readonly SiteRow[]): SiteRow[] {
+  return [...sites].sort((a, b) => collator.compare(nameOf(a), nameOf(b)) || collator.compare(a.display, b.display))
+}
+
+/** The list a site is drawn in. */
+export function listOf (site: Pick<SiteRow, 'keptOffline'>): SiteList {
+  return isKept(site) ? 'kept' : 'permissions'
+}
+
+/** The sites whose bundle is kept on this computer, and the others, each in order. */
+export function groupSites (sites: readonly SiteRow[]): Record<SiteList, SiteRow[]> {
+  const sorted = sortSites(sites)
+  return { kept: sorted.filter(isKept), permissions: sorted.filter((site) => !isKept(site)) }
+}
+
+/** The switches that are on: what the site may do now. */
+export function permissionCount (site: SiteRow): number {
+  return site.capabilityRows.filter((row) => row.on).length + site.pickedPathRows.length + site.deviceRows.length + site.linkSchemes.length + site.siteRows.filter((row) => row.value === 'allow').length
+}
+
+/** What the person told a site about one of a website's permissions. Switching the row off has it asked again. */
+export function answerWords (row: SiteRow['siteRows'][number]): string {
+  return `${row.label}: you chose ${row.value === 'allow' ? 'Allow' : 'Block'}.`
+}
+
+function permissionWords (count: number): string {
+  if (count === 0) return 'No permissions'
+  return count === 1 ? '1 permission' : `${String(count)} permissions`
+}
+
+/** `3 permissions · Version 1.4.0` for a site kept offline, `3 permissions` for the rest: the count comes first, so nothing a site says can be read ahead of it. */
+export function summaryWords (site: SiteRow): string {
+  const permissions = permissionWords(permissionCount(site))
+  return site.keptOffline === null ? permissions : `${permissions} · Version ${shortVersion(site.keptOffline.version)}`
+}
+
+/** `Kept offline since 21 October 2026, version 1.4.0.`; without the date when none was recorded. */
+export function keptWords (kept: NonNullable<SiteRow['keptOffline']>): string {
+  const version = shortVersion(kept.version)
+  if (!(kept.pinnedAt > 0)) return `Kept offline, version ${version}.`
+  const since = new Date(kept.pinnedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  return `Kept offline since ${since}, version ${version}.`
+}
+
+const KIB = 1024
+
+/** A size a person reads: bytes up to a kilobyte, then one decimal. */
+export function sizeWords (bytes: number): string {
+  if (bytes < KIB) return `${String(bytes)} bytes`
+  const units = ['KB', 'MB', 'GB']
+  let value = bytes / KIB
+  let unit = 0
+  // Judged on the figure as it will be written, so a size just under a unit reads "1.0 MB", not "1024 KB".
+  while (unit < units.length - 1 && Number(value.toFixed(value < 10 ? 1 : 0)) >= KIB) {
+    value /= KIB
+    unit += 1
+  }
+  return `${value.toFixed(value < 10 ? 1 : 0)} ${units[unit] ?? 'GB'}`
+}
+
+/** What a site stores, and for a site kept offline how much of that is its own files. */
+export function storedWords (site: Pick<SiteRow, 'storage' | 'keptOffline'>): string {
+  const files = `Keeps ${sizeWords(site.storage.filesBytes)} of files.`
+  return site.keptOffline === null ? files : `${files} ${sizeWords(site.storage.codeBytes)} of its own files are kept offline.`
+}
+
+/** How a sentence names the tunnel a site goes through, capitalised or not. */
+function tunnelName (route: SiteRow['route'], tunnel: SiteTunnel, capital: boolean): string {
+  const name = tunnel === 'socks5' ? 'your proxy' : route.tunnels.find((view) => view.key === tunnel)?.name ?? 'the tunnel chosen for it'
+  return capital ? `${name.charAt(0).toUpperCase()}${name.slice(1)}` : name
+}
+
+/** Why a tunnel cannot be chosen for a site now, in words about the person's situation. */
+function blockedWords (route: SiteRow['route'], key: string, reason: NonNullable<SiteRow['route']['blocked'][string]>): string {
+  switch (reason) {
+    case 'no-proxy': return 'Your proxy has no address yet: set one under Tunnels.'
+    case 'no-integration': return 'No tunnel you installed is switched on: switch one on under Integrations.'
+    case 'not-cached': return 'Only a Web3site Orivon holds on this computer can be sent through a tunnel.'
+    case 'off': return `${tunnelName(route, key, true)} is switched off: switch it on under Tunnels.`
+    case 'missing': return `${tunnelName(route, key, true)} is not available.`
+  }
+}
+
+/** What the choice of a site's tunnel says under its label, about the person's situation rather than the program's. */
+export function routeWords (route: SiteRow['route']): string {
+  if (route.unreadable === true) return 'Orivon could not read which Web3sites you sent through a tunnel, so every Web3site goes through your default tunnel, or through the tunnel Orivon starts with when that has no address. Mend or remove routes.json in your profile folder and restart Orivon to choose again.'
+  if (route.state === 'off' || route.via === null) {
+    const why = [...new Set(Object.entries(route.blocked).flatMap(([key, reason]) => reason === undefined ? [] : [blockedWords(route, key, reason)]))]
+    return ['Off: this Web3site connects as you do.', ...why].join(' ')
+  }
+  const tunnel = tunnelName(route, route.via, false)
+  const name = tunnelName(route, route.via, true)
+  const gone = route.blocked[route.via]
+  if (gone === 'off' || gone === 'missing') return `${name} is not available, so this Web3site's traffic is stopped, not sent directly. Pick another tunnel here.`
+  if (route.state === 'no-proxy') return `${name} has no address, so this Web3site's traffic is stopped, not sent directly. Set one under Tunnels.`
+  if (route.state === 'down') return `${name} is not answering. This Web3site's traffic is stopped, not sent directly.`
+  return `Everything this Web3site sends leaves through ${tunnel}, and what the tunnel cannot carry is refused. Its updates are not checked while this is on.`
+}
+
+/** The options of the choice: what each says, and why it cannot be picked now. */
+export function routeOptions (route: SiteRow['route']): ReadonlyArray<{ readonly value: '' | SiteTunnel, readonly label: string, readonly disabled: boolean }> {
+  return [
+    { value: '', label: 'Off', disabled: false },
+    ...route.tunnels.map((view) => ({
+      value: view.key,
+      label: view.from === undefined ? view.name : installedTunnelLabel({ name: view.name, origin: view.from }),
+      disabled: route.via !== view.key && route.blocked[view.key] !== undefined
+    }))
+  ]
+}
+
+/** Why an off switch cannot be turned on from this page. */
+export const OPEN_SITE_FIRST = 'Open the site once to turn this on again.'
+
+/** What a row says when its switch could not be moved, by the way the person moved it. */
+export function capabilityFailure (on: boolean): string {
+  return on
+    ? 'Orivon could not turn that on. The Web3site may have changed what it asks for: look at the row and try again.'
+    : 'Orivon could not turn that off. Try again.'
+}
+
+/** Why Delete waits while a page or a copy of the site's storage holds it. */
+export function dataBusyWords (busy: SiteDataStatus['busy']): string | undefined {
+  if (busy === 'open') return 'Close this site\'s tabs to import or delete its data.'
+  return busy === 'copying' ? 'Orivon is copying this site\'s data. Try again when it has finished.' : undefined
+}
+
+export const keptCount = (status: SiteDataStatus | undefined): number => status?.keptRecords ?? 0
+
+/** The integrations and extensions the site added to the browser, and the records of the site this version cannot read, in the order the Delete question lists them. */
+export function deleteItems (status: SiteDataStatus | undefined): readonly DeleteItem[] {
+  const records = keptCount(status)
+  return [
+    ...(status?.providedIntegrations ?? []).map((item): DeleteItem => ({ ...item, kind: 'integration' })),
+    ...(status?.providedExtensions ?? []).map((item): DeleteItem => ({ ...item, kind: 'extension' })),
+    ...(records === 0 ? [] : [{ id: KEPT_RECORDS_ID, name: `${String(records)} ${records === 1 ? 'record' : 'records'} this version of Orivon cannot read`, typeWords: 'set aside, a copy kept', kind: 'kept' as const }])
+  ]
+}
+
+/** What an armed Delete has ticked at first: the records this version cannot read, which go unless the person unticks them, since a kept record counts as an integration of its site. */
+export function firstTicked (status: SiteDataStatus | undefined): ReadonlySet<string> {
+  return new Set(keptCount(status) === 0 ? [] : [KEPT_RECORDS_ID])
+}
+
+/** Whether the armed Delete holds the box that ends the site's id: some integration was handed it. */
+export const asksAboutId = (status: SiteDataStatus | undefined): boolean => status?.knownToIntegrations === true
+
+/** Whether an armed Delete has something to read: an integration, an extension or a kept record to tick, a library that goes with the site, or the box that ends the site's id. */
+export function hasDeleteQuestion (status: SiteDataStatus | undefined): boolean {
+  return deleteItems(status).length > 0 || (status?.libraries ?? []).length > 0 || asksAboutId(status)
+}
+
+/** The line over the rows of an armed Delete: what the second press does, then what the site added to the browser when it added something, then the box that keeps the site's id when integrations know it. */
+export function armedDeleteWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined): string {
+  const first = 'Press again to delete.'
+  const items = deleteItems(status)
+  const added = items.some((item) => item.kind === 'integration' || item.kind === 'extension')
+  const records = keptCount(status) > 0
+  // What the site added, said once.
+  const lead = added
+    ? `${first} The integrations and extensions ${domainOf(site)} added to your browser stay there unless you tick them`
+    : records
+      ? `${first} ${domainOf(site)} has records this version of Orivon cannot read, which hold integrations of it`
+      : undefined
+  // The box that keeps the site's id is one more row of the same question: said once after what the site added.
+  const id = asksAboutId(status) ? `Integrations that know ${domainOf(site)} are asked to forget it with the Delete unless you untick the box below` : undefined
+  if (lead !== undefined) return id === undefined ? `${lead}:` : `${lead}. ${id}:`
+  const libraries = status?.libraries ?? []
+  const libraryLine = libraries.length === 0 ? undefined : `The libraries ${domainOf(site)} added to your browser go with it: ${libraries.map((library) => library.name).join(', ')}.`
+  if (libraryLine === undefined) return id === undefined ? first : `${first} ${id}:`
+  return id === undefined ? `${first} ${libraryLine}` : `${first} ${libraryLine} ${id}:`
+}
+
+/** The text of the box that ends the site's id with the Delete: what the integrations that know the site are asked to do when it is ticked. */
+export const ID_ROW_WORDS = 'Ask every integration that knows this site to forget it, and what it kept for it'
+
+/** What the line under that box says of the id, ticked or not: ticked, the integrations are asked to let go and the site is handed a new id; unticked, the site keeps its id, and every integration it used can recognise it when it is added again, which is the cost of keeping what they kept. */
+export function idWords (site: Pick<SiteRow, 'display'>, kept: boolean): string {
+  return kept
+    ? `Orivon keeps the site's id. What integrations kept for ${domainOf(site)} under it stays, and every integration it used can recognise it if you add it again.`
+    : `Orivon ends the site's id and asks every integration that was handed it to let go of what it kept under it. Added again, ${domainOf(site)} is handed a new id.`
+}
+
+/** Whether the libraries of the site go with this Delete: no integration of it stays, which is so once every integration listed is ticked, or when it listed none, and the records of it this version cannot read that hold it are set aside. */
+function librariesGo (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): boolean {
+  const listed = deleteItems(status).filter((item) => item.kind === 'integration')
+  return listed.every((item) => ticked?.has(item.id) === true) && (keptCount(status) === 0 || ticked?.has(KEPT_RECORDS_ID) === true)
+}
+
+/** The line under the rows of an armed Delete that says whether the libraries of the site go with it, or undefined when it added none or has no rows to tick. */
+export function libraryWords (site: Pick<SiteRow, 'display'>, status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined): string | undefined {
+  const libraries = status?.libraries ?? []
+  if (libraries.length === 0 || deleteItems(status).length === 0) return undefined
+  const names = libraries.map((library) => library.name).join(', ')
+  if (librariesGo(status, ticked)) return `Its libraries go too, since no integration of ${domainOf(site)} stays: ${names}.`
+  const integrationsStay = !deleteItems(status).filter((item) => item.kind === 'integration').every((item) => ticked?.has(item.id) === true)
+  return integrationsStay ? `Its libraries stay while an integration of ${domainOf(site)} stays: ${names}.` : `Its libraries stay while the records of ${domainOf(site)} that this version cannot read stay: ${names}.`
+}
+
+/**
+ * The ids of `ticked` that are still items of the site, split by kind as main's request takes them, the ids of the libraries it showed when they go,
+ * and the names of what goes: the items, and the libraries of the site when no integration of it stays (every one listed was ticked, or it listed
+ * none), since a library goes with the last integration of its site. The id of the site ends unless the person unticked its box (`keepId`).
+ */
+export function removalOf (status: SiteDataStatus | undefined, ticked: ReadonlySet<string> | undefined, keepId = false): { readonly integrations: string[], readonly extensions: string[], readonly libraries: string[], readonly keptRecords: boolean, readonly keepId: boolean, readonly names: string[] } {
+  const items = deleteItems(status)
+  const chosen = items.filter((item) => ticked?.has(item.id) === true)
+  const integrations = chosen.filter((item) => item.kind === 'integration')
+  const extensions = chosen.filter((item) => item.kind === 'extension')
+  const kept = chosen.filter((item) => item.kind === 'kept')
+  const libraries = librariesGo(status, ticked) ? status?.libraries ?? [] : []
+  return {
+    integrations: integrations.map((item) => item.id),
+    extensions: extensions.map((item) => item.id),
+    libraries: libraries.map((library) => library.id),
+    keptRecords: kept.length > 0,
+    // The id is kept only when the box was shown and the person unticked it: a site no integration was handed an id for has nothing to keep.
+    keepId: asksAboutId(status) && keepId,
+    names: [...integrations.map((item) => item.name), ...libraries.map((library) => library.name), ...extensions.map((item) => item.name), ...kept.map((item) => `${item.name}, set aside`)]
+  }
+}
+
+/** The line at the top of a list after a site's data was deleted, and the names of what was removed from the browser with it. */
+export function deletedWords (site: Pick<SiteRow, 'display'>, removed: readonly string[] = []): string {
+  const base = `Deleted ${domainOf(site)}: its files, browser storage, permissions and offline copy.`
+  return removed.length === 0 ? base : `${base} Removed from your browser too: ${removed.join(', ')}.`
+}
+
+/**
+ * What a delete that did not finish says. `failed` names the parts a second delete can retry, `later` is what main says of the ones it does not
+ * (each a whole sentence: what stayed and what can be done), so the words of the latter are never copied here.
+ */
+export function deleteFailureWords (failed: readonly string[], later: readonly string[] = []): string {
+  if (failed.length === 0 && later.length === 0) return 'Orivon could not delete everything: Orivon did not answer. Try again.'
+  if (failed.length === 0) return `Orivon deleted the site. ${later.join(' ')}`
+  return [`Orivon could not delete everything: ${failed.join(', ')}. Try again.`, ...later].join(' ')
+}
+
+/** The line at the top of a list for a site whose delete did not finish and which has left the list all the same: it cannot be tried again from there. */
+export function deletedWithFailuresWords (site: Pick<SiteRow, 'display'>, failed: readonly string[], later: readonly string[] = []): string {
+  const rest = failed.length === 0 ? [] : [`Orivon could not remove: ${failed.join(', ')}.`]
+  return [`Deleted ${domainOf(site)}, but not everything.`, ...rest, ...later].join(' ')
+}
+
+/** What a delete that main refused before it removed anything says, with the reason main gave. */
+export function refusedWords (reason: string): string {
+  return `Orivon did not delete anything: ${reason}.`
+}
+
+/** What the folder button says when the folder did not open. */
+export function openFolderFailureWords (reason: string | undefined): string {
+  return `Orivon could not open the folder: ${reason ?? 'Orivon did not answer'}.`
+}
+
+/** Why the folder cannot be opened now, or undefined when it can: a site that holds no files and may not keep any. */
+export function noFolderWords (site: Pick<SiteRow, 'capabilityRows'>, status: SiteDataStatus | undefined): string | undefined {
+  if (status === undefined) return undefined
+  if (status.private) return 'A private window deletes its files when it closes'
+  const mayKeepFiles = site.capabilityRows.some((row) => row.capability === 'fs' && row.on)
+  return status.filesFolder === 'none' && !mayKeepFiles ? 'This site keeps no files' : undefined
+}
+
+/** The key a site's metered group is held under in the part: the site, the module's code and the group. */
+export const budgetKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|${row.code}|${row.group}`
+
+/** The key a site's figure for a metered group is held under in the part: apart from the site's own limit of the same group, and shared by the lines of every integration, since one figure is set for them all. */
+export const throughKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|through|${row.code}|${row.group}`
+
+/** What the section says when a limit could not be set. */
+export const BUDGET_REFUSED = 'That limit could not be set. The site may no longer hold the permission, or the number is out of bounds.'

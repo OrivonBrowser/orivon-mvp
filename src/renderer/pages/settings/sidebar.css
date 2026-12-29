@@ -1,0 +1,103 @@
+/* Settings' sidebar, on every section, in the shell's own tokens: a column with the search in a field of its own, group headings in the condensed face
+   (shared/play-tokens.css names it and loads it), and the open section raised and bordered with its icon in the accent. The content column beside it
+   keeps the shell's tokens too. The width is `--sidebar-width` of the layout, set by sidebar-resize.ts. */
+
+@import '../shared/play-tokens.css';
+
+.sidebar {
+  width: var(--sidebar-width, 272px);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--wborder);
+  background: color-mix(in srgb, var(--wpanel) 82%, transparent);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  position: relative;
+}
+.sidebar-head { display: flex; align-items: center; gap: 10px; padding: 20px 20px 14px; flex: none; color: var(--waccent-text); }
+.sidebar-head h1 { font-size: 20px; font-weight: 700; }
+.sidebar-head .icon { width: 18px; height: 18px; flex: none; }
+
+/* The search: the glass and the input inside one field. The ring is the field's. */
+.sfield {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0 16px 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--wborder);
+  border-radius: 8px;
+  background: var(--wsurface);
+  color: var(--wink-dim);
+}
+.sfield:focus-within { border-color: var(--waccent-text); box-shadow: 0 0 0 3px var(--waccent-wash); }
+.sfield .icon { width: 18px; height: 18px; flex: none; }
+.sfield .search { flex: 1; min-width: 0; width: auto; max-width: none; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--wink); font-size: 13px; outline: 0; }
+.sfield .search::placeholder { color: var(--wink-dim); }
+
+.nav-scroll { flex: 1 1 auto; overflow-y: auto; padding: 0 12px 24px; }
+.nav-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.nav-group {
+  margin: 18px 10px 6px;
+  font-family: var(--pwo-cond);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--wink-dim);
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--wink-dim);
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.nav-item .icon { width: 17px; height: 17px; flex: none; }
+.nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item:hover { background: var(--whover); color: var(--wink); }
+.nav-item.current { background: var(--waccent-wash); border-color: color-mix(in srgb, var(--waccent-text) 32%, transparent); color: var(--waccent-text); font-weight: 600; }
+
+/* The separator on the sidebar's right border: a hit area centred on the border, and a line in the accent while the pointer is over it, the keyboard is on it or it is being dragged. */
+.sidebar-resizer {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--sidebar-width, 272px) - 3px);
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 2px;
+  background: var(--waccent-text);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.sidebar-resizer:hover::after, .sidebar-resizer:focus-visible::after, .layout.resizing .sidebar-resizer::after { opacity: 1; }
+.sidebar-resizer:focus-visible { outline: none; }
+.sidebar-resizer:focus-visible::after { left: 1px; width: 4px; border-radius: 2px; }
+.layout.resizing { cursor: col-resize; user-select: none; }
+
+@media (max-width: 760px) {
+  /* Narrow, the sections are one strip along the top, the group headings are left out and the sidebar has no width to set. */
+  .sidebar { width: auto; border-right: none; border-bottom: 1px solid var(--wborder); }
+  .sidebar-resizer { display: none; }
+  .nav-scroll { padding: 0 12px 10px; }
+  .nav-list { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+  .nav-item { flex: none; }
+  .nav-group { display: none; }
+}

@@ -1,0 +1,123 @@
+{
+  "format": "orivon-standard/1",
+  "code": "STORE_0_1@store.eth",
+  "kind": "network-node",
+  "title": "Store relay",
+  "waitWords": "Asking your wallet",
+  "description": "Asks ETH_0_1 to sign and send a plan of storage inside the call it answers, so the ask is made on behalf of the site that called it. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "store": {
+      "words": "Store data for you",
+      "risk": 2,
+      "section": "read",
+      "learns": "the plan you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "store": {
+      "group": "store",
+      "args": [
+        {
+          "name": "plan",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "chainId": {
+                "kind": "integer",
+                "min": 1,
+                "max": 9007199254740991
+              },
+              "steps": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "to": {
+                      "kind": "string",
+                      "maxLength": 42
+                    },
+                    "data": {
+                      "kind": "bytes",
+                      "maxBytes": 65536
+                    },
+                    "gas": {
+                      "kind": "integer",
+                      "min": 21000,
+                      "max": 30000000
+                    }
+                  },
+                  "optional": [
+                    "data"
+                  ]
+                },
+                "maxItems": 256
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "status": {
+      "group": "store",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    },
+    "cancel": {
+      "group": "store",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "text": {
+            "kind": "string",
+            "maxLength": 8000
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "store asks ETH_0_1 to sign and send the plan and answers its progress as text; status and cancel read and stop it by id; when the browser refuses the ask, each answers the words refused: and the code of the refusal.",
+    "vectors": []
+  }
+}

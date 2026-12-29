@@ -3,19 +3,17 @@
 // contract gets `guardedCcipRequest`. Anything else throws.
 
 import type { Hex } from 'viem'
-import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
-import { isOnionHost } from '../../broker/route/onion.js'
 import { redirectRefusal } from '../../loader/electron/fetch.js'
 import { readCapped } from '../gateways/gateways.js'
 import { EgressRefused } from '../gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../gateways/allowlisted-fetch.js'
-import type { CcipRequestParameters } from '../ens/resolver.js'
+import type { CcipRequestParameters } from '../resolution/eth-call.js'
+import { checkUrl } from './url-fence.js'
 import type { DirectFetch } from './direct-fetch.js'
-import { LOCAL_NAME, isInternetHost, namesThisComputer } from './light-client/server-address.js'
 
 export { EgressRefused, allowlisted } from '../gateways/allowlisted-fetch.js'
+export { isInternetHost } from '../servers/server-address.js'
 export type { WebFetch } from '../gateways/allowlisted-fetch.js'
-export { isInternetHost }
 
 export interface CcipDeps {
   /** Every address the host resolves to, from the same resolver the request will use. Never asked when the name is resolved at the far end of the tunnel (`farEnd`). */
@@ -44,6 +42,8 @@ export interface CcipDeps {
   readonly direct: boolean
   /** The request goes through the tunnel (the host's `config.front`), whose far end resolves the name: no name is resolved on this computer. */
   readonly farEnd?: boolean
+  /** `FenceHost.frontCarries`: an internet name on the integration path is then asked for by name, through `fetch`. */
+  readonly frontCarries?: () => boolean
 }
 
 export interface CcipLimits {
@@ -56,35 +56,7 @@ export const DEFAULT_CCIP_LIMITS: CcipLimits = { maxResponseBytes: 1024 * 1024, 
 const MAX_URLS = 8
 const HEX = /^0x(?:[0-9a-fA-F]{2})*$/
 
-type UrlCheck = { readonly ok: true, readonly addresses: readonly string[] } | { readonly ok: false, readonly refusal: string }
-
-/** Whether a URL may be requested at all, and if so, the address(es) it must be dialled at -- resolved here, and nowhere else, so nothing later re-resolves the name at connect time. */
-async function checkUrl (raw: string, deps: CcipDeps): Promise<UrlCheck> {
-  let url: URL
-  try {
-    url = new URL(raw)
-  } catch {
-    return { ok: false, refusal: `not a URL: ${raw}` }
-  }
-  if (url.protocol !== 'https:') return { ok: false, refusal: `only https is allowed, not ${url.protocol}` }
-  if (url.username !== '' || url.password !== '') return { ok: false, refusal: 'credentials in the URL' }
-  if (url.port !== '' && url.port !== '443') return { ok: false, refusal: `only port 443 is allowed, not ${url.port}` }
-  const host = url.hostname.replace(/^\[|\]$/g, '')
-  if (classifyAddress(host) !== 'unparseable') {
-    return isPublicUnicast(host) ? { ok: true, addresses: [host] } : { ok: false, refusal: `${host} is not a public address` }
-  }
-  // A protocol host resolves to the verifier itself, never to a public server.
-  if (namesThisComputer(host)) return { ok: false, refusal: `${host} is not a public name` }
-  // No resolver is asked about an onion name, here or at the far end of a tunnel: its answer would tell it which hidden service a name points at.
-  if (isOnionHost(host)) return { ok: false, refusal: `${host} is an onion address, which no resolver is asked about` }
-  // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves (or DNS-over-HTTPS through that proxy where it resolves nothing, `proxied-addresses.ts`), or on what the name relay's lookup gives while it runs (`resolveHost` is then main's answer, `relayed-addresses.ts`).
-  if (deps.farEnd === true) return LOCAL_NAME.test(host) || !host.includes('.') ? { ok: false, refusal: `${host} is not a public name` } : { ok: true, addresses: [] }
-  const addresses = await deps.resolveHost(host)
-  if (addresses.length === 0) return { ok: false, refusal: `${host} resolved to no address` }
-  const private_ = addresses.find((a) => !isPublicUnicast(a))
-  if (private_ !== undefined) return { ok: false, refusal: `${host} resolves to ${private_}, which is not a public address` }
-  return { ok: true, addresses }
-}
+const CCIP_FENCE = { scheme: 'https', ports: ['443'] } as const
 
 async function requestOne (template: string, parameters: CcipRequestParameters, deps: CcipDeps, limits: CcipLimits, cancelled: AbortSignal | undefined): Promise<Hex> {
   const first = template.replace('{sender}', parameters.sender.toLowerCase()).replace('{data}', parameters.data)
@@ -93,14 +65,14 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
   const signal = cancelled === undefined ? timeout : AbortSignal.any([timeout, cancelled])
   let url = first
   for (let hops = 0; ; hops++) {
-    const check = await checkUrl(url, deps)
+    const check = await checkUrl(url, deps, CCIP_FENCE)
     if (!check.ok) throw new EgressRefused(check.refusal)
     const init: RequestInit = post
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: parameters.data, sender: parameters.sender }), signal }
       : { method: 'GET', signal }
     // The URL and address checks above run either way; only the transport
-    // differs, on a choice fixed for the whole run (CcipDeps.direct).
-    const response = deps.direct
+    // differs: a pinned dial also asks about its own server before it goes round a proxy (`proxy-asker.ts`).
+    const response = deps.direct && check.byFront !== true
       ? await deps.directFetch(url, init, check.addresses)
       : await deps.fetch(url, { ...init, redirect: 'manual', credentials: 'omit' })
     if (response.status >= 300 && response.status < 400) {
@@ -136,13 +108,17 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
  */
 export async function guardedCcipRequest (parameters: CcipRequestParameters, deps: CcipDeps, limits: CcipLimits = DEFAULT_CCIP_LIMITS, signal?: AbortSignal): Promise<Hex> {
   const errors: string[] = []
+  let refusals = 0
   for (const template of parameters.urls.slice(0, MAX_URLS)) {
     signal?.throwIfAborted()
     try {
       return await requestOne(template, parameters, deps, limits, signal)
     } catch (error) {
+      if (error instanceof EgressRefused) refusals++
       errors.push(error instanceof Error ? error.message : String(error))
     }
   }
-  throw new Error(`no offchain gateway answered: ${errors.join('; ') || 'no URL given'}`)
+  // Every lookup refused by the fence is a refusal of the call, not a gateway being down: nothing a retry changes.
+  const message = `no offchain gateway answered: ${errors.join('; ') || 'no URL given'}`
+  throw errors.length > 0 && refusals === errors.length ? new EgressRefused(message) : new Error(message)
 }

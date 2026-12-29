@@ -50,15 +50,32 @@ const INSTALLERS: ReadonlyArray<(isAppTab: boolean) => void> = [
  */
 export function exposeFetchRoute (): void {
   const isAppTab = process.argv.includes(APP_TAB_FLAG)
-  if (isAppTab) {
-    for (const func of INSTALLERS) {
-      try {
-        contextBridge.executeInMainWorld({ func, args: [isAppTab] })
-      } catch (error) {
-        console.error('[orivon] a routed network global was not installed', error)
-      }
+  if (isAppTab) runInstallers()
+  releaseSlot()
+}
+
+/**
+ * The routed path in the main world of a sealed integration host whose type reaches the network, where there is no app tab and
+ * `orivon.internal-net` is left by integration-host-net-world.ts instead of by `installOrivon`. Each request that would leave the
+ * host's own origin goes over `orivonIntegration.net` as an app's does over `orivon.net`; a denied dial hands the request to the
+ * native API, which the host's session cancels.
+ */
+export function exposeHostRoutedNetwork (): void {
+  runInstallers()
+  releaseSlot()
+}
+
+function runInstallers (): void {
+  for (const func of INSTALLERS) {
+    try {
+      contextBridge.executeInMainWorld({ func, args: [true] })
+    } catch (error) {
+      console.error('[orivon] a routed network global was not installed', error)
     }
   }
+}
+
+function releaseSlot (): void {
   try {
     contextBridge.executeInMainWorld({ func: releaseRoutedSlot, args: [] })
   } catch (error) {

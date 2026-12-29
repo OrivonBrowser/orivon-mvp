@@ -1,5 +1,5 @@
-// orivon://extensions end to end: opened through the `extensions.open`
-// command, it lists both seeded fixtures with their name and version, opens
+// The Extensions type of orivon://settings/integrations end to end: opened through the
+// `extensions.open` command, it lists both seeded fixtures with their name and version, opens
 // each one's details view (with its updater sentence) and comes back, shows
 // the shortcuts tab; toggling one off disables it in the session and the
 // registry; removing the other takes it out of the page, the session and
@@ -19,6 +19,7 @@ import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
+import { waitForExtensionsPage } from './extensions-e2e-helpers.js'
 import { parseRegistry } from '../../src/main/extensions/registry.js'
 import { parsePrefsFile } from '../../src/main/extensions/extension-prefs.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -43,8 +44,6 @@ async function shoot (page: Page, name: string): Promise<void> {
   await page.emulateMedia({ colorScheme: null })
 }
 
-const extensionsPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://extensions'))
-
 async function launched (args: string[] = []): Promise<{ app: ElectronApplication, chrome: Page, seeded: readonly InstalledExtension[] }> {
   let seeded: readonly InstalledExtension[] = []
   const app = await launchElectron({
@@ -64,10 +63,7 @@ async function openExtensions (app: ElectronApplication, chrome: Page): Promise<
   await chrome.evaluate(() => {
     (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open')
   })
-  expect(await waitFor(() => extensionsPage(app) !== undefined)).toBe(true)
-  const page = extensionsPage(app) as Page
-  await page.waitForSelector('.ext-list, .empty-state, .banner')
-  return page
+  return await waitForExtensionsPage(app)
 }
 
 /** Records every native dialog (a message box must never be one), and makes
@@ -106,8 +102,10 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     if (contentMarker === undefined || networkPerms === undefined) throw new Error('the two fixtures did not seed as expected')
 
     const page = await openExtensions(app, chrome)
-    expect(await page.title()).toBe('Extensions')
-    expect(await page.evaluate(() => (window as unknown as { orivonInternal: { page: string } }).orivonInternal.page)).toBe('extensions')
+    expect(await page.title()).toBe('Integrations')
+    expect(page.url()).toBe('orivon://settings/integrations/type/extension')
+    expect(await page.evaluate(() => (window as unknown as { orivonInternal: { page: string } }).orivonInternal.page)).toBe('settings')
+    expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
 
     // Both fixtures are listed with their name and version; Details opens a
     // view of its own with the updater sentence, and the back link returns.
@@ -118,33 +116,34 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
       const card = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: entry.name }) })
       expect(await card.locator('.ext-version').textContent()).toBe(entry.version)
       await card.locator('a.link-btn', { hasText: 'Details' }).click()
-      await page.waitForSelector('.d-head h1')
-      expect(await page.locator('.d-head h1').textContent()).toBe(entry.name)
-      expect(page.url()).toContain(`/details?id=${entry.id}`)
-      expect(await page.locator('.card > h2').first().textContent()).toBe('About')
+      await page.waitForSelector('.d-head h2')
+      expect(await page.locator('.d-head h2').textContent()).toBe(entry.name)
+      expect(page.url()).toContain(`/type/extension/details?id=${entry.id}`)
+      expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
+      expect(await page.locator('.card > h3').first().textContent()).toBe('About')
       const showsUpdater = await waitFor(async () =>
         (await page.locator('.ext-details').textContent() ?? '').includes(`Reload it from ${sourceFolder} to pick up changes.`))
       expect(showsUpdater).toBe(true)
       if (entry === contentMarker) await shoot(page, 'details')
-      await page.locator('a.back').click()
+      await page.locator('a.ext-back').click()
       await page.waitForSelector('.ext-list')
       expect(page.url()).not.toContain('/details')
     }
 
     // The shortcuts tab is a place of its own; the first tab brings the list back.
     await page.locator('.tab-btn', { hasText: 'Keyboard shortcuts' }).click()
-    await page.waitForSelector('.empty-state')
-    expect(page.url()).toContain('/shortcuts')
+    await page.waitForSelector('.ext-view .empty-state')
+    expect(page.url()).toContain('/type/extension/shortcuts')
     expect(await page.locator('.tab-btn[aria-selected="true"]').textContent()).toBe('Keyboard shortcuts')
     await shoot(page, 'shortcuts')
     await page.locator('.tab-btn', { hasText: 'My extensions' }).click()
     await page.waitForSelector('.ext-list')
 
     // A details address for an extension that is not installed says so, with a way back.
-    await page.evaluate(() => { history.pushState(null, '', '/details?id=nothing'); window.dispatchEvent(new PopStateEvent('popstate')) })
-    await page.waitForSelector('.empty-state')
-    expect(await page.locator('.empty-state strong').textContent()).toBe('This extension is not installed')
-    await page.locator('a.back').click()
+    await page.evaluate(() => { history.pushState(null, '', '/integrations/type/extension/details?id=nothing'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await page.waitForSelector('.ext-view .empty-state')
+    expect(await page.locator('.ext-view .empty-state strong').textContent()).toBe('This extension is not installed')
+    await page.locator('a.ext-back').click()
     await page.waitForSelector('.ext-list')
 
     // Toggling content-marker off disables it in the session and the registry.
@@ -187,18 +186,19 @@ it('lists installed extensions with their updater sentence, toggles one off, rem
     } finally {
       rmSync(zipDir, { recursive: true, force: true })
     }
-    // Settings > Apps carries the extension rows, and a search for the words a person might use finds them.
+    // Settings > Web3sites carries the extension rows, and a search for the words a person might use finds them.
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-apps-extensions-pin-new')
-    expect(await settings.locator('.group-label').allTextContents()).toEqual(['Extensions', 'Apps'])
+    expect(await settings.locator('.group-label').allTextContents()).toEqual(['Kept offline', 'Using permissions', 'Extensions'])
     expect(await settings.locator('#row-apps-extensions-pin-new input[type="checkbox"]').isChecked()).toBe(false)
     await shoot(settings, 'settings-apps')
     await settings.fill('input.search', 'addons')
-    await waitFor(async () => (await settings.locator('.hit').count()) === 3)
-    // The two Apps rows, and the Extensions button's row in Appearance.
-    expect(await settings.locator('.hit').count()).toBe(3)
+    await waitFor(async () => (await settings.locator('.hit').count()) === 4)
+    // The two Extensions rows of Web3sites, the Extensions button's row in Appearance and the Extensions place of Integrations.
+    expect(await settings.locator('.hit').count()).toBe(4)
+    expect(await settings.locator('.hit .hit-section', { hasText: /^Integrations$/ }).count()).toBe(1)
     await settings.fill('input.search', '')
   } finally {
     await closeElectronApp(app)
@@ -209,7 +209,7 @@ it('says only the extensions allowed in private windows run in a private window,
   const { app, chrome } = await launched(['--orivon-private'])
   try {
     const page = await openExtensions(app, chrome)
-    expect(await page.locator('.banner.info').textContent()).toBe('Only the extensions you allowed in private windows run here. Change this in a normal window.')
+    expect(await page.locator('.ext-view .banner.info').textContent()).toBe('Only the extensions you allowed in private windows run here. Change this in a normal window.')
     expect(await page.locator('button', { hasText: 'Install from file' }).count()).toBe(0)
     expect(await page.locator('.ext-card').count()).toBe(0)
     await shoot(page, 'private')

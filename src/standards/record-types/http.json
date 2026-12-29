@@ -1,0 +1,25 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "http",
+  "name": "HTTP",
+  "textKey": "content.http",
+  "addressWords": {
+    "refusal": "a page reaches the web through its own network grants, never through a fetch by address"
+  },
+  "identifierForms": [
+    {
+      "prefix": "sha256",
+      "pattern": "^[0-9a-f]{64}$",
+      "fixedByRecord": false
+    }
+  ],
+  "text": [
+    {
+      "protocol": "http",
+      "prefixes": [
+        "http://"
+      ],
+      "reads": "web-address"
+    }
+  ]
+}

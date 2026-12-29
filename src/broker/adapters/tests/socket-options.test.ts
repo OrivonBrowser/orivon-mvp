@@ -55,7 +55,7 @@ const RANGE = [{ lo: 20000, hi: 60000 }]
 
 describe.skipIf(process.platform === 'darwin')('a chosen address', () => {
   it('opens a listener there and nowhere else', async () => {
-    const listener = await listenTcp(RANGE, NEVER, 'local', 'ipv4', undefined, '127.0.0.2')
+    const listener = await listenTcp(RANGE, NEVER, 'local', undefined, 'ipv4', undefined, '127.0.0.2')
     closing.push(async () => { await listener.destroy('closed') })
     expect(listener.localAddress).toBe('127.0.0.2')
     expect(await reaches('127.0.0.2', listener.localPort)).toBe(true)
@@ -63,13 +63,13 @@ describe.skipIf(process.platform === 'darwin')('a chosen address', () => {
   })
 
   it('binds a datagram socket there', async () => {
-    const socket = await bindUdp(RANGE, NEVER, 'local', 'ipv4', undefined, '127.0.0.2')
+    const socket = await bindUdp(RANGE, NEVER, 'local', undefined, 'ipv4', undefined, '127.0.0.2')
     closing.push(async () => { await socket.destroy('closed') })
     expect(socket.localAddress).toBe('127.0.0.2')
   })
 
   it('is unreachable with EADDRNOTAVAIL when the computer does not have it', async () => {
-    await expect(listenTcp(RANGE, NEVER, 'network', 'ipv4', undefined, '10.255.254.253'))
+    await expect(listenTcp(RANGE, NEVER, 'network', undefined, 'ipv4', undefined, '10.255.254.253'))
       .rejects.toMatchObject({ code: 'unreachable', platformCode: 'EADDRNOTAVAIL' })
   })
 })

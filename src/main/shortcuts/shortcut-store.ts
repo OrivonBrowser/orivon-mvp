@@ -37,7 +37,10 @@ export class ShortcutStore {
       return
     }
     if (typeof bindings !== 'object' || bindings === null) return
-    for (const [id, text] of Object.entries(bindings)) {
+    for (const [saved, text] of Object.entries(bindings)) {
+      // The command that opens a private window with a tunnel was saved under other ids that began so; a saved key of one is its key.
+      const known: boolean = isCommandId(saved)
+      const id = !known && saved.startsWith('window.newPrivate') && !('window.newPrivateTunnel' in bindings) ? 'window.newPrivateTunnel' : saved
       if (!isCommandId(id)) continue
       if (text === null) { this.changed.set(id, null); continue }
       const chord = typeof text === 'string' ? parseBinding(text, this.platform) : null

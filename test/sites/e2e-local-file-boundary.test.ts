@@ -2,15 +2,18 @@
 // file:, a local page reads no other file's bytes or pixels, a file that lands in an ordinary tab (history, a reload)
 // ends in the session it belongs in, a file recorded as allowed to use Orivon permissions has a session of its own that
 // no other file shares, and a download cannot be named after it. Real clicks drive the pages; the main process
-// loads a file into a tab the way history does. Runs on a binary whose file-protocol fuse is off (`npm run install:electron`).
+// loads a file into a tab the way history does. Runs on a binary whose file-protocol fuse is off (`npm run install:electron`), and
+// says so before any test where it is not.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { fuseFilePath, readFileProtocolFuse } from '../../src/main/local-files/file-fuse.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
@@ -110,6 +113,8 @@ try { top.location = ${JSON.stringify(url)} } catch (error) {}
 }
 
 beforeAll(async () => {
+  const binary = createRequire(import.meta.url)('electron') as string
+  expect(await readFileProtocolFuse(fuseFilePath(binary)), 'the binary serves no local file while its file-protocol fuse is on: run `npm run install:electron`').toBe('off')
   dir = realpathSync(mkdtempSync(join(tmpdir(), 'orivon-local-')))
   token = basename(dir)
   mkdirSync(join(dir, 'sub'))

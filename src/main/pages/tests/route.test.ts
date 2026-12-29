@@ -9,6 +9,13 @@ describe('routeInternalRequest', () => {
     expect(routeInternalRequest('orivon://history/a/b/c/d?x=1#y')).toEqual({ kind: 'page', page: 'history' })
   })
 
+  it('serves the package page at integrations/GUI and the files it needs under the same host, and nothing else of that host', () => {
+    expect(routeInternalRequest('orivon://integrations/GUI/com.example.app')).toEqual({ kind: 'page', page: 'package-gui' })
+    expect(routeInternalRequest('orivon://integrations/gui/')).toEqual({ kind: 'page', page: 'package-gui' })
+    expect(routeInternalRequest('orivon://integrations/assets/package-gui-x.js')).toEqual({ kind: 'asset', path: 'assets/package-gui-x.js' })
+    for (const url of ['orivon://integrations/', 'orivon://integrations/type/extension', 'orivon://integrations/GUIDE', 'orivon://package-gui/GUI/a.b', 'orivon://package-gui/assets/x.js']) expect(routeInternalRequest(url)).toEqual({ kind: 'not-found' })
+  })
+
   it('serves a plain file under assets/', () => {
     expect(routeInternalRequest('orivon://settings/assets/settings-BFwUrQay.js')).toEqual({ kind: 'asset', path: 'assets/settings-BFwUrQay.js' })
     expect(routeInternalRequest('orivon://settings/assets/logo.png')).toEqual({ kind: 'asset', path: 'assets/logo.png' })
@@ -48,6 +55,13 @@ describe('routeInternalRequest', () => {
     }
   })
 
+  it('takes a file under assets/ from the dev server in development, where no build renamed it', () => {
+    expect(routeInternalRequest('orivon://settings/assets/integrations/swarm.png', true)).toEqual({ kind: 'dev', path: '/assets/integrations/swarm.png' })
+    expect(routeInternalRequest('orivon://settings/assets/integrations/swarm.png', false)).toEqual({ kind: 'asset', path: 'assets/integrations/swarm.png' })
+    expect(routeInternalRequest('orivon://settings/assets/x.html', true)).toEqual({ kind: 'not-found' })
+    expect(routeInternalRequest('orivon://settings/assets/%252e%252e/%252e%252e/etc/passwd.png', true)).toEqual({ kind: 'not-found' })
+  })
+
   it('serves the dev server\'s module paths only in development', () => {
     expect(routeInternalRequest('orivon://settings/@vite/client', false)).toEqual({ kind: 'page', page: 'settings' })
     expect(routeInternalRequest('orivon://settings/@vite/client', true)).toEqual({ kind: 'dev', path: '/@vite/client' })
@@ -73,8 +87,8 @@ describe('routeInternalRequest', () => {
     const ROOTS = [`${ROOT}/src`, `${ROOT}/node_modules`]
 
     it('reaches a file inside one of them', () => {
-      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/builtin.ts`, true, ROOTS))
-        .toEqual({ kind: 'dev', path: `/@fs${ROOT}/src/protocols/builtin.ts` })
+      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/address.ts`, true, ROOTS))
+        .toEqual({ kind: 'dev', path: `/@fs${ROOT}/src/protocols/address.ts` })
       expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/node_modules/vite/dist/client/env.mjs?x=1`, true, ROOTS))
         .toEqual({ kind: 'dev', path: `/@fs${ROOT}/node_modules/vite/dist/client/env.mjs?x=1` })
     })
@@ -111,7 +125,7 @@ describe('routeInternalRequest', () => {
     })
 
     it('refuses every /@fs/ request when no roots are given, the safe default', () => {
-      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/builtin.ts`, true)).toEqual({ kind: 'not-found' })
+      expect(routeInternalRequest(`orivon://settings/@fs${ROOT}/src/protocols/address.ts`, true)).toEqual({ kind: 'not-found' })
     })
   })
 })

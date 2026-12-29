@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -26,7 +26,6 @@ const BANK_TITLE = 'Bank <b>tab</b>'
 const PROMPT = 'You are setting this tunnel browser-wide, but some tabs will keep using their tab-specific tunnel.'
 
 let dir: string
-let moduleDir: string
 let configFile: string
 let bank: { port: number, close: () => Promise<void> }
 const cleanups: Array<() => Promise<void> | void> = []
@@ -35,10 +34,6 @@ const bankUrl = (): string => `http://127.0.0.1:${String(bank.port)}/`
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-browser-wide-tunnel-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const server: Server = createServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(`<!doctype html><title>${BANK_TITLE.replace(/</g, '&lt;')}</title><body>bank</body>`) })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   bank = { port: (server.address() as AddressInfo).port, close: async () => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) } }
@@ -55,7 +50,7 @@ afterAll(async () => {
 
 async function start (settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings })) }
   })
@@ -97,7 +92,7 @@ async function settingsSay (app: ElectronApplication, chrome: Page): Promise<{ k
   return said
 }
 
-it('[app:browser-wide-tunnel-sets-the-whole-browser] the first panel opens by default; Browser-wide sets a tunnel for the whole browser with no question while no tab keeps its own, the nodes switch is on that panel only and moves only while a tunnel is on, and the next open lands on Browser-wide', async () => {
+it('[app:browser-wide-tunnel-sets-the-whole-browser] the first panel opens by default; Browser-wide sets a tunnel for the whole browser listing no tab while none keeps its own, the nodes switch is on that panel only and moves only while a tunnel is on, and the next open lands on Browser-wide', async () => {
   const { app, chrome } = await start()
   try {
     let popover = await openList(app, chrome)
@@ -119,9 +114,16 @@ it('[app:browser-wide-tunnel-sets-the-whole-browser] the first panel opens by de
     await shoot(app, chrome, popover, 'browser-wide-off')
 
     await popover.click('#tunnel-switch-nym')
+    // Nym is an installed tunnel, so choosing it asks what Orivon's own requests then depend on; no tab keeps a tunnel of its own, so no tab is listed.
+    await popover.waitForSelector('#tunnel-prompt-proceed')
+    expect(await popover.locator('#tunnel-prompt-installed').textContent()).toContain('Orivon\'s own requests depend on Nym')
+    expect(await popover.locator('.tunnel-notice-text').count(), 'no tab keeps a tunnel of its own, so nothing is asked of one').toBe(1)
+    expect(await popover.locator('.tunnel-kept-row').count()).toBe(0)
+    expect(await popover.locator('#tunnel-switch-nodes').isDisabled(), 'nothing is set until it is answered').toBe(true)
+    await popover.click('#tunnel-prompt-proceed')
     expect(await whenChecked(popover, 'tunnel-switch-nym', true), 'Nym is on browser-wide').toBe(true)
-    expect(await popover.locator('.tunnel-notice').count(), 'no tab keeps a tunnel of its own, so nothing is asked').toBe(0)
-    expect(await popover.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This browser\'s traffic goes through Nym')
+    expect(await popover.locator('.tunnel-notice').count()).toBe(0)
+    expect(await popover.locator('.tunnel-row[data-tunnel="nym"] .tunnel-state').textContent()).toContain('This browser\'s traffic goes through your tunnel.')
     expect(await popover.locator('#tunnel-switch-nodes').isDisabled(), 'the nodes switch moves now that a tunnel is on').toBe(false)
     await popover.click('#tunnel-switch-nodes')
     expect(await whenChecked(popover, 'tunnel-switch-nodes', true)).toBe(true)
@@ -210,7 +212,8 @@ it('[app:browser-wide-tunnel-asks-before-tabs-keep-their-own] turning a tunnel o
     // Turning it on lists the tab that keeps its own, and sets nothing yet.
     await popover.click('#tunnel-switch-nym')
     await popover.waitForSelector('#tunnel-prompt-cancel')
-    expect(await popover.locator('.tunnel-notice-text').textContent()).toBe(PROMPT)
+    expect(await popover.locator('#tunnel-prompt-installed').textContent()).toContain('Orivon\'s own requests depend on Nym')
+    expect(await popover.locator('#tunnel-prompt-installed ~ .tunnel-notice-text').textContent()).toBe(PROMPT)
     expect(await popover.locator('.tunnel-kept-row').count(), 'the one tab that keeps a choice').toBe(1)
     expect(await popover.locator('.tunnel-kept-title').textContent(), 'the title as the website wrote it, shown as text').toBe(BANK_TITLE)
     expect(await popover.locator('.tunnel-kept-title b').count(), 'never read as markup').toBe(0)

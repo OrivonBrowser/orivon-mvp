@@ -1,0 +1,196 @@
+{
+  "format": "orivon-standard/1",
+  "code": "STREAM_0_1@streams.eth",
+  "kind": "network-node",
+  "title": "Number streams",
+  "waitWords": "Watching numbers",
+  "description": "Streams numbers it makes up, on this computer and sent nowhere, so the way a stream reaches a page can be watched. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "watch": {
+      "words": "Watch a stream of numbers",
+      "risk": 1,
+      "section": "read",
+      "learns": "the numbers you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "ping": {
+      "group": "watch",
+      "args": [],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 10
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "count": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "from",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 1000000
+          }
+        },
+        {
+          "name": "to",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 1000000
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "trickle": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "count",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 1000
+          }
+        },
+        {
+          "name": "everyMs",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 10000
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "slow": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "pauseMs",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 60000
+          }
+        }
+      ],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 1500,
+      "effect": "none"
+    },
+    "big": {
+      "group": "watch",
+      "args": [],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "string",
+          "maxLength": 200000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "stubborn": {
+      "group": "watch",
+      "args": [],
+      "result": {
+        "kind": "stream",
+        "item": {
+          "kind": "integer",
+          "min": 0,
+          "max": 1000000
+        },
+        "final": {
+          "kind": "object",
+          "fields": {
+            "sent": {
+              "kind": "integer",
+              "min": 0,
+              "max": 1000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "count streams the integers from its first argument to its second and ends with how many it sent; trickle streams that many integers, one every so many milliseconds; slow streams one integer at once and a second after a pause; big streams a short text and then one past what an item may carry; stubborn streams one integer and then never another, whatever is done to it; ping answers 1.",
+    "vectors": []
+  }
+}

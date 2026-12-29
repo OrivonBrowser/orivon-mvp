@@ -11,7 +11,7 @@ function run (declared: boolean) {
     define: (ns: string, make: (base: unknown) => object) => { built = { ns, ...make({ keep: 1 }) } }
   }
   ;(globalThis as { __crx?: unknown }).__crx = crx
-  // Run from its own source text, as the library does.
+  // Run from its own source text, as the preload does.
   new Function(`return (${sidePanelApi.toString()})`)()()
   return { built, calls }
 }
@@ -23,7 +23,7 @@ describe('sidePanelApi', () => {
     expect(run(false).built).toBeUndefined()
   })
 
-  it('defines the seven calls and both events, and keeps what the library had', () => {
+  it('defines the seven calls and both events, and keeps what was there', () => {
     const { built } = run(true)
     expect(Object.keys(built ?? {}).sort()).toEqual(['close', 'getLayout', 'getOptions', 'getPanelBehavior', 'keep', 'ns', 'onClosed', 'onOpened', 'open', 'setOptions', 'setPanelBehavior'])
     expect(built?.['ns']).toBe('sidePanel')

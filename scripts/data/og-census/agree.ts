@@ -1,4 +1,4 @@
-import type { Log } from '../../../src/protocols/og/chain.js'
+import type { Log } from '../../../src/packages/og/integration/chain.js'
 import { inChainOrder } from './logs.js'
 import type { CutChain } from './rpc.js'
 
@@ -33,6 +33,7 @@ export function agreeingChain (first: CutChain, second: CutChain, names: readonl
     getBlock: (ref) => both((node) => node.getBlock(ref), asked('getBlock', ref)),
     call: (to, data, block) => both((node) => node.call(to, data, block), asked('call', to, data, block)),
     getLogs: (filter) => both((node) => node.getLogs(filter), asked('getLogs', filter), inOrder),
+    getCode: (address, block) => both((node) => node.getCode(address, block), asked('getCode', address, block)),
     getStorageAt: (address, slot, block) => both((node) => node.getStorageAt(address, slot, block), asked('getStorageAt', address, slot, block)),
     getTransaction: (hash) => both((node) => node.getTransaction(hash), asked('getTransaction', hash))
   }

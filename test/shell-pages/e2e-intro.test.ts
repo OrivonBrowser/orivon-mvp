@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { closeElectronApp } from '../support/e2e-helpers.js'
+import { closeElectronApp, shellWindowCount } from '../support/e2e-helpers.js'
 import { readFocusLog, startFocusLog } from '../support/focus-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -37,8 +37,8 @@ const introPage = (app: ElectronApplication): Page | undefined =>
 const dashboardPage = (app: ElectronApplication): Page | undefined =>
   app.windows().find((w) => w.url().endsWith('/newtab/index.html'))
 
-/** Chrome view, dashboard tab and (when showing) the intro: the same count the other suites wait on, plus one. */
-const windowCount = (app: ElectronApplication): number => app.windows().length
+/** Chrome view, dashboard tab and (when showing) the intro: the same count the other suites wait on, plus one. An integration's host is no window of the shell (`shellWindowCount`), so the packets' hosts a fresh profile starts are not counted. */
+const windowCount = async (app: ElectronApplication): Promise<number> => await shellWindowCount(app)
 
 const userDataDir = (app: ElectronApplication): Promise<string> => app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
 
@@ -50,7 +50,7 @@ async function untilShell (app: ElectronApplication): Promise<void> {
 it('once, on a fresh profile: shows over the whole window, stays on top of a new tab, and Enter reveals the dashboard and is remembered', async () => {
   const app = await launch('once')
   try {
-    expect(await waitFor(() => introPage(app) !== undefined && windowCount(app) === 3)).toBe(true)
+    expect(await waitFor(async () => introPage(app) !== undefined && await windowCount(app) === 3)).toBe(true)
     const intro = introPage(app)
     if (intro === undefined) throw new Error('unreachable: waited for it above')
 
@@ -62,15 +62,16 @@ it('once, on a fresh profile: shows over the whole window, stays on top of a new
     expect(await intro.evaluate(() => [innerWidth, innerHeight])).toEqual([content?.width, content?.height])
 
     // The keyboard is the welcome screen's in the main process, not only in its document: the dashboard's search box under it does not hold it.
+    // An offscreen contents (a sealed host's view) is never asked: `isFocused()` on one kills the main process, and it never holds the keyboard.
     const focusedUrls = (): Promise<string[]> => app.evaluate(({ webContents }) =>
-      webContents.getAllWebContents().filter((wc) => wc.isFocused()).map((wc) => wc.getURL()))
+      webContents.getAllWebContents().filter((wc) => wc.getType() !== 'offscreen' && wc.isFocused()).map((wc) => wc.getURL()))
     expect(await waitFor(async () => (await focusedUrls()).some((url) => url.includes('/intro/index.html')))).toBe(true)
     expect((await focusedUrls()).some((url) => url.includes('/newtab/'))).toBe(false)
 
     // A new tab re-adds its view to the window, which would bury the intro
     // without keepOnTop; it must still be the topmost view afterwards.
     await findChrome(app).evaluate(() => { (window as unknown as { orivonShell: { newTab: () => void } }).orivonShell.newTab() })
-    expect(await waitFor(() => windowCount(app) === 4)).toBe(true)
+    expect(await waitFor(async () => await windowCount(app) === 4)).toBe(true)
     const topmost = await app.evaluate(({ BaseWindow }) => {
       const last = BaseWindow.getAllWindows()[0]?.contentView.children.at(-1) as unknown as { webContents: Electron.WebContents }
       return last.webContents.getURL()
@@ -80,7 +81,7 @@ it('once, on a fresh profile: shows over the whole window, stays on top of a new
     // The screen takes the keyboard on its own: Enter alone leaves it, no Tab first.
     expect(await waitFor(async () => (await intro.evaluate(() => document.activeElement?.id)) === 'enter')).toBe(true)
     await intro.keyboard.press('Enter')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 3)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 3)).toBe(true)
 
     // Entering gives the keyboard to the address bar: the new tab in front is a start page, and the bar is where a person types.
     const chrome = findChrome(app)
@@ -134,7 +135,7 @@ it('once, on a profile that has already seen it: opens straight on the dashboard
     // Absence cannot be polled for: wait out the time the view would have taken.
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
     expect(introPage(app)).toBeUndefined()
-    expect(windowCount(app)).toBe(2)
+    expect(await windowCount(app)).toBe(2)
   } finally {
     await closeElectron(app)
   }
@@ -145,7 +146,7 @@ it('always: shows even when seen, and clicking through does not use up the one-t
   try {
     expect(await waitFor(() => introPage(app) !== undefined)).toBe(true)
     await introPage(app)?.click('#enter')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
   } finally {
     await closeElectron(app)
   }
@@ -154,7 +155,7 @@ it('always: shows even when seen, and clicking through does not use up the one-t
   try {
     expect(await waitFor(() => introPage(fresh) !== undefined)).toBe(true)
     await introPage(fresh)?.click('#enter')
-    expect(await waitFor(() => introPage(fresh) === undefined && windowCount(fresh) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(fresh) === undefined && await windowCount(fresh) === 2)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
     // The file may hold the version that started; the click must not have written the flag.
     const written = join(await userDataDir(fresh), 'intro.json')
@@ -190,7 +191,7 @@ it('the default test launch opens without it', async () => {
     await untilShell(app)
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
     expect(introPage(app)).toBeUndefined()
-    expect(windowCount(app)).toBe(2)
+    expect(await windowCount(app)).toBe(2)
   } finally {
     await closeElectron(app)
   }
@@ -241,9 +242,10 @@ it('keeps the welcome page as it is, and "Enter Orivon" opens the telemetry popu
     expect(await intro.getAttribute('.consent-card', 'role')).toBe('dialog')
     expect(await intro.textContent('#consent-lead')).toContain('keeps your history on your computer')
     expect(await intro.locator('.consent-promises li').allTextContents()).toEqual(['No page addresses, searches or history', 'Your IP address is never kept', 'Never sold, never used for ads', 'Change your mind any time in Settings'])
-    expect(await intro.locator('.consent-details li').count()).toBe(4)
+    expect(await intro.locator('.consent-details li').count()).toBe(5)
     expect(await intro.locator('.consent-details li').nth(1).textContent()).toContain('Web2 sites are never named. They travel in a separate report under the same ID, so a forged report can be told apart.')
-    expect(await intro.locator('.consent-details li').nth(2).textContent()).toContain('your country, from your time zone')
+    expect(await intro.locator('.consent-details li').nth(2).textContent()).toContain('A package you added any other way is never named.')
+    expect(await intro.locator('.consent-details li').nth(3).textContent()).toContain('your country, from your time zone')
 
     const [acceptBox, denyBox] = await Promise.all(['#telemetry-accept', '#telemetry-deny'].map(async (selector) => await intro.locator(selector).boundingBox()))
     expect(acceptBox?.width).toBe(denyBox?.width)
@@ -324,7 +326,7 @@ it('Accept records accepted for the whole computer, from the welcome screen, and
     const intro = introPage(app) as Page
     await openPopup(intro)
     await intro.click('#telemetry-accept')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
     expect(await consentOf(home)).toMatchObject({ state: 'accepted', source: 'welcome', noticeVersion: NOTICE_VERSION })
   } finally {
     await closeElectron(app)
@@ -346,7 +348,7 @@ it('Deny records declined, and the keyboard works: Tab to a button, then Enter',
     await intro.keyboard.press('Tab')
     expect(await intro.evaluate(() => document.activeElement?.id)).toBe('telemetry-deny')
     await intro.keyboard.press('Enter')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
     expect(await consentOf(home)).toMatchObject({ state: 'declined', source: 'welcome' })
   } finally {
     await closeElectron(app)
@@ -362,7 +364,7 @@ it('does not ask again once the computer has a choice, accepted or declined: Ent
       const intro = introPage(app) as Page
       expect(await intro.locator('#enter').isVisible()).toBe(true)
       await intro.click('#enter')
-      expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+      expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
       expect(((await consentOf(home)) ?? {})['state']).toBe(state)
     } finally {
       await closeElectron(app)
@@ -390,7 +392,7 @@ it('does not ask when telemetry is off for the launch, which is what every other
     const intro = introPage(app) as Page
     expect(await intro.locator('#enter').isVisible()).toBe(true)
     await intro.click('#enter')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
   } finally {
     await closeElectron(app)
   }
@@ -417,7 +419,7 @@ it('asks again after the notice changed: the popup alone, with the change line, 
     expect(await intro.locator('#telemetry-accept').isVisible()).toBe(true)
     expect(await intro.locator('#telemetry-deny').isVisible()).toBe(true)
     await intro.click('#telemetry-accept')
-    expect(await waitFor(() => introPage(app) === undefined && windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
     expect(await waitFor(async () => (await consentOf(home))?.['noticeVersion'] === NOTICE_VERSION)).toBe(true)
     expect(await consentOf(home)).toMatchObject({ state: 'accepted', source: 'welcome', noticeVersion: NOTICE_VERSION })
   } finally {
@@ -425,7 +427,7 @@ it('asks again after the notice changed: the popup alone, with the change line, 
   }
   const second = await renewing(home)
   try {
-    expect(await waitFor(() => windowCount(second) === 2)).toBe(true)
+    expect(await waitFor(async () => await windowCount(second) === 2)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
     expect(introPage(second)).toBeUndefined()
   } finally {
@@ -437,7 +439,7 @@ it('does not ask again for an acceptance given under the current notice, on a sc
   const home = await newHome({ ...staleAcceptance, noticeVersion: NOTICE_VERSION })
   const app = await renewing(home)
   try {
-    expect(await waitFor(() => windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => await windowCount(app) === 2)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
     expect(introPage(app)).toBeUndefined()
   } finally {

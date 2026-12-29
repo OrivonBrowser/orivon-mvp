@@ -18,7 +18,7 @@ const patientRun = commandRunner(PATIENT_READ_TIMEOUT_MS)
 const standInRun = commandRunner(STAND_IN_TIMEOUT_MS)
 const runFor = (patient: boolean | undefined): typeof runCommand => patient === true ? patientRun : runCommand
 
-/** The reader of `source`, or undefined where there is none to poll (the environment names no script). */
+/** The reader of `source`, or undefined for `start`: the proxy a start names is read from the start (`settings-reader.ts`), never from this computer. */
 export function readerFor (source: SettingsSourceName, env: Environment): SettingsReader | undefined {
   switch (source) {
     case 'gnome': return async (patient) => await readGnomeSettings(runFor(patient))
@@ -26,6 +26,7 @@ export function readerFor (source: SettingsSourceName, env: Environment): Settin
     case 'windows': return async (patient) => await readWindowsSettings(runFor(patient), process.env['SystemRoot'], standInRun)
     case 'macos': return async (patient) => await readMacosSettings(runFor(patient))
     case 'environment': return environmentReader(env)
+    case 'start': return undefined
   }
 }
 
@@ -45,13 +46,13 @@ export function readEarly (read: SettingsReader | undefined): SettingsReader | u
   }
 }
 
-/** A private session held to Nym follows no setting of this computer (`held` in the mirror), and a read of them would be for nothing. */
-function heldToNym (argv: readonly string[]): boolean {
+/** A private session held to a tunnel follows no setting of this computer (`held` in the mirror), and a read of them would be for nothing. */
+function heldToTunnel (argv: readonly string[]): boolean {
   const parsed = parseLaunch(argv, '')
-  return parsed.ok && parsed.launch.kind === 'private' && parsed.launch.tunnel === 'nym'
+  return parsed.ok && parsed.launch.kind === 'private' && parsed.launch.tunnel !== undefined
 }
 
 /** What the route subsystem starts before the browser is ready: the read of this computer's settings, unless this process follows none. */
 export function startSystemRead (platform: string, env: Environment, argv: readonly string[]): SettingsReader | undefined {
-  return heldToNym(argv) ? undefined : readEarly(readerFor(sourceOf(platform, env), env))
+  return heldToTunnel(argv) ? undefined : readEarly(readerFor(sourceOf(platform, env), env))
 }

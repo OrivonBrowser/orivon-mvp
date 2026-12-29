@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
 import { createPageTracker } from '../page-tracker.js'
-import { watchPages } from '../watch-pages.js'
+import { pagesKey, watchPages } from '../watch-pages.js'
 
 const APP_ORIGIN = 'https://app.example'
 const OTHER_ORIGIN = 'https://other.example'
@@ -143,11 +143,35 @@ describe('watchPages', () => {
     expect(tracker.countAt(APP_ORIGIN)).toBe(0)
   })
 
+  it('counts nothing for a page the caller says is no page of a site, even when it is marked after it was made', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const panels = new WeakSet<object>()
+    watchPages(asApp(app), tracker, (contents) => panels.has(contents))
+
+    const tab = fakeWindowContents()
+    const panel = fakeWindowContents()
+    app.emit('web-contents-created', {}, tab)
+    app.emit('web-contents-created', {}, panel)
+    panels.add(panel)
+
+    tab.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+    panel.emit('did-navigate', {}, `${APP_ORIGIN}/runner.html`)
+    expect(tracker.countAt(APP_ORIGIN)).toBe(1)
+
+    const onEmpty = vi.fn()
+    tracker.onceEmpty(APP_ORIGIN, onEmpty)
+    panel.emit('destroyed')
+    expect(onEmpty).not.toHaveBeenCalled()
+    tab.emit('destroyed')
+    expect(onEmpty).toHaveBeenCalledOnce()
+  })
+
   it('counts the pages of one origin that leave by two ways apart', () => {
     const app = fakeApp()
     const tracker = createPageTracker()
     const tunnelled = fakeWindowContents()
-    watchPages(asApp(app), tracker, (contents) => contents as unknown === tunnelled ? 'nym' : 'own')
+    watchPages(asApp(app), tracker, () => false, (contents) => contents as unknown === tunnelled ? 'nym' : 'own')
     const direct = fakeWindowContents()
     for (const contents of [direct, tunnelled]) {
       app.emit('web-contents-created', {}, contents)
@@ -156,5 +180,74 @@ describe('watchPages', () => {
     expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 1])
     tunnelled.emit('destroyed')
     expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 0])
+  })
+
+  it.each([
+    ['a load that failed before its page showed', true, 0],
+    ['a page that showed and then lost its connection', false, 1]
+  ])('counts after %s', (_name, provisional, left) => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    watchPages(asApp(app), tracker)
+    let url = `${APP_ORIGIN}/a`
+    const page = Object.assign(fakeWindowContents(), { getURL: () => url })
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, url)
+
+    url = `${OTHER_ORIGIN}/`
+    if (provisional) page.emit('did-fail-provisional-load', {}, -105, '', url, true)
+    else url = `${APP_ORIGIN}/a`
+    page.emit('did-fail-load', {}, -105, '', url, true)
+
+    expect(tracker.countAt(APP_ORIGIN)).toBe(left)
+  })
+
+  it('keeps counting a page whose next load was cancelled or committed no error page', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    watchPages(asApp(app), tracker)
+    const page = Object.assign(fakeWindowContents(), { getURL: () => `${APP_ORIGIN}/a` })
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+
+    page.emit('did-fail-provisional-load', {}, -3, '', `${APP_ORIGIN}/a`, true)
+    page.emit('did-fail-load', {}, -3, '', `${APP_ORIGIN}/a`, true)
+    page.emit('did-fail-provisional-load', {}, -105, '', `${OTHER_ORIGIN}/`, true)
+    page.emit('did-fail-load', {}, -105, '', `${OTHER_ORIGIN}/`, true)
+
+    expect(tracker.countAt(APP_ORIGIN)).toBe(1)
+  })
+})
+
+describe('a page whose work leaves another way than the one it was counted under', () => {
+  it('is counted under the way it connects by, so what is watched is what counts it, and it ends with the page', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const countAs = watchPages(asApp(app), tracker)
+    const page = fakeWindowContents()
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+
+    countAs(page as never, APP_ORIGIN, 'nym')
+    const key = pagesKey(APP_ORIGIN, 'nym')
+    expect([tracker.countAt(APP_ORIGIN), tracker.countAt(key)]).toEqual([0, 1])
+    const onEmpty = vi.fn()
+    tracker.onceEmpty(key, onEmpty)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    expect(onEmpty).not.toHaveBeenCalled()
+    page.emit('destroyed')
+    expect(onEmpty).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a page of another origin, and one that is not counted, as they are', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    const countAs = watchPages(asApp(app), tracker)
+    const page = fakeWindowContents()
+    app.emit('web-contents-created', {}, page)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    page.emit('did-navigate', {}, `${OTHER_ORIGIN}/a`)
+    countAs(page as never, APP_ORIGIN, 'nym')
+    expect([tracker.countAt(OTHER_ORIGIN), tracker.countAt(pagesKey(APP_ORIGIN, 'nym'))]).toEqual([1, 0])
   })
 })

@@ -10,10 +10,12 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { FirstDeclaration, FirstManifestApp, Loader, PendingConsent } from '../../loader/index.js'
 import type { BadData, LiveHooks, LiveVersion } from '../../loader/serve/live-serve.js'
+import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { applyInstallConsent, askInstallConsent } from '../consent/install-consent-ask.js'
 import type { InstallAsk } from '../consent/install-consent-ask.js'
 import type { InstallConsentPrompt } from '../consent/install-consent.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { keepingAs } from '../route/read-way.js'
 import type { PageWay } from '../route/route-state.js'
 import type { CapabilityPromptPrompt } from '../consent/update-outcomes.js'
@@ -94,6 +96,8 @@ export interface SetupHost {
   tab?: () => object | undefined
   /** Resolves when the page the visit began on has finished loading, or can no longer finish (the tab moved on or was destroyed); at once when it is not loading. Never rejects. Without it the caching does not wait for the page. */
   pageLoaded?: () => Promise<void>
+  /** Read as the question is answered, while the page it was put on is still shown: what that page was served under, which the grants of its codes record. */
+  servedUnder?: () => Promise<GivenUnder | undefined>
 }
 
 /** How the download ended: `pinned`, `blocked` (bad data, the origin was taken away), or `unfinished` (silent; the next visit finishes it). */
@@ -101,14 +105,14 @@ export type BackgroundOutcome = 'pinned' | 'blocked' | 'unfinished'
 
 export type FirstVisitResult =
   /** The person said yes and the app is let in (or was, had the tab not left); `background` settles when the download has ended. */
-  | { readonly outcome: 'entered', readonly background: Promise<BackgroundOutcome> }
+  | { readonly outcome: 'entered', readonly background: Promise<BackgroundOutcome>, readonly keeper?: Keeper }
   /** Another visit finished first: the origin is an app Orivon holds now (`settling`: with its download still going), or the person said no there. The host was not used. */
   | { readonly outcome: 'known' | 'declined' | 'settling' }
   /** The person dismissed the question (Escape, a timeout): nothing is recorded, and for the rest of the run the origin is not asked about again. The staged cache is kept for as long. */
-  | { readonly outcome: 'later', readonly keeper?: Keeper }
+  | { readonly outcome: 'later', readonly keeper?: Keeper, readonly declares?: readonly string[] }
   /** The same tab already has a visit to this origin running (a reload, the page's own hint): this one was dropped. */
   | { readonly outcome: 'duplicate' }
-  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied' }
+  | { readonly outcome: 'plain', readonly why: 'website' | 'unread' | 'denied', readonly declares?: readonly string[], /** Why the manifest could not be read, for the log; the read of an `unread` page. */ readonly reason?: string }
   | { readonly outcome: 'blocked', readonly differing: readonly string[] }
   | { readonly outcome: 'failed', readonly reason: string }
   | { readonly outcome: 'left' }
@@ -134,7 +138,7 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
   const read = await deps.loader.readManifest(hintedUrl, MANIFEST_PROBE_MS)
   if (gone()) return left()
   if (read.kind === 'website') { host.plain(); return { outcome: 'plain', why: 'website' } }
-  if (read.kind === 'unread') { host.plain(); return { outcome: 'plain', why: 'unread' } }
+  if (read.kind === 'unread') { host.plain(); return { outcome: 'plain', why: 'unread', reason: read.reason } }
   const { name } = read.manifest
 
   // From here, beside the question: the app is cached, and the tree it declares is read.
@@ -166,15 +170,19 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     if (ask.outcome === 'left') {
       notNow = true
       host.end()
-      return { outcome: 'later', keeper }
+      return { outcome: 'later', keeper, ...(read.manifest.standards === undefined ? {} : { declares: read.manifest.standards }) }
     }
     if (ask.outcome === 'denied') {
       deps.declined.add(origin)
       deps.changed?.()
       host.plain()
-      return { outcome: 'plain', why: 'denied' }
+      return { outcome: 'plain', why: 'denied', ...(read.manifest.standards === undefined ? {} : { declares: read.manifest.standards }) }
     }
 
+    // Asked now, beside the tree: what the page is counts at the answer, and the app replaces it below.
+    const under = ask.outcome === 'accepted'
+      ? host.servedUnder?.().catch((error: unknown) => { console.error('[first-visit] what the page was served under could not be read', origin, error); return undefined })
+      : undefined
     let declaration: FirstDeclaration
     for (;;) {
       declaration = await declared.tree
@@ -188,7 +196,7 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     // A manifest its own tree contradicts, or content the verifier proved wrong, has already stopped the page (above).
     if (declaration.kind === 'mismatch' || declaration.kind === 'failed') return left()
 
-    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper })
+    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper, under: await under })
     entered = result.outcome === 'entered'
     return result
   } finally {
@@ -208,6 +216,7 @@ export interface Entry {
   readonly gone: () => boolean
   readonly host: SetupHost
   readonly keeper: Keeper
+  readonly under: GivenUnder | undefined
 }
 
 /**
@@ -235,12 +244,17 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
   const prepared = await keeper.exclusive(async (): Promise<FirstVisitResult | undefined> => {
     if (keeper.stopped()) return left()
     let served = false
+    let why = 'the loader would not serve it'
     try {
       served = await deps.loader.serveLive(read, entry.declaration, keeper.hooks)
     } catch (error) {
       console.error('[first-visit] the app could not be served before its pin', origin, error)
+      why = error instanceof Error ? error.message : String(error)
+      // What the failed step left on the partition is taken away, so the site really is an ordinary page.
+      await deps.loader.endLive(origin).catch(() => {})
     }
     if (!served) {
+      noteProblem({ area: 'app-install', summary: 'An app could not be set up to be checked as it loads, so its site stays an ordinary page.', code: 'serve-failed', detail: `${origin} ${why}` })
       host.plain()
       return { outcome: 'failed', reason: `${name} could not be set up to be checked as it loads` }
     }
@@ -253,9 +267,10 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
         console.error('[first-visit] registerApp failed; the app is registered but its version floor was not persisted', origin, error)
       }
       if (keeper.stopped()) return left()
-      await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask)
+      await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask, entry.under)
     } catch (error) {
       console.error('[first-visit] the app could not be granted what was accepted', origin, error)
+      noteProblem({ area: 'app-install', summary: 'An app could not be granted what was accepted, so its site stays an ordinary page.', code: 'grant-failed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })
       await deps.broker.forgetOrigin(origin).catch(() => {})
       await deps.loader.endLive(origin).catch(() => {})
       host.plain()
@@ -278,10 +293,12 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
     if (keeper.stopped()) return left()
   }
   if (entry.gone()) host.end()
-  else host.enter()
-  keeper.enteredTab(host.tab?.())
+  else {
+    host.enter()
+    keeper.enteredTab(host.tab?.())
+  }
   console.log(`[orivon] ${origin} is let in as an app`)
-  return { outcome: 'entered', background: keeper.start() }
+  return { outcome: 'entered', background: keeper.start(), keeper }
 }
 
 /**
@@ -289,24 +306,27 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
  * was allowed: the consented manifest and tree, every file checked, grants as they were saved. Its pin resumes, for that
  * root, when the app is first used. Never the old install path.
  */
-async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>): Promise<void> {
+async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, settling: Set<string>, keepers: Map<string, Keeper>): Promise<boolean> {
   const { read, declaration } = consent
   const origin = read.canonicalOrigin
   const keeper = createKeeper(deps, origin, `${origin}/`, heldOf(read, declaration))
   // Its download holds the origin's queue while it runs, so a page's own hint installs nothing beside it.
   const hooks: LiveHooks = {
     ...keeper.hooks,
-    onServed: () => { void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await keeper.start())).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) }) }
+    onServed: () => { void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await keeper.start())).then((outcome) => { if (outcome !== 'unfinished') { settling.delete(origin); keepers.delete(origin) } }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) }) }
   }
+  // A failure leaves the app stopped until a later load serves it, so it is registered all the same.
   const served = await deps.loader.serveLive(read, declaration, hooks).catch((error: unknown) => {
     console.error('[first-visit] a consented app could not be served again', origin, error)
-    return false
+    return true
   })
-  if (!served) return
+  if (!served) return false
   keeper.markServed()
   await deps.broker.registerApp(origin, read.manifest).catch((error: unknown) => { console.error('[first-visit] a consented app could not be registered again', origin, error) })
   // Until the app is used and its download has ended, the origin reads as settling: the old install path never sees it.
   settling.add(origin)
+  keepers.set(origin, keeper)
+  return true
 }
 
 /** What the tab's two ways in need of a first visit: whether an origin is one, and running it. */
@@ -315,12 +335,16 @@ export interface FirstVisit {
   kindOf: (origin: string) => Promise<'first' | 'declined' | 'known' | 'settling' | 'later'>
   /** Serialised per origin, and judged again when its turn comes: two tabs on one origin ask once. `signal` ends the visit's own reads. */
   run: (origin: string, hintedUrl: string, caller: DialogCaller | undefined, host: SetupHost, signal?: AbortSignal) => Promise<FirstVisitResult>
-  /** At start: serves again every app that was allowed and not yet pinned, before any tab can ask for it. */
-  resume: () => Promise<void>
+  /** In the start's tail (`../install/app-install-subsystem.ts`'s `afterWindow`, after the loader has served the pinned apps again and before the gate on web pages opens): serves again every app that was allowed and not yet pinned. Answers how many it served. */
+  resume: () => Promise<number>
   /** Why an origin is an app Orivon was never let into: its question was dismissed this run (`later`) or answered with nothing switched on (`declined`). Undefined for every other origin. */
   notLetIn: (origin: string) => 'later' | 'declined' | undefined
+  /** The standard codes the manifest of an origin that was not let in declares, as read at the visit that was dismissed or refused this run; undefined when none, or after a restart. */
+  declaredBy: (origin: string) => readonly string[] | undefined
   /** Forgets that the question was dismissed or refused, and lets go of the cache a dismissal kept staged: the next visit asks again. False when a refusal could not be forgotten, so nothing will ask. */
   askAgain: (origin: string) => Promise<boolean>
+  /** Lets go of everything this run holds for an origin whose data is being deleted: stops its download and any cache a dismissal kept, and makes its next visit a first visit. Returns once nothing of the download can still land. */
+  forget: (origin: string) => Promise<void>
 }
 
 export interface FirstVisitOptions {
@@ -337,8 +361,12 @@ const sameTab = (a: object | undefined, b: object): boolean => a !== undefined &
 export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
   const { deps } = options
   const settling = new Set<string>()
+  /** The keeper behind each settling origin: its download is stopped when the origin is forgotten. */
+  const keepers = new Map<string, Keeper>()
   /** Origins whose question was dismissed this run, with the cache each kept staged. Nothing of this is written down. */
   const notNow = new Map<string, Keeper | undefined>()
+  /** The codes each origin that was not let in declared, from the visit that read its manifest. */
+  const declares = new Map<string, readonly string[]>()
   /** The visits running, by origin and tab: a reload or the page's own hint in a tab that is already being asked is the same visit. */
   const running: Array<{ origin: string, tab: object | undefined }> = []
 
@@ -368,23 +396,30 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
       if (kind !== 'first') return { outcome: kind }
       const result = await runFirstVisit(deps, origin, hintedUrl, caller, host, signal)
       if (result.outcome === 'later') { notNow.set(origin, result.keeper); deps.changed?.() }
+      if (result.outcome === 'later' || (result.outcome === 'plain' && result.why === 'denied')) {
+        if (result.declares === undefined) declares.delete(origin)
+        else declares.set(origin, result.declares)
+      }
       if (result.outcome === 'entered') {
         // The download holds the origin's queue after the visit has returned, so nothing installs the same files beside it.
         // An app whose download did not finish stays settling for the run: the ordinary install path, which checks no
         // file, never takes it over; its consent is kept, and the next start serves it again.
         settling.add(origin)
-        void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await result.background)).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) })
+        if (result.keeper !== undefined) keepers.set(origin, result.keeper)
+        void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await result.background)).then((outcome) => { if (outcome !== 'unfinished') { settling.delete(origin); keepers.delete(origin) } }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) })
       }
       return result
     })).finally(() => { running.splice(running.indexOf(mine), 1) })
   }
 
-  async function resume (): Promise<void> {
+  async function resume (): Promise<number> {
+    let resumed = 0
     for (const consent of await deps.loader.pendingConsents()) {
       const origin = consent.read.canonicalOrigin
       if (options.untouched(origin) || deps.broker.app.isRegisteredSync(origin) || settling.has(origin)) continue
-      await resumeConsent(deps, consent, settling)
+      if (await resumeConsent(deps, consent, settling, keepers)) resumed++
     }
+    return resumed
   }
 
   function notLetIn (origin: string): 'later' | 'declined' | undefined {
@@ -399,11 +434,21 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
       // The dismissal kept its staged cache for the run; the visit that follows stages its own.
       await kept?.cancel()
       notNow.delete(origin)
+      declares.delete(origin)
       const forgotten = !deps.declined.has(origin) || deps.declined.remove(origin)
       deps.changed?.()
       return forgotten
     })
   }
 
-  return { kindOf, run, resume, notLetIn, askAgain }
+  async function forget (origin: string): Promise<void> {
+    const keepersOf = [keepers.get(origin), notNow.get(origin)]
+    settling.delete(origin)
+    notNow.delete(origin)
+    declares.delete(origin)
+    keepers.delete(origin)
+    for (const keeper of keepersOf) await keeper?.cancel()
+  }
+
+  return { kindOf, run, resume, notLetIn, declaredBy: (origin) => declares.get(origin), askAgain, forget }
 }

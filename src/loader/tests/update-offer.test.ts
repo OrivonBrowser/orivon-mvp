@@ -20,6 +20,11 @@ describe('the update offers a person asked not to be asked about again', () => {
     expect(parseUpdateOffer(raw)).toEqual({ quiet: [{ cid: A, verified: true }, { cid: B, verified: false }] })
   })
 
+  it('keeps an offer named by the version a reader gave for a feed, which is no content id, and still drops text no identity may be', () => {
+    const raw = { quiet: [{ cid: 'update-2', verified: true }, { cid: 'two words', verified: true }, { cid: 'a'.repeat(129), verified: true }] }
+    expect(parseUpdateOffer(raw)).toEqual({ quiet: [{ cid: 'update-2', verified: true }] })
+  })
+
   it('treats a verified offer and an unverified one for the same CID as different questions', () => {
     const record = withQuiet({ quiet: [] }, { cid: A, verified: false })
     expect(isQuiet(record, A, false)).toBe(true)

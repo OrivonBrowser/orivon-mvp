@@ -3,11 +3,11 @@
 // own input to the gesture ledger. The decisions are side-panel-driver.ts's, the argument rules side-panel-api.ts's.
 import { app, WebContentsView } from 'electron'
 import type { WebContents } from 'electron'
-import { setActionClickInterceptor } from 'orivon:crx-extensions-browser-action'
+import { setExtensionPolicy } from '../extension-platform/policy.js'
 import { showContextMenu } from '../shell/context-menu.js'
 import { PANEL_POPOVER_BACKGROUND, resolveThemeColor } from '../shell/theme-colors.js'
 import type { ShellWindow } from '../shell/window-registry.js'
-import { DELIBERATE_INPUT } from '../site-settings/tab-interaction.js'
+import { isDeliberate } from '../site-settings/tab-interaction.js'
 import { onGuestChosen, panelOf, setGuestEntries } from '../side-panel/side-panel-host.js'
 import type { ExtensionApiContext } from './api/api-types.js'
 import { extensionPagesAroundReload } from './extension-host.js'
@@ -16,6 +16,7 @@ import { openExtensionTab } from './extension-opened-pages.js'
 import { setupWindowOpenPolicy } from './extension-popup-policy.js'
 import { extensionOpenedUrl } from './extension-url-policy.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
+import { keepPanelOnExtension } from './side-panel-navigation.js'
 import { createPanelDriver } from './side-panel-driver.js'
 import type { PanelDriver, PanelPage, PanelPageEvents } from './side-panel-driver.js'
 import { createSidePanelApi } from './side-panel-api.js'
@@ -59,14 +60,11 @@ function makePage (ctx: ExtensionApiContext, extensionId: string, window: ShellW
   registerSidePanelPage(contents, window.window)
   setupWindowOpenPolicy(contents, { services: ctx.shell, isLoaded: isLoadedExtension })
 
-  // The panel stays on its extension's pages: a link that leaves them opens as a tab, through the same address policy a tab an extension opens goes through.
-  const prefix = `chrome-extension://${extensionId}/`
-  const keepInside = (event: { preventDefault: () => void }, target: string): void => {
-    if (target.startsWith(prefix)) return
-    event.preventDefault()
+  // A link that leaves the extension's pages opens as a tab, through the same address policy a tab an extension opens goes through.
+  const keepInside = keepPanelOnExtension(`chrome-extension://${extensionId}/`, (target) => {
     const address = extensionOpenedUrl(target, isLoadedExtension)
     if (address !== undefined) openExtensionTab(window.tabs, address)
-  }
+  })
   contents.on('will-navigate', (event, target) => { keepInside(event, target) })
   contents.on('will-redirect', (event, target) => { keepInside(event, target) })
   // Only text editing gets a menu, as in the shell's own popups: nothing in it opens a tab or reaches the page's tools.
@@ -179,7 +177,7 @@ function makeRunner (ctx: ExtensionApiContext): SidePanelDriver {
   // Input the browser itself saw on one of an extension's own pages (a click or a key), whatever surface shows it.
   app.on('web-contents-created', (_event, contents) => {
     contents.on('input-event', (_inputEvent, input) => {
-      if (!DELIBERATE_INPUT.has(input.type)) return
+      if (!isDeliberate(input)) return
       const id = EXTENSION_PAGE.exec(contents.getURL())?.[1]
       if (id !== undefined) sidePanelGestures.record(id)
     })
@@ -194,10 +192,12 @@ function makeRunner (ctx: ExtensionApiContext): SidePanelDriver {
     return () => { driver.openFromMenu(extensionId, window, tabId) }
   }
 
-  setActionClickInterceptor((extensionId, tab, base) => {
-    const window = ctx.shell()?.windows.all().find((candidate) => candidate.window === base)
-    if (window == null) return false
-    return driver.actionClick(extensionId, window, tab !== undefined && ctx.visibleTab(tab) ? tab.id : undefined)
+  setExtensionPolicy({
+    takesClick: (extensionId, tab, base) => {
+      const window = ctx.shell()?.windows.all().find((candidate) => candidate.window === base)
+      if (window == null) return false
+      return driver.actionClick(extensionId, window, tab !== undefined && ctx.visibleTab(tab) ? tab.id : undefined)
+    }
   })
 
   return {

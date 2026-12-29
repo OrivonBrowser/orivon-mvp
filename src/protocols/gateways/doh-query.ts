@@ -2,7 +2,7 @@
 // turn, and a host's A and AAAA answers as the providers wrote them. The
 // verifier host reads TXT records and compares addresses with it
 // (verifier-host/doh.ts); a local node resolves its peers' names with it
-// (local-node/node-dns.ts). Every answer is unauthenticated DNS: what a caller
+// (main/route/node-dns.ts). Every answer is unauthenticated DNS: what a caller
 // does with an address is its own rule to make.
 
 import { readCapped } from './gateways.js'

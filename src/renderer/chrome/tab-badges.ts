@@ -3,12 +3,12 @@ import { eyeIcon, speakerIcon, speakerOffIcon } from '../pages/shared/icons.js'
 import { SITE_KIND_ICONS } from '../pages/shared/site-kind-icons.js'
 import type { TabDecorator } from './context.js'
 
-/** The host of the tab's address as the bar shows it, or the whole address when it has none (a file, a shell page). */
+/** The host of the tab's address as the bar shows it (the bare name of a name nothing was learned for is its own host), or the whole address when it has none (a file, a shell page). */
 function hostOf (displayUrl: string): string {
   try {
     return new URL(displayUrl).host || displayUrl
   } catch {
-    return displayUrl
+    return /^[^/?#]+/.exec(displayUrl)?.[0] ?? displayUrl
   }
 }
 

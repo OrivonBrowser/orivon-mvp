@@ -231,7 +231,7 @@ export class HandleTable {
    * `closed` promise already carries the real one. See README.md's design
    * notes for why this hook exists.
    */
-  onUnlink (origin: string, handleId: string, listener: (reason: CloseReason, code?: OrivonErrorCode) => void): void {
+  onUnlink (origin: string, handleId: string, listener: (reason: CloseReason, code?: OrivonErrorCode, released?: Promise<void>) => void): void {
     const record = this.#registry.existing(this.#key(origin))?.handles.get(handleId)
     if (record !== undefined) record.unlink = listener
   }
@@ -447,10 +447,9 @@ export class HandleTable {
       : existing.counts()
   }
 
-  /** Origins with a live table. Exists so the no-allocation rule is testable. */
-  originCount (): number {
-    return this.#registry.size()
-  }
+  /** The keys with a live table (an origin or an integration principal), and how many there are; the count exists so the no-allocation rule is testable. */
+  origins (): readonly string[] { return this.#registry.keys() }
+  originCount (): number { return this.#registry.size() }
 
   /** The isolation key for `origin`. See ./origin-registry.ts's `key` for why this normalises rather than trusts the raw string. */
   #key (origin: string): string {

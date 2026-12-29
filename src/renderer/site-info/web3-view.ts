@@ -1,8 +1,19 @@
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
+import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
+import { answeredByNote, isScoreLevel, resolvedByNote, sourceCapNote } from '../../trust/website-level.js'
+import type { AssessableKind } from '../../trust/website-level.js'
+import type { MixProvider } from '../../trust/score-mix.js'
+import { paintShield, web3Shield } from '../web3-shield.js'
+import { renderServedBy } from './served-by.js'
+import { providerMarks } from './marks-view.js'
 import { backIcon } from './icons.js'
-import { judgedElsewhereNote } from '../../trust/domain-binding.js'
+import { homeElsewhereNote } from '../../trust/domain-binding.js'
+import { developerModeNote, hasListedNames, judgedElsewhereNote, unusableNamesNote } from '../../trust/name-binding.js'
+import { shortVersion } from '../pages/shared/version-words.js'
+import { securityLine, warningLine } from '../../trust/warning-words.js'
+import type { MixWarning } from '../../trust/score-mix.js'
 
 // The Web3 Score page. It leads with the Website level of the canonical Web3
 // scores page: Level 1 or 2 as this browser observes it, decided by whether
@@ -20,6 +31,17 @@ import { judgedElsewhereNote } from '../../trust/domain-binding.js'
 // Not observed yet" row below is a different per-app axis, and one word for
 // both would merge them.
 
+/** How the page shows the kind of identifier a provider would assess. */
+const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
+  cid: 'CID',
+  'bundle-hash': 'Bundle hash',
+  arw: 'Arweave transaction',
+  btmh: 'Torrent multihash',
+  btih: 'Torrent info-hash (SHA-1, an older hash)',
+  ethfs: 'EthFS file',
+  address: 'Address'
+}
+
 /** The level meanings, summarised from the scale in the root README.md. */
 const LEVEL_LABELS = [
   'Standard website (Web2)',
@@ -28,12 +50,20 @@ const LEVEL_LABELS = [
   'Trustless in every operation and connection'
 ] as const
 
+/** Level 1 for a page the verifier loaded from a web server over plain HTTP: the same level, named as the red mark names it. */
+const UNPROTECTED_LABEL = 'Standard website (Unprotected): loaded over plain HTTP, so anyone on the network could have changed it'
+
 /** The canonical Connection-to-network meanings, summarised the same way. */
-const DELIVERY_LABELS = [
+export const DELIVERY_LABELS = [
   'Relies on a trusted, centralised party for the bytes',
-  'A proven .eth name, its content checked against that name\'s CID',
+  'A proven .eth name, its content checked against that name\'s CID or DDOC tree',
   'Trustless for data availability'
 ] as const
+
+/** The meaning of Level `n` (1 to 4); Level 1 reads Unprotected for a page loaded over plain HTTP. */
+export function levelLabel (n: number, unprotected: boolean): string {
+  return n === 1 && unprotected ? UNPROTECTED_LABEL : LEVEL_LABELS[n - 1] ?? ''
+}
 
 const SCORES_PAGE = 'docs.orivonstack.com/docs/implementations/web3-score'
 
@@ -126,6 +156,23 @@ function providerLine (judged: ProviderVerdict): string {
   }
 }
 
+/** Why a provider's judgement is not counted at this address: by the names it lists, or, when it lists none, by the manifest. */
+export function notCountedNote (trust: SiteTrust, judged: Extract<ProviderVerdict, { status: 'judged' }>): string {
+  const { names } = judged.evaluation
+  if (hasListedNames(names)) return judgedElsewhereNote(judged.provider.name, names)
+  return evaluationListsNames(judged.evaluation)
+    ? unusableNamesNote(judged.provider.name)
+    : homeElsewhereNote(judged.provider.name, trust.binding, trust.homeDomain)
+}
+
+/** The level's heading with the marks a provider drew for it beside it. */
+function headingWith (heading: HTMLElement, marks: HTMLElement): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'level-head'
+  row.append(heading, marks)
+  return row
+}
+
 function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const { level, because, assessable } = trust.level
   const displayed = trust.displayedLevel
@@ -133,30 +180,116 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const judged = !overridden && trust.judged.status === 'judged' && level === 2 && !trust.judgedElsewhere ? trust.judged : undefined
   const list = document.createElement('ul')
   list.className = 'rung-list level-list'
+  const unprotected = !overridden && displayed === 1 && trust.server?.protected === false
   LEVEL_LABELS.forEach((label, index) => {
     const n = index + 1
-    list.append(rungItem(`L${String(n)}`, label, rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
+    list.append(rungItem(`L${String(n)}`, levelLabel(n, unprotected), rungState(n, displayed, judged === undefined ? 2 : 4), `level-${String(n)}`, onHelp))
   })
   const assessed = assessable === undefined
     ? 'Nothing: this page has neither a CID nor a bundle hash.'
-    : `${assessable.kind === 'cid' ? 'CID' : 'Bundle hash'} ${assessable.value}`
+    : `${ASSESSABLE_LABELS[assessable.kind]} ${assessable.value}`
   const becauseText = overridden || judged !== undefined ? `Observed by this browser: Level ${String(level)}. ${because}` : because
   const disclaimer = overridden
     ? `Level ${String(displayed)} is a developer override (ORIVON_SCORE_LEVELS_FILE): not observed, and no provider judged it.`
     : trust.judgedElsewhere && trust.judged.status === 'judged'
-      ? judgedElsewhereNote(trust.judged.provider.name, trust.binding, trust.homeDomain)
-      : trust.homePending ? 'Reading the manifest of this page to see where it says it lives.' : providerLine(trust.judged)
+      ? notCountedNote(trust, trust.judged)
+      : trust.homePending
+        ? 'Reading the manifest of this page to see where it says it lives.'
+        : trust.nameBinding === 'developer-mode' && trust.judgedShown ? `${providerLine(trust.judged)} ${developerModeNote()}` : providerLine(trust.judged)
   const summary = judged?.evaluation.summary
+  const heading = paragraph('section-heading', `Website level ${String(displayed)}`)
+  const marks = providerMarks(trust)
+  const servedBy = renderServedBy(trust)
   return [
-    paragraph('section-heading', `Website level ${String(displayed)}`),
+    ...(marks === undefined ? [heading] : [headingWith(heading, marks)]),
     list,
     ...(trust.ddoc.status !== 'local-dev'
       ? [paragraph('level-because', becauseText)]
       : overridden || judged !== undefined ? [localDevNote(), paragraph('level-because', `Observed by this browser: Level ${String(level)}.`)] : [localDevNote()]),
+    ...(servedBy === undefined ? [] : [servedBy]),
     paragraph('disclaimer', disclaimer),
+    ...(trust.answeredBy !== undefined && trust.answeredBy.length > 0 ? [paragraph('level-answered-by', trust.answeredByRecord === true ? resolvedByNote(trust.answeredBy.join(', ')) : answeredByNote(trust.answeredBy, trust.connection === 'secure'))] : []),
+    ...(trust.cappedBySource && trust.sourceCap !== undefined ? [paragraph('level-capped', sourceCapNote(trust.sourceCap))] : []),
     ...(summary === undefined ? [] : [paragraph('judged-summary', summary)]),
     paragraph('assessable', `A provider would assess: ${assessed}`)
   ]
+}
+
+/** What a provider that judged nothing says in the list of every provider. */
+const SAYS_WORDS = { 'not-judged': 'not judged', 'no-answer': 'did not answer', asking: 'still asking' } as const
+
+function providerRow (provider: MixProvider): HTMLLIElement {
+  const li = document.createElement('li')
+  li.className = 'provider-row'
+  const name = document.createElement('span')
+  name.className = 'provider-name'
+  name.textContent = provider.name
+  li.append(name)
+  if (provider.first) {
+    const first = document.createElement('span')
+    first.className = 'provider-first'
+    first.textContent = 'first'
+    li.append(first)
+  }
+  const says = document.createElement('span')
+  says.className = 'provider-says'
+  if (typeof provider.says === 'string') {
+    says.classList.add('silent')
+    says.textContent = SAYS_WORDS[provider.says]
+  } else {
+    const shield = web3Shield()
+    paintShield(shield, isScoreLevel(provider.says.level) ? provider.says.level : null)
+    const level = document.createElement('span')
+    level.textContent = `Level ${String(provider.says.level)}`
+    says.append(shield, level)
+  }
+  li.append(says)
+  return li
+}
+
+/** Every provider that was asked, in the person's order, with what each said: the level shown is the first one's that judged the page, and here is how the others stand. Left out when one provider was asked. */
+function providersSection (trust: SiteTrust): HTMLElement[] {
+  const { providers } = trust.mix
+  if (providers.length < 2) return []
+  const list = document.createElement('ul')
+  list.className = 'provider-list'
+  list.append(...providers.map(providerRow))
+  return [document.createElement('hr'), paragraph('section-heading', 'Every provider'), list]
+}
+
+/** The longest provider name the warnings spell out: the page wraps what is long, but a provider names itself. */
+const WARNING_NAME_CHARS = 80
+
+function warningRow (warning: MixWarning): HTMLLIElement {
+  const li = document.createElement('li')
+  li.className = 'warning-row'
+  li.append(paragraphSpan('warning-text', warningLine([warning], WARNING_NAME_CHARS) ?? ''))
+  if (warning.note !== undefined) li.append(paragraphSpan('warning-note', warning.note))
+  return li
+}
+
+function paragraphSpan (className: string, text: string): HTMLSpanElement {
+  const span = document.createElement('span')
+  span.className = className
+  span.textContent = text
+  return span
+}
+
+/** Every warning any provider gave, named by the provider and in its order, above the level it does not change: a warning is never folded into a level. Nothing when none warns. */
+function warningsSection (trust: SiteTrust): HTMLElement[] {
+  const { warnings } = trust.mix
+  if (warnings.length === 0) return []
+  const list = document.createElement('ul')
+  list.className = 'warning-list'
+  list.append(...warnings.map(warningRow))
+  return [paragraph('section-heading', 'Warnings'), list, document.createElement('hr')]
+}
+
+/** The lowest Security level any provider gave, whose it is, and the note it gave with it. Nothing when none gave one. */
+function securitySection (trust: SiteTrust): HTMLElement[] {
+  const { security } = trust.mix
+  if (security === null) return []
+  return [document.createElement('hr'), paragraph('security-line', securityLine(security)), ...(security.note === undefined ? [] : [paragraph('security-note', security.note)])]
 }
 
 /** Operations run 1 to 5, Level 4 and up green; connections run 1 to 3, coloured as the Delivery scale is. */
@@ -217,7 +350,7 @@ function deliverySection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
 // instead.
 function ddocLabel (ddoc: DdocVerdict): string {
   switch (ddoc.status) {
-    case 'not-checked': return 'Not checked: this site is not installed'
+    case 'not-checked': return 'Not checked: this site is not kept offline'
     case 'local-dev': return 'Served by this local origin, counted in developer mode only'
     case 'not-published': return 'Not published by this site'
     case 'verified': return 'Files match the hash tree this site publishes (same host)'
@@ -250,7 +383,10 @@ export function renderWeb3Page (container: HTMLElement, trust: SiteTrust | null,
     return
   }
 
+  container.append(...warningsSection(trust))
   container.append(...levelSection(trust, onHelp))
+  container.append(...securitySection(trust))
+  container.append(...providersSection(trust))
 
   if (trust.name !== undefined) {
     container.append(document.createElement('hr'), paragraph('section-heading', 'Name'))
@@ -264,7 +400,7 @@ export function renderWeb3Page (container: HTMLElement, trust: SiteTrust | null,
     container.append(document.createElement('hr'))
     const rows: Array<[string, string]> = [
       ['Bundle hash', bundleHashShort(trust.pin.bundleHash)],
-      ['Version', trust.pin.version],
+      ['Version', shortVersion(trust.pin.version)],
       ['Pinned', new Date(trust.pin.pinnedAt).toLocaleString()]
     ]
     if (trust.name === undefined) rows.push(['DDOC', ddocLabel(trust.ddoc)])

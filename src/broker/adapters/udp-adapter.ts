@@ -13,7 +13,7 @@ import type { BindScope, Datagram, IpFamily, OrivonErrorCode } from '../../contr
 import { LIMITS } from '../../contracts/index.js'
 import type { BoundUdpSocket, SendOutcome } from '../broker-contracts.js'
 import { multicastOf } from './udp-multicast.js'
-import type { PortRange } from '../policy/bind.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
 import { errnoOf, fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
@@ -138,6 +138,9 @@ export function readableOf (sockets: DgramSocket | readonly DgramSocket[], dropp
  * `Bind` over real UDP. Binds inside `ranges` and nowhere else, on one port
  * for every address `scope` and `family` name (./family-bind.ts).
  *
+ * A port `taken` names is tried as no other: it counts as an attempt and fails as a port
+ * another program holds does, so a named one answers `EADDRINUSE` and a random pick moves on.
+ *
  * `'local'` is loopback, only `'network'` every interface; `family` omitted is
  * IPv4. An IPv6 socket is IPv6-only, so under `'both'` an IPv4 peer arrives on
  * the IPv4 socket and is checked by the IPv4 rules.
@@ -152,6 +155,7 @@ export async function bindUdp (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
+  taken?: TakenPort,
   family: IpFamily = 'ipv4',
   ownsIpv4?: OwnsIpv4,
   chosenAddress?: string,
@@ -159,7 +163,7 @@ export async function bindUdp (
   windowBytes: number = LIMITS.inboundDatagramWindowBytes
 ): Promise<BoundUdpSocket> {
   const { sockets, address, port } = await bindFamilies<DgramSocket>({
-    ranges, family, scope, signal, ownsIpv4, address: chosenAddress, anyKeepsLoopback: process.platform !== 'win32', open: async (at, chosen) => await openOne(at, chosen, signal, reuseAddress), close: closeSocket
+    ranges, family, scope, signal, taken, ownsIpv4, address: chosenAddress, anyKeepsLoopback: process.platform !== 'win32', open: async (at, chosen) => await openOne(at, chosen, signal, reuseAddress), close: closeSocket
   })
   for (const socket of sockets) askReceiveBuffer(socket)
 
@@ -185,7 +189,10 @@ export async function bindUdp (
     // so there is no FIN to flush and no RST to send -- the whole close table
     // ../handles/handle-contracts.ts specifies for TCP collapses to one case
     // here, and pretending otherwise would be ceremony.
-    destroy: async () => { await Promise.all(sockets.map(closeSocket)) }
+    destroy: async () => {
+      for (const { send } of senders) send.close()
+      await Promise.all(sockets.map(closeSocket))
+    }
   }
   return bound
 }

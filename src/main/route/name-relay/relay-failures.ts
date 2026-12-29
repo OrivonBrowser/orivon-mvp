@@ -100,9 +100,12 @@ type RefusalStatus = ConstructorParameters<typeof FrontRefusal>[0]
 /** A listener refusal that says why in a word, for the sheet, the report and a wrapper that counts. */
 export class RelayRefusal extends FrontRefusal {
   readonly word: RefusalWord
+  /** For a `sign-in`: whether the proxy's challenge is one only a connection can answer (`answersPerConnection`). */
+  readonly connectionBased: boolean
   /** `status` is 403 for a host that is not carried at all (`refused`, `anonymity`, `unpinned`), else 502; `reason` defaults to the word's sentence. */
-  constructor (word: RefusalWord, status?: RefusalStatus, reason?: string) {
+  constructor (word: RefusalWord, status?: RefusalStatus, reason?: string, connectionBased = false) {
     super(status ?? (word === 'refused' || word === 'anonymity' || word === 'unpinned' ? 403 : 502), reason ?? refusalSentence(word))
     this.word = word
+    this.connectionBased = connectionBased
   }
 }

@@ -105,7 +105,8 @@ it('the same popover opens in two windows one after the other', async () => {
 
     const [popover] = popovers()
     expect(popover).toBeDefined()
-    expect(await waitFor(async () => await popover?.locator('.card').count() === 4)).toBe(true)
+    // The popup draws one card in `#cards` for each node Orivon runs itself, three in this build. The integrations that fail or wait are cards of their own, in `#integration-cards`, as many as the run has.
+    expect(await waitFor(async () => await popover?.locator('#cards .card').count() === 3)).toBe(true)
     expect(mainOutput(app)).not.toContain('second handler')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

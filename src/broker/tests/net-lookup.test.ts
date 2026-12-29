@@ -14,6 +14,7 @@ import { createBroker } from '../index.js'
 import type { LookupAddress } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { IN_FLIGHT_QUEUE_LIMIT } from '../handles/in-flight.js'
+import type { Route } from '../route/provider.js'
 
 describe("orivon.net.lookup is bounded by the app's own held network grant (d-0030)", () => {
   it('denies when the app holds no network grant at all', async () => {
@@ -244,6 +245,17 @@ describe('lookup("localhost")', () => {
 
     expect(addresses).toEqual([{ address: '127.0.0.1', family: 'IPv4' }, { address: '::1', family: 'IPv6' }])
     expect(resolved).toEqual([])
+  })
+
+  it('answers loopback for an app on a route too, and the route is never asked to look it up', async () => {
+    const asked: string[] = []
+    const route: Route = { provider: { connect: async () => { throw new Error('nothing is dialled') }, resolve: async (name) => { asked.push(name); return [] } } }
+    const broker = createBroker(baseDeps({ routeFor: () => route, resolveLookup: async (name) => { asked.push(name); return [] } }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['localhost:8080'] } } }))
+    await broker.grant(APP, 'tcp.connect', ['localhost:8080'])
+
+    expect(await broker.net.lookup(APP, { hostname: 'localhost' })).toEqual([{ address: '127.0.0.1', family: 'IPv4' }, { address: '::1', family: 'IPv6' }])
+    expect(asked).toEqual([])
   })
 
   it('stays unreachable under a wildcard grant, which cannot connect there either', async () => {

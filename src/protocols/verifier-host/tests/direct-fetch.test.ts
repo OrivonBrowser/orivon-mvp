@@ -1,3 +1,5 @@
+import { createServer as createPlainServer } from 'node:http'
+import type { Server as PlainServer } from 'node:http'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
 import { createServer as createTlsServer } from 'node:tls'
@@ -5,7 +7,8 @@ import type { TLSSocket } from 'node:tls'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRunCertificate } from '../serve/certificate.js'
-import { DirectAnswerRefused, createDirectFetch } from '../direct-fetch.js'
+import { DirectAnswerRefused, createDirectFetch, targetOf } from '../direct-fetch.js'
+import { RECORD_FETCH_OPTIONS } from '../record-fetch-options.js'
 
 // An EXACT SAN, not the real run certificate's own `*.eth` wildcard: Node's
 // default checkServerIdentity refuses that wildcard for any name at all
@@ -155,6 +158,65 @@ describe('createDirectFetch', () => {
   })
 })
 
+describe('createDirectFetch -- sockets are not shared between fetches', () => {
+  it('lets one fetch answer while another holds every socket its own cap allows to the same server', async () => {
+    const held: import('node:http').ServerResponse[] = []
+    fixture = await startFixture((req, res) => {
+      if (req.url === '/slow') {
+        res.writeHead(200, { 'content-length': '1000' })
+        res.write('first chunk')
+        held.push(res)
+        return
+      }
+      res.writeHead(200).end('quick')
+    })
+    const url = (path: string): string => { const u = new URL(`https://${HOST}${path}`); u.port = String(fixture!.port); return u.toString() }
+    const capped = { fixture: { ca: cert.certPem }, maxSocketsPerOrigin: 1 }
+    const holder = createDirectFetch(capped)
+    const other = createDirectFetch(capped)
+    try {
+      const slow = await holder(url('/slow'), undefined, ['127.0.0.1'])
+      expect(slow.status).toBe(200)
+      // The holder's one socket is busy with a stream nobody reads to its end: its own next request would queue behind it.
+      holder(url('/quick'), undefined, ['127.0.0.1']).catch(() => {})
+      const answered = await Promise.race([
+        other(url('/quick'), undefined, ['127.0.0.1']).then(async (response) => await response.text()),
+        new Promise<string>((resolve) => setTimeout(() => { resolve('queued behind the holder') }, 3_000))
+      ])
+      expect(answered).toBe('quick')
+    } finally {
+      for (const res of held) res.destroy()
+    }
+  })
+})
+
+describe('createDirectFetch -- an uncapped fetch', () => {
+  it('answers a request while more streams than the default cap are held open to the same server', async () => {
+    const held: import('node:http').ServerResponse[] = []
+    fixture = await startFixture((req, res) => {
+      if (req.url === '/slow') {
+        res.writeHead(200, { 'content-length': '1000' })
+        res.write('first chunk')
+        held.push(res)
+        return
+      }
+      res.writeHead(200).end('quick')
+    })
+    const url = (path: string): string => { const u = new URL(`https://${HOST}${path}`); u.port = String(fixture!.port); return u.toString() }
+    const records = createDirectFetch({ ...RECORD_FETCH_OPTIONS, fixture: { ca: cert.certPem } })
+    try {
+      for (let opened = 0; opened < 9; opened++) await records(url('/slow'), undefined, ['127.0.0.1'])
+      const answered = await Promise.race([
+        records(url('/quick'), undefined, ['127.0.0.1']).then(async (response) => await response.text()),
+        new Promise<string>((resolve) => setTimeout(() => { resolve('queued behind the streams') }, 3_000))
+      ])
+      expect(answered).toBe('quick')
+    } finally {
+      for (const res of held) res.destroy()
+    }
+  })
+})
+
 describe('createDirectFetch -- a gateway answering what no honest one would', () => {
   function uncaughtDuring (): { readonly errors: unknown[], readonly stop: () => void } {
     const errors: unknown[] = []
@@ -265,5 +327,62 @@ describe('createDirectFetch -- allowPost and allowRedirect, opted into for CCIP-
     const response = await redirecting(url.toString(), undefined, ['127.0.0.1'])
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/b')
+  })
+})
+
+describe('createDirectFetch -- allowHttp, opted into for a record that names a plain-http server', () => {
+  let plain: PlainServer | undefined
+  afterEach(async () => {
+    if (plain !== undefined) await new Promise<void>((resolve) => { plain!.close(() => { resolve() }) })
+    plain = undefined
+  })
+
+  it('refuses http unless allowHttp is set', async () => {
+    await expect(createDirectFetch()('http://example.com/', undefined, ['93.184.216.34'])).rejects.toThrow(/https/)
+  })
+
+  it('refuses any port but 80 for http', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://example.com:8080/', undefined, ['93.184.216.34'])).rejects.toThrow(/port 80/)
+  })
+
+  it('refuses a private address for http as for https', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://example.com/', undefined, ['192.168.1.2'])).rejects.toThrow(/refuses to dial/)
+  })
+
+  it('connects to the pinned address although the hostname never resolves to it, keeping the real Host header', async () => {
+    let seenHost: string | undefined
+    plain = createPlainServer((req, res) => { seenHost = req.headers.host; res.writeHead(200).end('plain') })
+    await new Promise<void>((resolve) => { plain!.listen(0, '127.0.0.1', resolve) })
+    const address = plain.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    const http = createDirectFetch({ allowHttp: true, fixture: { ca: cert.certPem } })
+    const response = await http(`http://${HOST}:${String(address.port)}/x`, undefined, ['127.0.0.1'])
+    expect(await response.text()).toBe('plain')
+    expect(seenHost).toBe(`${HOST}:${String(address.port)}`)
+  })
+
+  it('reaches a plain-http server named by an address literal at that address, and refuses a literal that is not public', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://[::1]/', undefined, ['93.184.216.34'])).rejects.toThrow(/refuses to dial/)
+    plain = createPlainServer((_req, res) => { res.writeHead(200).end('literal') })
+    await new Promise<void>((resolve) => { plain!.listen(0, '127.0.0.1', resolve) })
+    const address = plain.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    const response = await createDirectFetch({ allowHttp: true, fixture: { ca: cert.certPem } })(`http://127.0.0.1:${String(address.port)}/`, undefined, ['127.0.0.1'])
+    expect(await response.text()).toBe('literal')
+  })
+})
+
+describe('the name a connection is made to', () => {
+  it('is the address itself for an IPv6 or IPv4 literal, with no TLS server name, so the certificate is checked against the address', () => {
+    expect(targetOf('[2606:4700:4700::1111]')).toEqual({ hostname: '2606:4700:4700::1111' })
+    expect(targetOf('93.184.216.34')).toEqual({ hostname: '93.184.216.34' })
+  })
+
+  it('is the name, offered as the TLS server name, for a host that is a name', () => {
+    expect(targetOf(HOST)).toEqual({ hostname: HOST, servername: HOST })
+  })
+
+  it('refuses a literal the fence would not dial, whatever addresses were given', async () => {
+    await expect(createDirectFetch()('https://[::1]/', undefined, ['93.184.216.34'])).rejects.toThrow('refuses to dial')
   })
 })

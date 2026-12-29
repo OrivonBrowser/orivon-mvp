@@ -71,7 +71,7 @@ function fakeDir (overrides: Partial<FailableDirectoryHandle> = {}): FailableDir
   }
 }
 
-/** Builds an empty FsTransport with both registries -- the shape ./ipc.ts's brokerIpcSubsystem constructs for real. */
+/** Builds an empty FsTransport with both registries -- the shape ./ipc-subsystem.ts's brokerIpcSubsystem constructs for real. */
 function fsTransport (): FsTransport {
   return { registry: createPortRegistry(), dirRegistry: createPortRegistry() }
 }

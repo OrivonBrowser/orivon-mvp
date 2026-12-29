@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { tabSiteTunnel, tabTunnel, tabVia } from '../site-info-tab.js'
 import type { TabSiteFacts, TabTunnelFacts } from '../site-info-tab.js'
 import type { SiteTunnel } from '../site-info.js'
+import { BUILT_IN_VIEWS, RELAY_KEY, RELAY_VIEW } from './tunnel-fixtures.test-helpers.js'
 
 const PROXY = { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } }
-const facts = (over: Partial<TabTunnelFacts> = {}): TabTunnelFacts => ({ choice: undefined, everywhere: false, defaultKind: 'nym', unreadable: false, blocked: {}, proxy: PROXY, ...over })
+const facts = (over: Partial<TabTunnelFacts> = {}): TabTunnelFacts => ({ choice: undefined, everywhere: false, defaultKind: 'nym', unreadable: false, blocked: {}, proxy: PROXY, tunnels: BUILT_IN_VIEWS, ...over })
 
 describe('the tunnel a tab\'s websites go through', () => {
   it('is the tab\'s own choice when it has a tunnel', () => {
@@ -45,7 +46,7 @@ describe('the tunnel a tab\'s websites go through while the tunnel settings cann
 describe('the tunnel switches of a tab', () => {
   it('are about a tab, follow the browser while the tab has no choice and carry no choice then', () => {
     const tunnel = tabTunnel(facts({ everywhere: true }))
-    expect(tunnel).toMatchObject({ via: 'nym', following: true, subject: 'tab', notices: {}, swarm: false })
+    expect(tunnel).toMatchObject({ via: 'nym', following: true, subject: 'tab', notices: {}, nodeOnly: false })
     expect('tabChoice' in tunnel).toBe(false)
   })
 
@@ -64,10 +65,25 @@ describe('the tunnel switches of a tab', () => {
   })
 })
 
+describe('a tab and the tunnel integration', () => {
+  const tunnels = [...BUILT_IN_VIEWS, RELAY_VIEW]
+
+  it('lists an installed tunnel as a third tunnel and keeps a tab\'s choice of it', () => {
+    expect(tabTunnel(facts({ choice: RELAY_KEY, tunnels }))).toMatchObject({ via: RELAY_KEY, following: false, tabChoice: RELAY_KEY, tunnels })
+    expect(tabTunnel(facts()).tunnels).toEqual(BUILT_IN_VIEWS)
+  })
+
+  it('keeps a tab whose tunnel is gone on it, listed by name as stopped, and never names another in its place', () => {
+    const gone = [...BUILT_IN_VIEWS, { ...RELAY_VIEW, state: 'missing' as const }]
+    expect(tabTunnel(facts({ choice: RELAY_KEY, defaultKind: RELAY_KEY, tunnels: gone, blocked: { [RELAY_KEY]: 'missing' } }))).toMatchObject({ via: RELAY_KEY, defaultKind: RELAY_KEY, tabChoice: RELAY_KEY, blocked: { [RELAY_KEY]: 'missing' }, tunnels: gone })
+    expect(tabTunnel(facts({ choice: 'nym' }))).toMatchObject({ via: 'nym' })
+  })
+})
+
 describe('the tunnel switches of a tab showing a website', () => {
   const ORIGIN = 'https://news.example'
-  const site = (over: Partial<SiteTunnel> = {}): SiteTunnel => ({ via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: PROXY, ...over })
-  const tabSite = (over: Partial<TabSiteFacts> = {}): SiteTunnel => tabSiteTunnel({ origin: ORIGIN, choice: undefined, entry: undefined, ownProfile: undefined, everywhere: false, site: site(), ...over })
+  const site = (over: Partial<SiteTunnel> = {}): SiteTunnel => ({ via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', proxy: PROXY, tunnels: BUILT_IN_VIEWS, ...over })
+  const tabSite = (over: Partial<TabSiteFacts> = {}): SiteTunnel => tabSiteTunnel({ origin: ORIGIN, choice: undefined, entry: undefined, ownProfile: undefined, everywhere: false, site: site(), tunnels: BUILT_IN_VIEWS, ...over })
 
   it('are about the tab, follow the browser while the tab has no choice and the website no entry, and have nothing to save', () => {
     const tunnel = tabSite()
@@ -93,10 +109,19 @@ describe('the tunnel switches of a tab showing a website', () => {
     expect(tabSite({ choice: 'direct' })).toMatchObject({ via: null, always: { on: false, available: false } })
   })
 
-  it('keep everything the website\'s own panel tells: why a tunnel cannot be chosen, the storage notices, Swarm, the proxy, and whether the settings could be read', () => {
+  it('keep everything the website\'s own panel tells: why a tunnel cannot be chosen, the storage notices, whether its scheme is read only from a node and by whom, the proxy, and whether the settings could be read', () => {
     const proxy = { address: '127.0.0.1:9050', users: { sites: 1, apps: 0, tabs: 0, everything: false } }
-    const own = site({ blocked: { socks5: 'no-proxy', nym: 'not-kept' }, notices: { nym: 'nym', off: 'direct' }, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
-    expect(tabSite({ site: own })).toMatchObject({ blocked: own.blocked, notices: own.notices, swarm: true, proxy, unreadable: true, defaultKind: 'socks5' })
+    const own = site({ blocked: { socks5: 'no-proxy', nym: 'not-kept' }, notices: { nym: 'nym', off: 'direct' }, nodeOnly: true, nodeOnlyBy: 'Relay', proxy, unreadable: true, defaultKind: 'socks5' })
+    expect(tabSite({ site: own })).toMatchObject({ blocked: own.blocked, notices: own.notices, nodeOnly: true, nodeOnlyBy: 'Relay', proxy, unreadable: true, defaultKind: 'socks5' })
+  })
+
+  it('list an installed tunnel as a third tunnel, light it for a page that goes through it, and keep the page on it once it is gone', () => {
+    const tunnels = [...BUILT_IN_VIEWS, RELAY_VIEW]
+    expect(tabSite({ choice: RELAY_KEY, ownProfile: 'nym', tunnels })).toMatchObject({ via: RELAY_KEY, profile: RELAY_KEY, tabChoice: RELAY_KEY, tunnels })
+    expect(tabSite({ entry: RELAY_KEY, ownProfile: RELAY_KEY, tunnels })).toMatchObject({ via: RELAY_KEY, following: false, always: { on: true, entry: RELAY_KEY }, tunnels })
+    expect(tabSite({ site: site() }).tunnels).toEqual(BUILT_IN_VIEWS)
+    const gone = [...BUILT_IN_VIEWS, { ...RELAY_VIEW, state: 'missing' as const }]
+    expect(tabSite({ choice: RELAY_KEY, site: site({ defaultKind: RELAY_KEY }), tunnels: gone })).toMatchObject({ via: RELAY_KEY, defaultKind: RELAY_KEY, tabChoice: RELAY_KEY, tunnels: gone })
   })
 
   it('keeps saying the sign-ins are shared with normal browsing, and says nothing when they are apart', () => {

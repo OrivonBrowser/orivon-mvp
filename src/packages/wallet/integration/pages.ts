@@ -1,0 +1,34 @@
+// The documents of the wallet package: the hidden page of the Account's host, which loads its script from the bundle and nothing from anywhere else, and the page of the
+// Account's panel, which is its setup and the body its signing sheet draws. None loads a style, a font or an image from outside the bundle. The Cryptos and the links row have no page: each is a script run as a Worker. An Address list is data and has none either.
+import { ACCOUNT_NAME, HOST_SCRIPT_PATH, PANEL_SCRIPT_PATH } from './declaration.js'
+
+export const HOST_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>${ACCOUNT_NAME}</title>
+<script src="${HOST_SCRIPT_PATH}"></script>
+`
+
+export const PANEL_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>${ACCOUNT_NAME} setup</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 12px; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 14px; margin: 16px 0 6px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { border: 1px solid GrayText; border-radius: 6px; padding: 8px; margin: 6px 0; }
+  .muted { color: GrayText; }
+  .phrase { font: 15px ui-monospace, monospace; user-select: all; padding: 8px; border: 1px dashed GrayText; margin: 6px 0; }
+  textarea, input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; }
+  button { font: inherit; margin: 4px 4px 0 0; }
+</style>
+<main>
+  <h1 id="title">${ACCOUNT_NAME}</h1>
+  <p id="notice" class="muted" role="status"></p>
+  <ul id="accounts"></ul>
+  <div id="forms"></div>
+</main>
+<script src="${PANEL_SCRIPT_PATH}"></script>
+`

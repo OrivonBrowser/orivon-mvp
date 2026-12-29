@@ -34,6 +34,7 @@ export const httpsWarningPage: OverlayPage = {
             h('button', { type: 'button', className: 'link-btn https-continue', onclick: () => { ask('proceed') } }, CONTINUE_LABEL),
             back))
         back.focus()
+        void overlay.request({ type: 'drawn' })
       }
     }
   }

@@ -173,7 +173,7 @@ it('keeps groups, sleep, the side panel, the reader and the F6 order working tog
     expect(await waitFor(async () => (await classesOf(chrome, c)).length > 0)).toBe(true)
 
     // Settings sections the lanes added.
-    for (const section of ['accessibility', 'performance', 'content', 'appearance', 'tabs']) {
+    for (const section of ['behavior', 'performance', 'appearance']) {
       await chrome.evaluate((at) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', at) }, `/${section}`)
       expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings') && w.url().endsWith(section)))).toBe(true)
       await delay(700)

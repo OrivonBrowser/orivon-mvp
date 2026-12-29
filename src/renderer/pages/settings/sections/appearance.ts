@@ -1,6 +1,8 @@
 import type { Section } from '../model.js'
 import { newTabRows } from './rows/new-tab.js'
+import { readerRows } from './rows/reader.js'
 import { sidePanelRows } from './rows/side-panel.js'
+import { spellingRows } from './rows/spelling.js'
 import { toolbarRows } from './rows/toolbar.js'
 
 export const appearance: Section = {
@@ -81,6 +83,8 @@ export const appearance: Section = {
       }
     },
     ...sidePanelRows,
-    ...toolbarRows
+    ...toolbarRows,
+    ...readerRows,
+    ...spellingRows
   ]
 }

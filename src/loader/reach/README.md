@@ -14,10 +14,26 @@ gives it). `reach.ts` stays free of broker policy and Electron entirely on purpo
 
 ## Design notes
 
+**A name under a namespace that is claimed and not mapped yet is dialled by no one.** `nodeReachDial`'s `held` is read for every
+request, so for every hop of a redirect, and a host it names fails the request before the body is read, a name is resolved or the
+route is asked. Node's lookup in main knows nothing of Chromium's resolver rules, so such a name would go to DNS, or to a tunnel's
+exit; a web context, a pinned app and a live one all dial here. Main supplies the answer (`../electron/reach-route.ts`), because the
+claimed namespaces are the address table's, which this folder does not import.
+
+**A name under a domain found for a carrier the app's route is not, or switched off, is dialled by no one.** `nodeReachDial`'s `foundName` is read for every request, so for every hop of a redirect, before the route is read or anything is asked, and a host it names fails as a name no resolver holds does (`getaddrinfo ENOTFOUND`), which tells the app nothing of which domains are found. Node's own lookup would otherwise ask this computer's resolver for a reach that is not routed. Main supplies the answer (`../electron/reach-route.ts`), because the record of found domains and the route of each app are main's, which this folder does not import.
+
 **A routed origin's reach is carried by its route, never dialled.** `nodeReachDial`'s `routeProvider` is read for every
 request; when it gives a provider, the connection is `tls.connect` over the stream the provider opens to the granted
 name, unresolved here, with the certificate checked against that name as on a direct dial. A provider that cannot
 connect fails the request, and nothing is dialled directly in its place.
+
+**A host on the integration path is opened through the app's own route, never by a Node lookup.** `reach.ts`'s `integrationHost` and `integrationRoute` ask main (`../electron/reach-route.ts`) whether a granted host is on the integration path; when it is, the stream comes from the opener with the app's route, carrying no content (the verifier serves a page, not a third-party fetch) and refusing a port other than 443 and 80, and a refusal fails the request. Where the app has no route the connection is made from this computer, which Node's proxy-blind dial would otherwise send around a system proxy (T20): the system is asked about the address the chain gave, or about the name where the engine owns it, and a proxy for it refuses the request; the broker's question about the granted name is not asked for such a host, because a script of the system would see the name.
+
+A request body is read first; then the grant is asked again and the way judged anew (a found name, the integration path, the route), with nothing awaited before the dial.
+A request whose route changes under it ends, waiting or streaming, as a broker socket does
+([`ADR-0080`](../../../docs/decisions/ADR-0080-an-installed-app-can-send-everything-through-one-proxy.md)); a tunnelled one whose tunnel is switched off goes on. A port of this
+computer that Orivon itself listens on, or that an installed integration's declaration holds against the app, is never reached (`ownPort`). A granted name that resolves elsewhere on this computer or
+the local network is, as security-model.md T12 records.
 
 Why a cross-origin request inside an app's own partition reaches this path at all (A143), and
 why plain `http:` stays denied (A163), is `../serve/serve.ts`'s `fetchThirdParty` doc.

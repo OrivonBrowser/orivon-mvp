@@ -26,6 +26,7 @@ function setup (answer: number, guest = guestContents()) {
   const opener = Object.assign(new EventEmitter(), { mainFrame: frame })
   const openWindow = vi.fn()
   const asTab = vi.fn()
+  const tabOpened = vi.fn()
   const ask = vi.fn(async () => ({ response: answer, checkboxChecked: false }))
   const gate = createAppWindowGate({ opener, applies: (url: string) => url === APP, ask, makeView: () => ({ webContents: guest }), openWindow, asTab } as unknown as GateDeps)
   const request = (over: Partial<GateRequest> = {}, features = 'width=300', url = `${APP}child`): GateRequest => ({
@@ -35,9 +36,10 @@ function setup (answer: number, guest = guestContents()) {
     fits: () => true,
     webPreferences: {},
     limit: () => true,
+    tabOpened,
     ...over
   })
-  return { opener, guest, gate, request, ask, openWindow, asTab }
+  return { opener, guest, gate, request, ask, openWindow, asTab, tabOpened }
 }
 const create = (response: any): void => { response.createWindow({}) }
 const settle = async (): Promise<void> => { for (let i = 0; i < 3; i++) await new Promise((resolve) => setImmediate(resolve)) }
@@ -83,20 +85,33 @@ describe('the new window question', () => {
     expect(openWindow).not.toHaveBeenCalled()
   })
 
+  it('ends the line of questions when an error page takes the opener\'s page', async () => {
+    const { gate, request, opener, openWindow, ask } = setup(0)
+    let asked: AbortSignal | undefined
+    ask.mockImplementation((async (_target: unknown, _spec: unknown, options: { signal: AbortSignal }) => { asked = options.signal; return await new Promise(() => {}) }) as never)
+    create(gate(request()))
+    await settle()
+    Object.assign(opener, { getURL: () => 'https://gone.example/' })
+    opener.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(asked?.aborted).toBe(true)
+    expect(openWindow).not.toHaveBeenCalled()
+  })
+
   it('makes an address that is no popup of this session only after Open', async () => {
     const { gate, request, openWindow } = setup(0)
     expect(gate(request({ fits: () => false }, 'width=300', 'https://other.example/'))).toEqual({ action: 'deny' })
     await settle()
-    expect(openWindow).toHaveBeenCalledWith({ url: 'https://other.example/', loadOptions: undefined }, 'width=300')
+    expect(openWindow).toHaveBeenCalledWith({ url: 'https://other.example/', loadOptions: undefined, openedBy: expect.any(String) }, 'width=300')
   })
 
   it('treats an open from another frame as an ordinary popup', async () => {
     const guest = guestContents()
     guest.opener = { processId: 2, routingId: 9 }
-    const { gate, request, asTab, ask } = setup(0, guest)
+    const { gate, request, asTab, ask, tabOpened } = setup(0, guest)
     create(gate(request()))
     await settle()
     expect(asTab).toHaveBeenCalledOnce()
+    expect(tabOpened).toHaveBeenCalledExactlyOnceWith(guest)
     expect(ask).not.toHaveBeenCalled()
   })
 

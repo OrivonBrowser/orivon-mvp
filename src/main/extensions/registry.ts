@@ -7,18 +7,34 @@
 
 import { isArray, isFiniteNumber, isString, ownProperty } from '../../broker/policy/own-property.js'
 import type { StrippedRecord } from '../../broker/policy/extension-manifest.js'
+import { publisherOf } from '../../integrations/publisher.js'
+import type { Publisher } from '../../integrations/publisher.js'
+
+/** The package of the build that carries an extension unpacked with Orivon, the declaration it is under there and the SHA-256 of the `.crx` it was unpacked from. */
+export interface BundledCarrier {
+  readonly package: string
+  readonly declaration: string
+  readonly hash: string
+}
 
 export type ExtensionSource =
   | { readonly kind: 'unpacked', readonly from: string }
   | { readonly kind: 'file', readonly fileName: string }
   | { readonly kind: 'store', readonly storeId: string }
-  /** Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. */
-  | { readonly kind: 'bundled', readonly folder: string }
+  /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
+  | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
+  /**
+   * Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. `package`, `declaration` and `hash` name
+   * the built-in package that carries it, the declaration it is under there and the SHA-256 of the `.crx` it was unpacked from: the three a site-carried
+   * copy's source says of its site, so the row it has is filed under the package. An entry written before the package was recorded has none of them until
+   * the start that records it (`./package-extensions.ts`).
+   */
+  | ({ readonly kind: 'bundled', readonly folder: string } & Partial<BundledCarrier>)
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
  * install and an `unpacked` one are both `{ kind: 'none' }`, for different
- * reasons `reason` names) -- `orivon://extensions` always shows who updates
+ * reasons `reason` names) -- the Extensions view of `orivon://settings/integrations` always shows who updates
  * each extension, so this can never be left implicit in `source`.
  */
 export type ExtensionUpdater =
@@ -36,6 +52,24 @@ export type ExtensionUpdater =
      * its own (install-store-runner.ts's own doc on `updateFromStore`). */
     readonly pendingUpdate?: { readonly url: string, readonly version: string }
   }
+  /** The site that carries it updates it: a new file arrives when the site declares one with a new hash. */
+  | {
+    readonly kind: 'site'
+    readonly lastCheckedAt?: number
+    readonly lastResult?: string
+    /** The hash of a version the person declined, which is not asked about again; a different hash is. */
+    readonly declinedHash?: string
+    /** The hash of a file that was refused (wrong bytes, an older version, another extension), which is not fetched again; a different hash is. */
+    readonly refusedHash?: string
+    /** Who published the site when the extension was added: new versions are taken only while the site has the same publisher. */
+    readonly publisher?: Publisher
+  }
+
+/** What a Web3 Score provider judged of the copy of an extension a site carried, as the install question showed it: the level and who judged. */
+export interface ExtensionJudgement {
+  readonly level: 1 | 2 | 3 | 4
+  readonly by: string
+}
 
 export interface InstalledExtension {
   readonly id: string
@@ -52,6 +86,8 @@ export interface InstalledExtension {
    * those APIs could be served from Orivon's own engine later, and so the
    * extensions page can say what Orivon does not yet run. */
   readonly stripped: StrippedRecord
+  /** The judgement the site's Web3 Score provider gave this copy when it was installed or last updated (shown in the install question when one was asked); replaced or dropped by the next install or update. Absent for a store, file or folder install, or a copy no provider judged. */
+  readonly judgement?: ExtensionJudgement
 }
 
 /**
@@ -74,11 +110,25 @@ export function describeUpdater (entry: InstalledExtension): string {
     }
     return parts.join(' ')
   }
+  if (entry.updater.kind === 'site') {
+    const parts = [
+      `Updated with ${entry.source.kind === 'site' ? entry.source.origin : 'the site that carries it'}. ` +
+      'A new version is taken only when the site declares its file with a new hash, and is checked against that hash and the developer\'s signature; ' +
+      'one that asks for more access asks again.'
+    ]
+    if (entry.updater.lastCheckedAt !== undefined) {
+      parts.push(`Last checked ${new Date(entry.updater.lastCheckedAt).toISOString()}.`)
+    }
+    if (entry.updater.lastResult !== undefined) {
+      parts.push(entry.updater.lastResult.endsWith('.') ? entry.updater.lastResult : `${entry.updater.lastResult}.`)
+    }
+    return parts.join(' ')
+  }
   if (entry.source.kind === 'unpacked') {
     return `No automatic updates. Reload it from ${entry.source.from} to pick up changes.`
   }
   if (entry.source.kind === 'bundled') {
-    return 'Comes with Orivon and is updated with it. Installing a newer file of the same extension replaces it.'
+    return 'Comes with Orivon and is updated with it.'
   }
   if (entry.source.kind === 'file' && entry.source.fileName.toLowerCase().endsWith('.zip')) {
     return 'No automatic updates. A newer .zip with the same key updates it in place; ' +
@@ -107,9 +157,20 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
     const storeId = ownProperty(raw, 'storeId', isString)
     return storeId === undefined ? undefined : { kind, storeId }
   }
+  if (kind === 'site') {
+    const origin = ownProperty(raw, 'origin', isString)
+    const declarationId = ownProperty(raw, 'declarationId', isString)
+    const crxPath = ownProperty(raw, 'crxPath', isString)
+    const hash = ownProperty(raw, 'hash', isString)
+    return origin === undefined || declarationId === undefined || crxPath === undefined || hash === undefined ? undefined : { kind, origin, declarationId, crxPath, hash }
+  }
   if (kind === 'bundled') {
     const folder = ownProperty(raw, 'folder', isString)
-    return folder === undefined || !BUNDLED_FOLDER.test(folder) ? undefined : { kind, folder }
+    if (folder === undefined || !BUNDLED_FOLDER.test(folder)) return undefined
+    const carrier = ownProperty(raw, 'package', isString)
+    const declaration = ownProperty(raw, 'declaration', isString)
+    const hash = ownProperty(raw, 'hash', isString)
+    return { kind, folder, ...(carrier === undefined || declaration === undefined || hash === undefined ? {} : { package: carrier, declaration, hash }) }
   }
   return undefined
 }
@@ -132,6 +193,22 @@ function parseUpdater (raw: unknown): ExtensionUpdater | undefined {
       ...(pendingUpdate === undefined ? {} : { pendingUpdate })
     }
   }
+  if (kind === 'site') {
+    const lastCheckedAt = ownProperty(raw, 'lastCheckedAt', isFiniteNumber)
+    const lastResult = ownProperty(raw, 'lastResult', isString)
+    const declinedHash = ownProperty(raw, 'declinedHash', isString)
+    const refusedHash = ownProperty(raw, 'refusedHash', isString)
+    const stored = ownProperty(raw, 'publisher', (value): value is Publisher => publisherOf(value) !== undefined)
+    const publisher = stored === undefined ? undefined : publisherOf(stored)
+    return {
+      kind,
+      ...(lastCheckedAt === undefined ? {} : { lastCheckedAt }),
+      ...(lastResult === undefined ? {} : { lastResult }),
+      ...(declinedHash === undefined ? {} : { declinedHash }),
+      ...(refusedHash === undefined ? {} : { refusedHash }),
+      ...(publisher === undefined ? {} : { publisher })
+    }
+  }
   return undefined
 }
 
@@ -140,6 +217,16 @@ function parsePendingUpdate (raw: unknown): { readonly url: string, readonly ver
   const url = ownProperty(raw, 'url', isString)
   const version = ownProperty(raw, 'version', isString)
   return url === undefined || version === undefined ? undefined : { url, version }
+}
+
+const isLevel = (value: unknown): value is ExtensionJudgement['level'] => value === 1 || value === 2 || value === 3 || value === 4
+
+/** A level from 1 to 4 and the provider's name; anything else is read as no judgement, so a card never shows a level nobody gave. */
+function parseJudgement (raw: unknown): ExtensionJudgement | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const level = ownProperty(raw, 'level', isLevel)
+  const by = ownProperty(raw, 'by', isString)
+  return level === undefined || by === undefined || by === '' ? undefined : { level, by }
 }
 
 function parseStripped (raw: unknown): StrippedRecord | undefined {
@@ -171,12 +258,13 @@ function parseInstalledExtension (raw: unknown): InstalledExtension | undefined 
   const source = parseSource(ownProperty(raw, 'source', (v): v is object => typeof v === 'object' && v !== null))
   const updater = parseUpdater(ownProperty(raw, 'updater', (v): v is object => typeof v === 'object' && v !== null))
   const stripped = parseStripped(ownProperty(raw, 'stripped', (v): v is object => typeof v === 'object' && v !== null))
+  const judgement = parseJudgement(ownProperty(raw, 'judgement', (v): v is object => typeof v === 'object' && v !== null))
   if (id === undefined || name === undefined || version === undefined || enabled === undefined ||
     installedAt === undefined || updatedAt === undefined || path === undefined ||
     source === undefined || updater === undefined || stripped === undefined) {
     return undefined
   }
-  return { id, name, version, enabled, installedAt, updatedAt, source, updater, path, stripped }
+  return { id, name, version, enabled, installedAt, updatedAt, source, updater, path, stripped, ...(judgement === undefined ? {} : { judgement }) }
 }
 
 export interface ParsedRegistry {

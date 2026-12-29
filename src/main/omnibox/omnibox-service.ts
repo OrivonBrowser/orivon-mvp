@@ -28,7 +28,8 @@ export interface Snapshot { seq: number, rev: number, rows: PageRow[], selected:
 /** What a choice asks the window to do. `target` is the text a tab's own navigation takes for `current`, and
  * an address for a new tab. `markTyped` is a page that exists, to count as typed. */
 export type Outcome =
-  | { type: 'go', disposition: Disposition, target: string, markTyped: string | null }
+  /** `unread`: `target` is typed text no engine could read yet, to be read once web pages may load. */
+  | { type: 'go', disposition: Disposition, target: string, markTyped: string | null, unread?: true }
   | { type: 'switch', tabId: string }
 
 export interface QueryReply {
@@ -45,6 +46,8 @@ export interface OmniboxDeps {
   autocomplete: () => boolean
   /** Where `text` goes as an address, or null. */
   resolve: (text: string) => string | null
+  /** Whether a host is a name outside DNS, which opens over http however its page was remembered. */
+  isOutsideDns?: (host: string) => boolean
   /** The icon of each host that has one, as history keeps them. */
   faviconsFor: (hosts: readonly string[]) => Record<string, string>
   /** Called with the rows as they are after a slow source has added to them. */
@@ -94,7 +97,8 @@ export class OmniboxService {
       verbatim: this.deps.verbatim(text),
       rows: fromSources,
       autocomplete: typing && this.deps.autocomplete(),
-      resolve: this.deps.resolve
+      resolve: this.deps.resolve,
+      ...(this.deps.isOutsideDns === undefined ? {} : { isOutsideDns: this.deps.isOutsideDns })
     })
     this.rows = this.withFavicons(ranked.rows)
     this.completion = ranked.completion
@@ -168,7 +172,7 @@ export class OmniboxService {
     const asTyped = row.kind === 'verbatim' || row.kind === 'search'
     const target = disposition === 'current' && asTyped && index === 0 ? this.text : row.url
     const existing = row.kind === 'history' || row.kind === 'bookmark' || row.kind === 'verbatim'
-    return { type: 'go', disposition, target, markTyped: existing ? row.url : null }
+    return { type: 'go', disposition, target, markTyped: existing ? row.url : null, ...(row.unread === true ? { unread: true as const } : {}) }
   }
 
   /** The window's overlay closed or was left: nothing is held, and an answer still on its way is stale. */

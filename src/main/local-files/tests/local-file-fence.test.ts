@@ -96,3 +96,26 @@ describe('installLocalFileFence', () => {
     for (const resourceType of ['image', 'script', 'stylesheet', 'xhr']) expect(run({ url: GRANTED, resourceType }, current)).toBe(current)
   })
 })
+
+describe('a load the fence cannot judge', () => {
+  it('is cancelled and said', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onBeforeRequest = vi.fn()
+    installLocalFileFence({ onBeforeRequest }, LOCAL_FILES_PARTITION)
+    const run = onBeforeRequest.mock.calls[0]?.[3] as (details: { url: string, resourceType: string }, current: unknown) => unknown
+    expect(run({ resourceType: 'mainFrame', get url (): string { throw new Error('url unreadable') } }, {})).toEqual({ cancel: true })
+    expect(said).toHaveBeenCalledTimes(1)
+    said.mockRestore()
+  })
+
+  it('says so by a closed word, never by a message that can carry the path of the file', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const onBeforeRequest = vi.fn()
+    installLocalFileFence({ onBeforeRequest }, LOCAL_FILES_PARTITION)
+    const run = onBeforeRequest.mock.calls[0]?.[3] as (details: { url: string, resourceType: string }, current: unknown) => unknown
+    expect(run({ resourceType: 'mainFrame', get url (): string { throw new TypeError('cannot read /home/person/secret.html') } }, {})).toEqual({ cancel: true })
+    expect(String(said.mock.calls[0]?.[0])).toContain('TypeError')
+    expect(said.mock.calls.flat().join(' ')).not.toContain('/home/person')
+    said.mockRestore()
+  })
+})

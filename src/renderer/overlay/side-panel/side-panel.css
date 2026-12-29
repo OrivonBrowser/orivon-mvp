@@ -69,6 +69,30 @@ body[data-overlay='side-panel'] .sp-choice { padding: 6px 8px; }
 body[data-overlay='side-panel'] .sp-choice > .item-icon { grid-row: 1; }
 body[data-overlay='side-panel'] .sp-choice > .item-title { grid-row: 1; }
 
+/* ---- A guest the browser frames, or has only words for ---- */
+
+body[data-overlay='side-panel'] .sp-frame {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px 0 12px;
+  border-top: 1px solid var(--wborder);
+  border-bottom: 1px solid var(--wborder);
+  background: var(--whover);
+}
+body[data-overlay='side-panel'] .sp-frame[hidden], body[data-overlay='side-panel'] .sp-notice[hidden] { display: none; }
+body[data-overlay='side-panel'] .sp-frame-who { display: flex; align-items: baseline; gap: 8px; flex: 1 1 auto; min-width: 0; font-size: 12.5px; }
+body[data-overlay='side-panel'] .sp-frame-name { color: var(--wink-strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+body[data-overlay='side-panel'] .sp-frame-site { color: var(--wink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 0; min-width: 0; }
+body[data-overlay='side-panel'] .sp-frame .btn.small { padding: 2px 8px; }
+
+body[data-overlay='side-panel'] .sp-notice { padding: 16px 14px; color: var(--wink-dim); font-size: 13px; line-height: 1.45; }
+body[data-overlay='side-panel'] .sp-notice-text { margin: 0 0 10px; }
+body[data-overlay='side-panel'] .sp-notice-link[hidden] { display: none; }
+
 /* ---- Search ---- */
 
 body[data-overlay='side-panel'] .sp-search { flex: none; padding: 0 12px 8px; }
@@ -180,3 +204,70 @@ body[data-overlay='side-panel'] .is-dragging .sp-edge::after { opacity: 1; }
 body[data-overlay='side-panel'] .sp-edge:focus-visible::after { width: 4px; }
 body[data-overlay='side-panel'] .sp-edge:focus-visible { outline: 2px solid var(--waccent-text); outline-offset: -2px; border-radius: 2px; }
 body[data-overlay='side-panel'] .is-dragging { user-select: none; }
+
+/* ---- The mode control in a guest's frame ---- */
+
+body[data-overlay='side-panel'] .sp { container-type: inline-size; }
+/* The name and the site share one line; the site drops to a second line that is clipped when there is no room for at least a few letters of it, so it never shows as a stub. */
+body[data-overlay='side-panel'] .sp-frame-who { flex: 1 1 0; min-width: 56px; flex-wrap: wrap; overflow: hidden; height: 1.4em; line-height: 1.4; align-content: flex-start; }
+body[data-overlay='side-panel'] .sp-frame-name { max-width: 100%; }
+body[data-overlay='side-panel'] .sp-frame-site { flex: 1 1 44px; }
+body[data-overlay='side-panel'] .sp-frame-full-icon { display: none; }
+body[data-overlay='side-panel'] .sp-frame-full-icon svg { width: 14px; height: 14px; }
+
+body[data-overlay='side-panel'] .sp-mode-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  padding: 2px 6px 2px 8px;
+  font-weight: 600;
+  color: var(--wink-strong);
+}
+body[data-overlay='side-panel'] .sp-mode-button[hidden] { display: none; }
+body[data-overlay='side-panel'] .sp-mode-button[aria-expanded='true'] { background: var(--whover); }
+body[data-overlay='side-panel'] .sp-mode-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The loosest mode is shown in the warning tone in the button too, so it is never mistaken for the others. */
+body[data-overlay='side-panel'] .sp-mode-button.loose {
+  color: var(--wwarn-mark);
+  border-color: color-mix(in srgb, var(--wwarn) 55%, transparent);
+  background: var(--wwarn-wash);
+}
+
+/* The menu opens over the panel's body, under the frame. */
+body[data-overlay='side-panel'] .sp-mode-list {
+  position: absolute;
+  z-index: 2;
+  top: 74px;
+  left: 8px;
+  right: 8px;
+  padding: 4px;
+  border: 1px solid var(--wborder);
+  border-radius: 8px;
+  background: var(--wpanel);
+}
+@media (prefers-color-scheme: dark) {
+  body[data-overlay='side-panel'] .sp-mode-list { background: var(--wsurface); }
+}
+body[data-overlay='side-panel'] .sp-mode-list[hidden] { display: none; }
+body[data-overlay='side-panel'] .sp-mode-items { list-style: none; margin: 0; padding: 0; outline: none; }
+body[data-overlay='side-panel'] .sp-mode-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px; border-radius: 6px; cursor: pointer; }
+body[data-overlay='side-panel'] .sp-mode-item:hover,
+body[data-overlay='side-panel'] .sp-mode-item.active { background: var(--whover); }
+body[data-overlay='side-panel'] .sp-mode-items:focus-visible .sp-mode-item.active { box-shadow: inset 0 0 0 2px var(--waccent-text); }
+body[data-overlay='side-panel'] .sp-mode-mark { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--waccent-text); }
+body[data-overlay='side-panel'] .sp-mode-mark svg { width: 16px; height: 16px; }
+body[data-overlay='side-panel'] .sp-mode-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+body[data-overlay='side-panel'] .sp-mode-name { display: flex; align-items: center; gap: 4px; color: var(--wink-strong); font-size: 13px; font-weight: 600; }
+body[data-overlay='side-panel'] .sp-mode-name svg { flex: none; width: 14px; height: 14px; }
+body[data-overlay='side-panel'] .sp-mode-line { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+body[data-overlay='side-panel'] .sp-mode-item.loose .sp-mode-name { color: var(--wwarn-mark); }
+
+/* Below the width the whole strip needs, the full view is its icon and the gaps close up, which leaves the room to the name, the site and the mode. */
+@container (max-width: 400px) {
+  body[data-overlay='side-panel'] .sp-frame { gap: 6px; }
+  body[data-overlay='side-panel'] .sp-frame-full-text { display: none; }
+  body[data-overlay='side-panel'] .sp-frame-full-icon { display: inline-flex; }
+}

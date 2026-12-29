@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carriesNoBody, documentPolicyOf, parseReport, referrerFor } from '../navigation-referrer.js'
+import { carriesNoBody, documentPolicyOf, parseReport, referrerAlreadySent, referrerFor } from '../navigation-referrer.js'
 import type { NavigationReferrer, NavigationReport, NavigationSource } from '../navigation-referrer.js'
 
 // The rule these tests hold: a navigation the shell re-issues carries what Chromium would have sent, or less.
@@ -204,5 +204,41 @@ describe('carriesNoBody', () => {
 
   it('does not tell a hash edit from the same navigation', () => {
     expect(carriesNoBody(SOURCE, TARGET, noteFor({ destination: `${TARGET}#top` }))).toBe(true)
+  })
+})
+
+describe('referrerAlreadySent', () => {
+  it('is nothing when the request sent none, or sent something that is no web address', () => {
+    expect(referrerAlreadySent(undefined, TARGET)).toBeUndefined()
+    expect(referrerAlreadySent('', TARGET)).toBeUndefined()
+    expect(referrerAlreadySent('orivon-shell://renderer/page', TARGET)).toBeUndefined()
+    expect(referrerAlreadySent('not an address', TARGET)).toBeUndefined()
+  })
+
+  it('is nothing for a target that is no web address: Chromium sends none there', () => {
+    expect(referrerAlreadySent('https://a.eth/', 'ipfs://cid/')).toBeUndefined()
+    expect(referrerAlreadySent('https://a.eth/', 'data:text/html,x')).toBeUndefined()
+  })
+
+  it('keeps the origin a cross-origin request sent, under the browser default, which sends that origin again', () => {
+    expect(referrerAlreadySent('https://a.eth/', TARGET)).toEqual({ url: 'https://a.eth/', policy: 'default' })
+    expect(referrerAlreadySent('http://127.0.0.1:4000/', 'http://127.0.0.1:5000/return')).toEqual({ url: 'http://127.0.0.1:4000/', policy: 'default' })
+  })
+
+  it('keeps the whole address a same-origin request sent, which the default sends again', () => {
+    expect(referrerAlreadySent('https://b.eth/page/one?q=1', TARGET)).toEqual({ url: 'https://b.eth/page/one?q=1', policy: 'default' })
+  })
+
+  it('names the whole address as sent when the page asked for more than the default gave, so it is not cut to the origin', () => {
+    expect(referrerAlreadySent('https://a.eth/page/one?q=1', TARGET)).toEqual({ url: 'https://a.eth/page/one?q=1', policy: 'unsafe-url' })
+  })
+
+  it('names the address as sent when the default would send nothing: a request from https to http that a laxer policy allowed', () => {
+    expect(referrerAlreadySent('https://a.eth/', 'http://b.eth/landing')).toEqual({ url: 'https://a.eth/', policy: 'unsafe-url' })
+  })
+
+  it('never adds to what was sent: the fragment and the credentials are dropped, nothing else is changed', () => {
+    expect(referrerAlreadySent('https://user:secret@a.eth/#part', TARGET)).toEqual({ url: 'https://a.eth/', policy: 'default' })
+    expect(referrerAlreadySent('https://a.eth/p?q=1#part', TARGET)).toEqual({ url: 'https://a.eth/p?q=1', policy: 'unsafe-url' })
   })
 })

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindShareRegistry } from '../../display-capture/bindings.js'
 import { shareRegistryRebound } from '../../display-capture/indicators/share-events.js'
 import type { ActiveShare, ShareRegistry } from '../../display-capture/types.js'
-import { sharingSignal, watchShares } from '../signals/sharing.js'
+import { setCapturedByExtension, sharingSignal, watchShares } from '../signals/sharing.js'
 import { signalState, wireTabSignals } from '../tab-signals.js'
 import { SHELL_STATE_PARTS } from '../shell-state-parts.js'
 import { sharingStatePart } from '../state/sharing.js'
@@ -55,6 +55,17 @@ describe('the sharing signal', () => {
     registry.set([share('a', requester, 'screen', 1)])
     expect(signalState({ host: {} } as never, requester as never, [sharingSignal])).toEqual({ sharing: 'screen' })
     expect(signalState({ host: {} } as never, shown as never, [sharingSignal])).toEqual({})
+  })
+
+  it('marks a tab an extension captures, for as long as the capture lasts, and pushes at both ends', () => {
+    const wc = page(9)
+    const { emitState } = wired(wc)
+    setCapturedByExtension(wc as never, true)
+    expect(signalState({ host: {} } as never, wc as never, [sharingSignal])).toEqual({ shared: true })
+    expect(emitState).toHaveBeenCalledTimes(1)
+    setCapturedByExtension(wc as never, false)
+    expect(signalState({ host: {} } as never, wc as never, [sharingSignal])).toEqual({})
+    expect(emitState).toHaveBeenCalledTimes(2)
   })
 
   it('is the same tab in both roles when a page shares itself', () => {

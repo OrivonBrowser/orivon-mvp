@@ -1,23 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { lendNodeClock, nodeClockLead, onNodeClockLead } from '../node-clock.js'
+import { clockLead, clockLeadValues, nodeClockLead, tellClockLead } from '../node-clock.js'
 
 const DAY = 24 * 60 * 60_000
-const synced = { state: 'synced', block: 1, at: 0 } as const
 
-describe('the lead lent to the nodes\' wall clocks', () => {
-  it('is the checkpoint fetch\'s three-operator lead until the light client syncs, then only a three-operator one of its own', () => {
-    const told: number[] = []
-    const stop = onNodeClockLead(() => told.push(nodeClockLead()))
+describe('the clock lead packages tell the browser', () => {
+  it('judges records by any lead and moves a node\'s clock only by a broad one, until the source takes it back', () => {
+    expect([clockLead(), nodeClockLead()]).toEqual([0, 0])
+    tellClockLead('a', { ms: 2 * DAY, broad: true })
+    expect([clockLead(), nodeClockLead()]).toEqual([2 * DAY, 2 * DAY])
+    // The same source now measures one that few agree on: the node gives it up.
+    tellClockLead('a', { ms: DAY, broad: false })
+    expect([clockLead(), nodeClockLead()]).toEqual([DAY, 0])
+    tellClockLead('a', undefined)
+    expect([clockLead(), nodeClockLead()]).toEqual([0, 0])
+  })
 
-    lendNodeClock({ state: 'starting' }, 2 * DAY)
-    lendNodeClock({ ...synced, clockLeadMs: -3 * DAY, clockLeadBroad: true }, 2 * DAY)
-    // Catching up again changes nothing.
-    lendNodeClock({ state: 'starting' }, 2 * DAY)
-    // A lead two servers gave alone never reaches the nodes, whatever the fetch said before.
-    lendNodeClock({ ...synced, clockLeadMs: DAY }, 2 * DAY)
-    lendNodeClock({ state: 'off' }, 0)
-
-    expect(told).toEqual([2 * DAY, -3 * DAY, 0])
-    stop()
+  it('takes a broad lead before any other, and a source with a right clock moves no other\'s', () => {
+    tellClockLead('a', { ms: -3 * DAY, broad: true })
+    tellClockLead('b', { ms: 5_000, broad: false })
+    tellClockLead('c', { ms: 0, broad: false })
+    expect(clockLeadValues()).toEqual({ clockLeadMs: String(-3 * DAY), nodeClockLeadMs: String(-3 * DAY) })
+    tellClockLead('a', undefined)
+    expect([clockLead(), nodeClockLead()]).toEqual([5_000, 0])
+    tellClockLead('b', undefined)
+    tellClockLead('c', undefined)
   })
 })

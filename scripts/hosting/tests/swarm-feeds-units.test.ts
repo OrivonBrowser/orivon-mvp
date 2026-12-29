@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { bytesToHex, concat, hexToBytes, keccak256, toBytes } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { GatewayPool } from '../../../src/protocols/gateways/gateways.js'
-import { bmtRoot as readerBmtRoot, cacAddress as readerCacAddress, feedUpdateAddress, verifySoc } from '../../../src/protocols/swarm/chunk.js'
-import { resolveFeed } from '../../../src/protocols/swarm/feed.js'
-import { DEFAULT_LIMITS } from '../../../src/protocols/swarm/limits.js'
-import { A, fakeSwarm } from '../../../src/protocols/swarm/tests/swarm.test-helpers.js'
+import { bmtRoot as readerBmtRoot, cacAddress as readerCacAddress, feedUpdateAddress, verifySoc } from '../../../src/packages/swarm/library/chunk.js'
+import { resolveFeed } from '../../../src/packages/swarm/library/feed.js'
+import { DEFAULT_LIMITS } from '../../../src/packages/swarm/library/limits.js'
+import { A, fakeSwarm } from '../../../src/packages/swarm/library/tests/swarm.test-helpers.js'
 import { readSettings, UsageError } from '../swarm-feeds.mjs'
 import { adoptable } from '../swarm-feeds/batches.mjs'
 import { bmtRoot, buildUpdate, cacAddress, identifierHex, ownerOf, topicOf } from '../swarm-feeds/feed.mjs'
@@ -99,11 +99,11 @@ describe('names, signer key and settings', () => {
     }
   })
 
-  it('puts state and the signer key under the XDG folders, the work folder under the temp folder, and requires nothing else', () => {
+  it('puts state and the signer key under the XDG folders, the work folder inside the state one, and requires nothing else', () => {
     const cfg = readSettings({ HOME: '/home/someone' })
     expect(cfg.stateDir).toBe('/home/someone/.local/state/orivon-swarm-feeds')
     expect(cfg.signerKeyFile).toBe('/home/someone/.config/orivon-swarm-feeds/feed-signer.key')
-    expect(cfg.workDir).toBe(join(tmpdir(), 'orivon-swarm-feeds'))
+    expect(cfg.workDir).toBe(join(cfg.stateDir, 'work'))
     expect(cfg.namesFile).toBeUndefined()
     expect(cfg.beeApi).toBe('http://127.0.0.1:1633')
     expect(cfg.pointer).toMatchObject({ depth: 18, minDays: 120, targetDays: 240, diluteAt: 0.75 })

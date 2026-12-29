@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { QA_SPECS, specsFor, VISUAL_SPECS } from '../qa.mjs'
@@ -85,5 +85,21 @@ describe('the spec lists behind npm run qa', () => {
 
   it('keep the visual list inside the full list', () => {
     for (const spec of VISUAL_SPECS) expect(QA_SPECS).toContain(spec)
+  })
+
+  it('take every visual-state spec in test/qa by its name, so a new one needs no entry here', () => {
+    const states = readdirSync(join(process.cwd(), 'test/qa')).filter((name) => /^e2e-qa-visual.*\.test\.ts$/.test(name))
+    expect(states.length).toBeGreaterThan(0)
+    for (const name of states) expect(VISUAL_SPECS).toContain(`test/qa/${name}`)
+  })
+
+  it('take every visual-state spec a package keeps in its own e2e folder by its name, after those of test/qa', () => {
+    const packages = readdirSync(join(process.cwd(), 'src/packages'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    const kept = packages.flatMap((name) => existsSync(join(process.cwd(), 'src/packages', name, 'e2e')) ? readdirSync(join(process.cwd(), 'src/packages', name, 'e2e')).filter((file) => /^e2e-qa-visual.*\.test\.ts$/.test(file)).map((file) => `src/packages/${name}/e2e/${file}`) : [])
+    expect(kept.length).toBeGreaterThan(0)
+    for (const spec of kept) expect(VISUAL_SPECS).toContain(spec)
+    const firstOfPackages = VISUAL_SPECS.findIndex((spec) => spec.startsWith('src/packages/'))
+    expect(VISUAL_SPECS.slice(firstOfPackages).every((spec) => spec.startsWith('src/packages/'))).toBe(true)
+    expect(VISUAL_SPECS.slice(0, firstOfPackages).filter((spec) => spec.startsWith('test/qa/e2e-qa-visual')).length).toBeGreaterThan(0)
   })
 })

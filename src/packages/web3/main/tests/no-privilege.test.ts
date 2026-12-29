@@ -1,0 +1,68 @@
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/marks/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { ROOT, privilegedLines as privilegedLinesOf, sourcesUnder } from '../../../tests/privilege-scan.js'
+import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
+
+/** What serves a page and judges it: none of it may know which row is the one the browser ships, so a file that deals with protocol rows may not mention a row being built in at all. */
+const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/marks']
+/**
+ * What draws and keeps the person's choices about every row (Settings, Health, the registry's rules), and what runs, routes and answers for the rows the person
+ * installed (the integration host, the router's list of providers): each tells built-in rows from installed ones for many types, so only a line that does it for a protocol is refused.
+ */
+const SETTINGS = ['src/main/integrations', 'src/main/integration-host']
+const SETTINGS_FILES = ['src/main/standards/registry-providers.ts']
+/**
+ * The files that say what a protocol row is filed under, revoked by, claimed through and capped by: none of them may mention a row being built in at all.
+ * They are read as whole files because each is a helper whose lines never say "protocol", so the folder scans above pass over a branch in any of them.
+ */
+const TRUST_PATH = ['src/integrations/claimed-schemes.ts', 'src/integrations/revocations.ts', 'src/integrations/protocol-scopes.ts', 'src/main/browsing/site-trust.ts', 'src/main/permissions/site-trust-reader.ts']
+
+const NAMES_THE_ROW = /builtin:web3|builtin-web3|packages\/web3|\bWEB3_(?:ROW_ID|PRINCIPAL|ORIGIN|DECLARATION\w*)\b|embeddedWeb3|builtinWeb3|web3\.orivon\.(?:invalid|eth)/
+const SPEAKS_OF_PROTOCOL_ROWS = /PROTOCOL_0_1|PROTOCOL_CODE|protocolProviderOf|'protocol'|claimedSchemes/
+const BRANCHES_ON_BUILT_IN = /\bbuiltIn\b/
+const WEB3: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: SPEAKS_OF_PROTOCOL_ROWS, aboutType: /protocol/i }
+
+const privilegedLines = (text: string, wholeFile = true, mayNameIt = false): readonly string[] => privilegedLinesOf(text, WEB3, wholeFile, mayNameIt)
+
+describe('the web3:// integration holds no privilege', () => {
+  it('is named by no file on the path a protocol row is filed, revoked, claimed and capped through, and none of them mentions a row being built in', () => {
+    const offending = TRUST_PATH.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_ROW.test(line) || BRANCHES_ON_BUILT_IN.test(line)).map((line) => `${path}: ${line.trim()}`))
+    expect(offending).toEqual([])
+  })
+
+  it('is named by no file of serving, trust or Settings, and no file that deals with protocol rows branches on a row being built in', () => {
+    const serving = SERVING.flatMap(sourcesUnder)
+    const settings = [...SETTINGS.flatMap(sourcesUnder), ...SETTINGS_FILES]
+    expect(serving.length).toBeGreaterThan(60)
+    expect(settings.length).toBeGreaterThan(60)
+    expect(settings).toEqual(expect.arrayContaining(['src/main/integration-host/channel.ts', 'src/main/standards/registry-providers.ts']))
+    const offending = [
+      ...serving.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8')).map((line) => `${path}: ${line.trim()}`)),
+      ...settings.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))
+    ]
+    expect(offending).toEqual([])
+  })
+
+  it('finds a file that names the row, and one that branches on a row being built in beside protocol rows', () => {
+    expect(privilegedLines("const row = 'builtin:web3'")).toHaveLength(1)
+    expect(privilegedLines("import { WEB3_PRINCIPAL } from '../../packages/web3/main/host-spec.js'")).toHaveLength(1)
+    expect(privilegedLines("const origin = 'https://web3.orivon.eth'")).toHaveLength(1)
+    expect(privilegedLines("if (row.type === 'protocol' && row.builtIn) return true")).toHaveLength(1)
+    expect(privilegedLines('const answer = PROTOCOL_CODE\nif (entry.builtIn) skip()')).toEqual(['if (entry.builtIn) skip()'])
+    expect(privilegedLines('if (entry.builtIn) skip() // no protocol rows here')).toEqual([])
+    expect(privilegedLines("const hide = entry.builtIn && entry.type === 'protocol'", false)).toHaveLength(1)
+    expect(privilegedLines("if (entry.builtIn) hide()\nconst kind = 'protocol'", false)).toEqual([])
+  })
+
+  it('leaves the rows of the other types their own built-in rules', () => {
+    expect(privilegedLines('const rows = entries.filter((entry) => !entry.builtIn)')).toEqual([])
+  })
+
+  it('is named by no file that describes the rows the browser ships: the registry holds its row only once the packet is added', () => {
+    const describing = sourcesUnder('src/main/integrations/builtins')
+    expect(describing.length).toBeGreaterThan(10)
+    expect(describing.filter((path) => NAMES_THE_ROW.test(readFileSync(join(ROOT, path), 'utf8')))).toEqual([])
+  })
+})

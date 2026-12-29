@@ -7,7 +7,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { pressKey } from '../support/e2e-helpers.js'
-import { focusWebContents, underVirtualDisplay, webContentsFocused } from '../support/focus-helpers.js'
+import { focusedContents, focusWebContents, underVirtualDisplay, webContentsFocused } from '../support/focus-helpers.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visitWithoutPage } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -61,7 +61,7 @@ async function pageFocused (app: App, part: string): Promise<boolean> {
 }
 
 async function focusedUrl (app: App): Promise<string> {
-  return await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.getURL() ?? '')
+  return (await focusedContents(app))[0]?.url ?? ''
 }
 
 async function shoot (chrome: Page, name: string, target?: Page): Promise<void> {
@@ -350,8 +350,8 @@ it('turns caret browsing on with no question when the setting says not to ask, a
     await pressKey(app, url, 'F7')
     expect(await waitFor(async () => (await caretByPage(app))[url] === false)).toBe(true)
 
-    // The Accessibility section's Keyboard group holds the two toggles and the F6 note, and its toggle reaches the tabs.
-    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/accessibility') })
+    // Behavior's Accessibility group holds the two toggles and the F6 note, and its toggle reaches the tabs.
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/behavior') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-caret-browsing')

@@ -18,6 +18,7 @@ import { inMainFrame } from './frame.js'
  * Every native it uses is taken now, before a page script has run.
  */
 export function wrapNotificationFocus (send: () => void, askState: () => unknown): void {
+  'strict in the page'
   if (typeof Notification === 'undefined') return
   const Native = Notification
   const nativeFocus = window.focus

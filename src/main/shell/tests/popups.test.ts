@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // popups.ts constructs WebContentsView when it adopts a popup; routePopup
 // itself is pure, but the module cannot load without the mock.
@@ -6,6 +6,11 @@ vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
 
 const { routePopup } = await import('../popups.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
+const { claimIpfsAndSwarm, releaseSchemes } = await import('../../../protocols/tests/package-schemes.test-helpers.js')
+
+// A protocol address opens in a new tab while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
 
 const APP = 'https://app.example/'
 const APP_PARTITION = 'persist:app'
@@ -65,9 +70,12 @@ describe('routePopup -- which window.open()/target=_blank calls keep their opene
     expect(routePopup(scripted(APP), onWeb, APP_PARTITION, notAnApp)).toBe('new-tab')
   })
 
-  it('opens a disconnected tab for noopener and noreferrer, as the page asked', () => {
-    expect(routePopup(scripted('https://other.example/', 'noopener'), onWeb, undefined, notAnApp)).toBe('new-tab')
-    expect(routePopup(scripted('https://other.example/', 'width=10,noreferrer'), onWeb, undefined, notAnApp)).toBe('new-tab')
+  it('adopts a noopener or noreferrer open that stays in the opener\'s session, where Chromium has already cut the link', () => {
+    expect(routePopup(scripted('https://other.example/', 'noopener'), onWeb, undefined, notAnApp)).toBe('adopt')
+    expect(routePopup(scripted('https://other.example/', 'width=10,noreferrer'), onWeb, undefined, notAnApp)).toBe('adopt')
+  })
+
+  it('opens a disconnected tab for noopener across sessions', () => {
     expect(routePopup({ ...popupWindow('https://accounts.example/'), features: 'noopener,width=500' }, inApp, undefined, notAnApp)).toBe('new-tab')
   })
 

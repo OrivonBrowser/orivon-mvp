@@ -5,13 +5,15 @@ import { fork, type ChildProcess } from 'child_process'
 import { dialog } from 'electron'
 import * as fs from 'fs'
 import { Worker } from 'worker_threads'
-import { errors, heard, renameOpen, unwatch, watch } from './node-fs-picked-run.js'
+import { copyBetweenPicks, editorSave, errors, heard, renameOpen, unwatch, watch } from './node-fs-picked-run.js'
 
 let picked = ''
+let second = ''
 const stats: number[] = []
 const others: Partial<Record<'thread' | 'fork', Worker | ChildProcess>> = {}
 
 document.getElementById('pick')?.addEventListener('click', () => { void dialog.showOpenDialog({ properties: ['openDirectory'] }).then(({ filePaths }) => { picked = filePaths[0] ?? '' }) })
+document.getElementById('again')?.addEventListener('click', () => { void dialog.showOpenDialog({ properties: ['openDirectory'] }).then(({ filePaths }) => { second = filePaths[0] ?? '' }) })
 
 const ask = async (where: 'thread' | 'fork', message: { root?: string }): Promise<unknown> => await new Promise((resolve, reject) => {
   const other = others[where] ??= where === 'thread' ? new Worker('/thread.js') : fork('/child.js')
@@ -23,6 +25,9 @@ const ask = async (where: 'thread' | 'fork', message: { root?: string }): Promis
 
 ;(window as unknown as { probe: unknown }).probe = {
   picked: () => picked,
+  editorSave: async () => await editorSave(`${picked}/save`),
+  second: () => second,
+  copyBetweenPicks: async () => await copyBetweenPicks(picked, second),
   watch: () => { watch(picked) },
   watchFile: (name: string) => { fs.watchFile(`${picked}/${name}`, { interval: 100 }, (now) => { stats.push(now.size) }) },
   unwatch: (name: string) => { unwatch(); fs.unwatchFile(`${picked}/${name}`); stats.length = 0 },

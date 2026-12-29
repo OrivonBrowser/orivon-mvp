@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserTunnel, SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
+import type { BrowserTunnel, SiteInfo, SiteTunnel, SiteTunnelKind } from '../../main/permissions/site-info.js'
 import type { TunnelCallbacks, TunnelViewState } from '../site-info/tunnel-view.js'
 import type { TunnelListModel, TunnelRowModel } from '../site-info/tunnels-model.js'
 
@@ -12,13 +12,14 @@ vi.mock('../site-info/tunnel-view.js', async (importOriginal) => ({
   renderTunnelsPage: (_container: unknown, _info: unknown, model: TunnelListModel, view: TunnelViewState, given: TunnelCallbacks) => { callbacks = given; rows = model.rows; shown = model; shownView = view }
 }))
 
+const { VIEWS, WITH_TOR } = await import('./tunnel-fixtures.js')
 const { createTunnelsPage } = await import('../site-info/tunnels-page.js')
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
-const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, blocked: {}, proxy: tunnel.proxy, unreadable: false, tabs: [] }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'site', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', tunnels: VIEWS, proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const browser: BrowserTunnel = { via: null, defaultKind: 'nym', nodes: false, nodeNames: ['Alpha', 'Beta'], blocked: {}, proxy: tunnel.proxy, unreadable: false, tabs: [], tunnels: VIEWS }
 const infoWith = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => ({
   origin: 'https://example.com', displayOrigin: 'example.com', claimedName: undefined, homeDomain: undefined, update: undefined, asked: true,
-  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], tunnel: { ...tunnel, ...patch }, browserTunnel: browser, ...rest
+  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel: { ...tunnel, ...patch }, browserTunnel: browser, ...rest
 })
 /** The popup of a website while the whole browser is on `via` (null: on none), with `patch` for the browser's facts. */
 const browserInfo = (patch: Partial<BrowserTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => infoWith({}, { everywhere: patch.via !== undefined && patch.via !== null, browserTunnel: { ...browser, ...patch }, ...rest })
@@ -26,13 +27,14 @@ const browserInfo = (patch: Partial<BrowserTunnel> = {}, rest: Partial<SiteInfo>
 function setup (initial: SiteInfo) {
   let info = initial
   const bridge = {
-    setTunnel: vi.fn(async (kind: 'nym' | 'socks5' | null, _shownOrigin?: string) => ({ ok: true, info: infoWith({ via: kind }) })),
+    setTunnel: vi.fn(async (kind: SiteTunnelKind | null, _shownOrigin?: string) => ({ ok: true, info: infoWith({ via: kind }) })),
     setSiteAlways: vi.fn(async (on: boolean, _shownOrigin: string) => ({ ok: true, info: infoWith({ via: 'nym', always: { on, available: true } }) }) as { ok: boolean, info: SiteInfo }),
     setProxyAddress: vi.fn(async (text: string) => ({ ok: true, info: infoWith({ proxy: { ...tunnel.proxy, address: text } }) }) as { ok: boolean, reason?: 'invalid' | 'refused', info: SiteInfo }),
     testTunnel: vi.fn(async (): Promise<unknown> => ({ ok: true, authentication: 'none' })),
-    setBrowserTunnel: vi.fn(async (kind: 'nym' | 'socks5' | null) => ({ ok: true, info: browserInfo({ via: kind }) })),
+    setBrowserTunnel: vi.fn(async (kind: SiteTunnelKind | null) => ({ ok: true, info: browserInfo({ via: kind }) })),
     setNodesTunnel: vi.fn(async (on: boolean) => ({ ok: true, info: browserInfo({ via: 'nym', nodes: on }) })),
-    openTunnelSettings: vi.fn(async () => {})
+    openTunnelSettings: vi.fn(async () => {}),
+    openTunnelPage: vi.fn(async () => {})
   }
   const redraw = vi.fn(() => { page.render({ querySelector: () => null } as unknown as HTMLElement, info) })
   const page = createTunnelsPage({ bridge, getInfo: () => info, setInfo: (next) => { info = next }, redraw })
@@ -115,13 +117,13 @@ describe('the address of the proxy', () => {
     expect(rows.find((row) => row.kind.id === 'socks5')?.address).toMatchObject({ editing: false, saved: '127.0.0.1:9150' })
   })
 
-  it('asks first, naming how many, when sites or apps go through the proxy, and saves only on Confirm', async () => {
+  it('asks first, naming how many, when sites go through the proxy, and saves only on Confirm', async () => {
     const { bridge, flush } = setup(infoWith({ proxy: { address: '127.0.0.1:9050', users: { sites: 2, apps: 1, tabs: 0, everything: false } } }))
     callbacks.onChangeAddress()
     callbacks.onSaveAddress('127.0.0.1:9150')
     await flush()
     expect(bridge.setProxyAddress).not.toHaveBeenCalled()
-    expect(rows.find((row) => row.kind.id === 'socks5')?.address?.confirm).toContain('2 sites and 1 app')
+    expect(rows.find((row) => row.kind.id === 'socks5')?.address?.confirm).toContain('3 sites go through')
     callbacks.onCancelAddress()
     await flush()
     expect(bridge.setProxyAddress).not.toHaveBeenCalled()
@@ -321,6 +323,33 @@ describe('the switches of Browser-wide', () => {
     expect(shown.prompt).toBeNull()
   })
 
+  it('ask first before the installed tunnel is set browser-wide, saying what Orivon\'s own requests then depend on, and set it only on Proceed', async () => {
+    const { bridge, flush } = setup(browserInfo({ via: null, tunnels: WITH_TOR }))
+    callbacks.onPanel('browser')
+    expect(rows.map((row) => row.kind.id)).toEqual(['nym', 'socks5', 't-tor'])
+    callbacks.onToggle('t-tor', true)
+    await flush()
+    expect(bridge.setBrowserTunnel).not.toHaveBeenCalled()
+    expect(shown.prompt?.installed).toContain('Orivon\'s own requests depend on Tor')
+    expect(rows.find((row) => row.kind.id === 't-tor')?.on, 'the switch shows the move while the question is open').toBe(true)
+    callbacks.onCancel()
+    await flush()
+    expect(bridge.setBrowserTunnel).not.toHaveBeenCalled()
+    callbacks.onToggle('t-tor', true)
+    callbacks.onConfirm()
+    await flush()
+    expect(bridge.setBrowserTunnel).toHaveBeenCalledWith('t-tor')
+  })
+
+  it('ask nothing for a built-in tunnel while the installed one is offered and no tab keeps a choice of its own', async () => {
+    const { bridge, flush } = setup(browserInfo({ via: null, tunnels: WITH_TOR }))
+    callbacks.onPanel('browser')
+    callbacks.onToggle('nym', true)
+    await flush()
+    expect(bridge.setBrowserTunnel).toHaveBeenLastCalledWith('nym')
+    expect(shown.prompt).toBeNull()
+  })
+
   it('ask the same question again, never one for the first panel, when Proceed on the drawn prompt is pressed twice', async () => {
     const { bridge, flush } = setup(browserInfo({ via: null, tabs: [{ title: 'News', choice: 'nym' }] }))
     callbacks.onPanel('browser')
@@ -407,7 +436,7 @@ describe('the switches of Browser-wide', () => {
 })
 
 describe('the nodes switch', () => {
-  it('sets whether the IPFS and Swarm nodes follow the tunnel, and draws what main says', async () => {
+  it('sets whether the local nodes follow the tunnel, and draws what main says', async () => {
     const { bridge, flush } = setup(browserInfo({ via: 'nym' }))
     expect(shown.nodes).toMatchObject({ on: false, disabled: false })
     callbacks.onNodes(true)

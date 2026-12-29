@@ -72,8 +72,9 @@ function limitedTarget (allowance: number): { target: FetchRouteTarget, open: Fa
   return { target, open, dials: () => dials }
 }
 
+/** An answer that ends its connection, so each request here holds a socket of its own and the allowance is what queues them. */
 function answer (socket: FakeSocket, text: string): void {
-  socket.push(bytes(`HTTP/1.1 200 OK\r\nContent-Length: ${text.length}\r\n\r\n${text}`))
+  socket.push(bytes(`HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${text.length}\r\n\r\n${text}`))
 }
 
 describe('routed fetch -- queueing at the socket allowance', () => {
@@ -208,7 +209,7 @@ describe('routed fetch -- a streamed response body', () => {
     const { target, sockets } = holdingTarget()
     const pending = target.fetch!('https://api.example/x')
     await settle()
-    sockets[0]!.push(OK_RESPONSE)
+    sockets[0]!.push(bytes('HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 5\r\n\r\nhello'))
     await pending
     await settle()
     expect(sockets[0]!.closed).toBe(true)
@@ -231,5 +232,34 @@ describe('routed fetch -- a streamed response body', () => {
     sockets[0]!.push(bytes('HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort'))
     sockets[0]!.end()
     await expect((await pending).text()).rejects.toMatchObject({ message: 'Failed to fetch' })
+  })
+})
+
+describe('routed fetch -- an answer sent before the upload finished', () => {
+  /** A peer that takes `accepted` writes and refuses every later one, answering with `reply`. */
+  function refusingTarget (accepted: number, reply: string): FetchRouteTarget {
+    const target = fakeTarget({
+      connectSecure: async () => {
+        const socket = fakeSocket([bytes(reply)])
+        let writes = 0
+        const writable = new WritableStream<Uint8Array>({ write () { if (++writes > accepted) throw new Error('write refused') } })
+        return { readable: socket.readable, writable, close: socket.close }
+      }
+    })
+    installRouted(target)
+    return target
+  }
+  const upload = { method: 'POST', body: new Uint8Array(200 * 1024) }
+
+  it.each([0, 2])('hands over the server\'s answer when the write is refused after %i pieces', async (accepted) => {
+    const target = refusingTarget(accepted, 'HTTP/1.1 413 Content Too Large\r\nContent-Length: 3\r\n\r\nbig')
+    const response = await target.fetch!('https://api.example/x', upload)
+    expect(response.status).toBe(413)
+    await expect(response.text()).resolves.toBe('big')
+  })
+
+  it('stays a network error when no answer head is there', async () => {
+    const target = refusingTarget(1, 'HTTP/1.1 413')
+    await expect(target.fetch!('https://api.example/x', upload)).rejects.toMatchObject({ name: 'TypeError', message: 'Failed to fetch', cause: { message: 'orivon: api.example: write refused' } })
   })
 })

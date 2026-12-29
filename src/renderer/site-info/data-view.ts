@@ -30,6 +30,8 @@ export interface DataPageView {
   readonly armed: 'cookies' | 'site' | 'file' | null
   /** Something was deleted since the page opened, so the tab still shows what it had. */
   readonly deleted: boolean
+  /** The last delete of everything left something behind. */
+  readonly failed: boolean
 }
 
 export interface DataPageCallbacks {
@@ -160,6 +162,11 @@ export function renderDataPage (
   browserHeading.textContent = 'Browser storage'
   container.append(browserHeading)
 
+  if (view.failed) {
+    const problem = help('Some of that could not be deleted. Press the delete button to try again.')
+    problem.setAttribute('role', 'alert')
+    container.append(problem)
+  }
   if (view.deleted) container.append(reloadBanner(callbacks.onReload))
 
   const browserStats = document.createElement('ul')
@@ -210,11 +217,11 @@ export function renderDataPage (
   const orivonStats = document.createElement('ul')
   orivonStats.className = 'stat-list'
   if (data.orivonCodeVersion !== undefined) {
-    orivonStats.append(statRow('App code (pinned copy)', `${formatBytes(data.orivonCodeBytes)}, version ${data.orivonCodeVersion}`))
+    orivonStats.append(statRow('Kept offline', `${formatBytes(data.orivonCodeBytes)}, version ${data.orivonCodeVersion}`))
   }
   if (data.orivonFilesQuotaBytes !== undefined) {
     orivonStats.append(statRow('Private files', formatBytes(data.orivonFilesBytes)))
-    orivonStats.append(statRow('Limit the app declared', formatBytes(data.orivonFilesQuotaBytes)))
+    orivonStats.append(statRow('Limit the site declared', formatBytes(data.orivonFilesQuotaBytes)))
   }
   container.append(orivonStats)
 

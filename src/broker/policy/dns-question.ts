@@ -4,7 +4,7 @@
 
 import type { DnsRecordType, Pattern } from '../../contracts/index.js'
 import { isPublicUnicast } from './address.js'
-import { isAsciiHost, normalizeHost } from './canonical-host.js'
+import { PRIVATE_SUFFIXES, isAsciiHost, normalizeHost } from './canonical-host.js'
 import { parsePattern, hostSpecKind } from './connect-patterns.js'
 import { checkLookup } from './lookup.js'
 
@@ -15,8 +15,8 @@ const TYPE_NUMBERS: ReadonlyMap<string, number> = new Map([
 const PTR = 12
 /** OPT, TKEY, TSIG, IXFR, AXFR, MAILB, MAILA and ANY: none asks for one record set. */
 const NOT_A_RECORD_SET: ReadonlySet<number> = new Set([41, 249, 250, 251, 252, 253, 254, 255])
-/** RFC 6762, 6761, 8375 and the suffixes home routers and intranets hand out. */
-const LOCAL_SUFFIXES = ['local', 'localhost', 'internal', 'home.arpa', 'lan', 'home', 'corp', 'test', 'invalid', 'example']
+/** A private network's endings, and the ones RFC 6761 reserves for no one. */
+const LOCAL_SUFFIXES = [...PRIVATE_SUFFIXES, 'test', 'invalid', 'example']
 const MAX_NAME_CHARS = 253
 const MAX_LABEL_CHARS = 63
 
@@ -56,7 +56,7 @@ function reversedAddress (name: string): string | null | undefined {
 
 /** A name that is never put to a DNS server, and is answered as one that does not exist. */
 function keptLocal (name: string): boolean {
-  if (!name.includes('.') || name === 'onion' || name.endsWith('.onion')) return true
+  if (!name.includes('.')) return true
   if (LOCAL_SUFFIXES.some((suffix) => name === suffix || name.endsWith(`.${suffix}`))) return true
   const address = reversedAddress(name)
   return address !== undefined && (address === null || !isPublicUnicast(address))
@@ -71,6 +71,20 @@ function serviceHost (name: string): string {
 
 const holdsAny = (patterns: readonly Pattern[]): boolean =>
   patterns.some((pattern) => { const parsed = parsePattern(pattern); return parsed !== null && hostSpecKind(parsed.host) === 'any-public-unicast' })
+
+/**
+ * Whether an alias may lead the question for `asked` to `target`: a name never asked stays one, however it is reached,
+ * and a reverse name needs the same wildcard pattern. A reverse zone too small for a label is handed to a name under
+ * the asked one's own parent (RFC 2317), which stands for no whole address.
+ */
+export function mayFollow (patterns: readonly Pattern[], asked: string, target: string, servesName: (hostname: string) => boolean): boolean {
+  const address = reversedAddress(target)
+  if (address !== undefined) {
+    if (!holdsAny(patterns)) return false
+    if (address === null && reversedAddress(asked) !== undefined && target.endsWith(asked.slice(asked.indexOf('.')))) return true
+  }
+  return !keptLocal(target) && !servesName(target)
+}
 
 export type QuestionDecision =
   | { readonly allowed: false }

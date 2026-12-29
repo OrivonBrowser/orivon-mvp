@@ -1,0 +1,49 @@
+// A principal's code read of a scheme whose protocol brought rows, through one of those rows as a typed address is: read by the first row the person has On in the order the code's table walks
+// (`codeOrderOf`) that checks the content, as that row, so the integration reads what that row reads and no other, and a tunnel's site is held to that row's own reach. A typed
+// address names no row, and an integration asked with none could read through a program on this computer whatever the person set that row to. Decided from the rows the claiming protocol
+// declared and the claim's record type, never from a scheme, an integration or a row id.
+
+import type { LoadRow } from '../resolution/load-order.js'
+import { ResolutionError } from '../resolution/records.js'
+import type { RecordType } from '../resolution/records.js'
+import { checkAddressReport } from '../../standards/record-identity.js'
+import { clipMessage } from './protocol.js'
+import type { TunnelRoute } from './protocol.js'
+import { viaOfRow } from './scheme-row.js'
+import { acceptedRowSources, rowsOfClaim } from './scheme-row-source.js'
+import type { SchemeRowSource } from './scheme-row-source.js'
+import type { RowMountDeps } from './scheme-walk.js'
+import type { SchemeMounter } from './serve/scheme-mount.js'
+import { tunnelReadRefusal } from './tunnel-reads.js'
+
+/**
+ * `base`, with a principal's read of a scheme whose protocol brought rows made through them. A row whose protocol does not say it checks the content against the address (`checksIdentity`: a row
+ * another integration brought, which this reader only fetches from the server that integration declared) is passed over, as the walk of a typed address never calls its page checked: bytes nothing
+ * checked are no code to read. A reader that reports the identity of other content than the address names, or no identity, is a source that sent what
+ * failed its check, as it is for a page. With no row of the claim
+ * On nothing is read; a scheme with no such rows is asked as before.
+ */
+export function byRows ({ config, claimOf, answerer }: RowMountDeps, base: SchemeMounter, tunnel: TunnelRoute | undefined, walked: () => readonly LoadRow[]): SchemeMounter {
+  return {
+    mount: async (scheme, name, partition, signal, progress, scope) => {
+      const claim = claimOf(scheme)
+      const ofClaim = rowsOfClaim(acceptedRowSources(config.protocolRows), claim)
+      if (claim?.identity === undefined || ofClaim.length === 0) return await base.mount(scheme, name, partition, signal, progress, scope)
+      const turnedOn = walked().filter((step) => step.mode === 'on').map((step) => ofClaim.find((each) => each.row === step.id)).filter((found): found is SchemeRowSource => found !== undefined)
+      if (turnedOn.length === 0) throw new ResolutionError('unavailable', `no source you have turned on loads ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const checking = turnedOn.filter((each) => each.checksIdentity === true)
+      if (checking.length === 0) throw new ResolutionError('unverifiable', `no source you have turned on checks the content of ${scheme}://${name.slice(0, 80)} for a page's code`)
+      const source = checking[0] as SchemeRowSource
+      const via = viaOfRow(source)
+      const refused = tunnelReadRefusal(config, tunnel, via)
+      if (refused !== undefined) throw refused
+      // Under the row's own scheme: a protocol that serves several reads its rows under the first, and main answers a call for a row only under that scheme.
+      const mounted = await answerer.mount(via.scheme, name, partition, signal, progress, scope, tunnel ?? 'direct', via)
+      const report = checkAddressReport(claim.identity as RecordType, name, mounted.root)
+      if (!report.ok) throw new ResolutionError('unverifiable', clipMessage(`its report of what it loaded was refused: ${report.reason}`), true)
+      // The bar of a page's walk and of a fetch's `checked`: a row's word is the check only when it reported the identity the address names.
+      if (!report.fixed) throw new ResolutionError('unverifiable', 'its report of what it loaded names no identity, so nothing says the bytes are the address\'s', true)
+      return mounted
+    }
+  }
+}

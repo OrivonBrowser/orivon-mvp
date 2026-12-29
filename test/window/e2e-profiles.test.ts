@@ -128,6 +128,13 @@ it('refuses a path, the default profile, and a profile that is not there, from t
     expect(await ask({ type: 'create', name: 'x', color: 'plaid' })).toEqual({ ok: false, reason: 'invalid-color' })
     expect(await ask({ type: 'open', id: '../../..' })).toEqual({ ok: false })
     expect(await ask({ type: 'open', id: 'default' })).toEqual({ ok: false })
+    // A name that is refused stays in the box, to be corrected.
+    const box = page.locator('input[placeholder="Name of the new profile"]')
+    await box.fill('two\twords')
+    await page.locator('button', { hasText: 'Create profile' }).click()
+    expect(await waitFor(async () => (await page.locator('.problem').textContent()) !== '')).toBe(true)
+    await delay(200)
+    expect(await box.inputValue()).toBe('two\twords')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

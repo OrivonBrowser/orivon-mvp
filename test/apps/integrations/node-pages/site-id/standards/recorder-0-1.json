@@ -1,0 +1,46 @@
+{
+  "format": "orivon-standard/1",
+  "code": "RECORDER_0_1@siteids.eth",
+  "kind": "network-node",
+  "title": "Label recorder",
+  "waitWords": "Noting a label",
+  "description": "Answers the label it is given and notes what the browser handed it for the call, so the ids of sites can be watched reaching an integration. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "watch": {
+      "words": "Note a label",
+      "risk": 1,
+      "section": "read",
+      "learns": "the label you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "visit": {
+      "group": "watch",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "visit answers the label it was given and notes it with the id of the site the call serves.",
+    "vectors": []
+  }
+}

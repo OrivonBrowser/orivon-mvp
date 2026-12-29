@@ -11,20 +11,22 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import type { SiteCapabilityRow } from './site-info.js'
 
 /** Why a switch that is off cannot be turned on, for an app Orivon has not opened since it started. */
-export const OPEN_APP_FIRST = 'Open the app once to turn this on again.'
+export const OPEN_APP_FIRST = 'Open the site once to turn this on again.'
 
 /** What each kind is called when only its name is known (a refusal remembered for an app that is not open). */
 const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'tcp.connect': 'Connect to computers',
   'tcp.listen.local': 'Accept connections from other programs on this device',
   'tcp.listen.network': 'Accept incoming connections',
+  'tcp.router': 'Open ports on your router to the internet',
   'udp.bind.local': 'Receive data from other programs on this device',
   'udp.bind.network': 'Receive data',
   'udp.send': 'Send data to computers',
+  'udp.send.lan': 'Talk to the devices in your home',
   'udp.discovery': 'Find and talk to other devices on your local network',
   'https.connect': 'Connect to sites',
-  fs: 'Store files in a private folder for this app on this device',
-  id: 'Create a digital identity for you to use with this app',
+  fs: 'Store files in a private folder for this site on this device',
+  id: 'Create a digital identity for you to use with this site',
   'web.context': 'Run code as other sites',
   'web.embed': 'Show other sites inside its page',
   'media.camera': 'Use your camera',
@@ -33,8 +35,12 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'clipboard.read': 'Read your clipboard',
   secrets: 'Encrypt its own data with a key your system keyring protects',
   'trust.score': 'See what your Web3 Score provider says about other sites',
+  fetch: 'Read sites and addresses',
+  'integrations.list': 'See which integrations you have installed',
+  'install.id': 'Recognise this computer on this site',
   'devices.hid': 'Use devices you approve',
-  resources: 'Use a lot of this computer'
+  resources: 'Use a lot of this computer',
+  'native.run': 'Run programs on this computer'
 }
 
 function heldRow (grant: { readonly capability: CapabilityKind, readonly patterns: readonly string[] }, level: ScoreLevel | undefined): SiteCapabilityRow {

@@ -1,28 +1,52 @@
-// Test builds only: the end-to-end suite's `.eth` fixture names, gateways
+// Test builds only: the end-to-end suite's fixture names
 // and DNS-over-HTTPS endpoints, read from the environment. Gated on the
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an
 // ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs
 // proves that by looking for __orivonDevEthFixtures in the output.
+
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadSteps } from '../../protocols/resolution/progress.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
 
 // `var`, not `let`/`const`: TypeScript requires it for a `declare global` augmentation.
 declare global {
-  var __orivonDevEthFixtures: { readonly fixtures: Readonly<Record<string, string>>, listening: boolean, start?: () => void, idle?: () => void, holdServed?: (hold: boolean) => void } | undefined
+  var __orivonDevEthFixtures: { readonly fixtures: EthFixtures, listening: boolean, start?: () => void, idle?: () => void, loadProgress?: LoadProgressTeller, holdServed?: (hold: boolean) => void } | undefined
 }
 
+/** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
+export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
+
+/**
+ * A node a suite stands in for the module code it names: the loopback JSON-RPC endpoint that answers every call of the module, and the block its answers about a contract's code
+ * and storage read as proven at, for a suite that drives a lookup of a copy by its code.
+ */
+export interface FixtureNode {
+  readonly endpoint: string
+  readonly provenBlock?: number
+}
+
+/** The nodes a suite stands in, by the module code each answers: the only codes the fixture is asked for. */
+export type FixtureNodes = Readonly<Record<string, FixtureNode>>
+
+/** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the text keys of a name's records. */
+export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
+
 export interface EthTestSeam {
-  readonly fixtures: Readonly<Record<string, string>>
-  readonly gateways: readonly string[] | undefined
-  readonly swarmEndpoints: readonly string[] | undefined
+  readonly fixtures: EthFixtures
   readonly dnsOverHttps: readonly string[] | undefined
-  /** A fixture standing in for the IPFS node Orivon runs: IPFS is read from it, as from the real one, and `retryWaitMs` replaces the wait before a block it could not give is asked for again. */
-  readonly ipfsNode?: { readonly endpoint: string, readonly retryWaitMs?: number }
+  /** What the person's router says to every port an integration host asks it for (`orivonIntegration.router`), so a suite needs no router. Absent, `none`. */
+  readonly routerMapping?: 'mapped' | 'none' | 'not-public'
+  /** Records that name a web server may name one on this computer, so a suite can serve it from a fixture. */
+  readonly recordUrlsOnLoopback?: true
+  /** The nodes the router asks first among the rows, for the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
+  readonly nodes?: FixtureNodes
+  /** The id of the registry row (`<origin>#<declaration id>`) whose turn in each group the fixture names take, as an ordinary build's shipped resolver of the group would answer them; absent, the last row of the group. */
+  readonly namesInPlaceOf?: string
   /** How long after its first ask a fixture name answers `not-synced`, as a light client still syncing does. */
   readonly notSyncedMs?: number
-  /** A fixture name answers only from a host that was started with a checkpoint: without one it says why there is none, as a real name does. */
-  readonly needCheckpoint?: true
 }
 
 function list (value: string | undefined): string[] | undefined {
@@ -30,19 +54,61 @@ function list (value: string | undefined): string[] | undefined {
   return items === undefined || items.length === 0 ? undefined : items
 }
 
+function isFixtureEntry (entry: unknown): boolean {
+  return typeof entry === 'string' || (typeof entry === 'object' && entry !== null && !Array.isArray(entry) && Object.values(entry).every((v) => typeof v === 'string'))
+}
+
+const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/?$/
+
+/**
+ * `ORIVON_TEST_NODE_RPC`: a JSON object of module codes, each with the loopback origin of the node that answers it, bare or as `{ "endpoint", "provenBlock" }`. Throws on a code that is
+ * not a module's (a profile is no code a provider answers), an origin that is not loopback, or a block that is not a whole number.
+ */
+export function parseFixtureNodes (raw: string | undefined): FixtureNodes | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined
+  const shape = 'ORIVON_TEST_NODE_RPC must be a JSON object of a module code, such as "NAME_0_1", to "http://127.0.0.1:<port>" or to {"endpoint": "http://127.0.0.1:<port>", "provenBlock": <whole number>}'
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error(shape)
+  const nodes: Record<string, FixtureNode> = {}
+  for (const [code, entry] of Object.entries(parsed)) {
+    const standard = parseStandardCode(code)
+    if (standard === null || standard.profile !== undefined || standard.definer !== undefined) throw new Error(`ORIVON_TEST_NODE_RPC names ${code}, which is not the code of a module`)
+    const fields: { readonly endpoint?: unknown, readonly provenBlock?: unknown } = typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry : { endpoint: entry }
+    const { endpoint, provenBlock } = fields
+    if (typeof endpoint !== 'string' || !LOOPBACK_ORIGIN.test(endpoint)) throw new Error(shape)
+    if (provenBlock !== undefined && (typeof provenBlock !== 'number' || !Number.isSafeInteger(provenBlock) || provenBlock < 0)) throw new Error(shape)
+    nodes[code] = { endpoint: endpoint.replace(/\/$/, ''), ...(provenBlock !== undefined && { provenBlock }) }
+  }
+  return Object.keys(nodes).length === 0 ? undefined : nodes
+}
+
 /** Throws on a malformed fixture map: a test naming content it cannot load must fail loudly. */
 export function parseEthTestSeam (env: Readonly<Record<string, string | undefined>>): EthTestSeam | undefined {
   const raw = env['ORIVON_TEST_ETH_FIXTURES']
   if (raw === undefined) return undefined
   const parsed: unknown = JSON.parse(raw)
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every((v) => typeof v === 'string')) {
-    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth" or "name.og": "ipfs://..." or "bzz://..."')
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every(isFixtureEntry)) {
+    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of a name, such as "name.eth", to an address, "<scheme>://...", or to an object of its records: { "contenthash": "<scheme>://...", "content.https": "https://..." }')
   }
-  const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
-  const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
-  const ipfsNode = nodeEndpoint === undefined || nodeEndpoint === '' ? undefined : { endpoint: nodeEndpoint, ...(Number.isFinite(retryWait) && retryWait > 0 && { retryWaitMs: retryWait }) }
+  const routerWord = env['ORIVON_TEST_ROUTER_MAPPING']
+  const routerMapping: 'mapped' | 'none' | 'not-public' | undefined = routerWord === 'mapped' || routerWord === 'none' || routerWord === 'not-public' ? routerWord : undefined
+  const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
   const notSyncedMs = Number(env['ORIVON_TEST_ETH_NOT_SYNCED_MS'])
-  return { ...(env['ORIVON_TEST_ETH_FIXTURES_NEED_CHECKPOINT'] === '1' && { needCheckpoint: true as const }), ...(Number.isFinite(notSyncedMs) && notSyncedMs > 0 && { notSyncedMs }), fixtures: parsed as Record<string, string>, gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }) }
+  return { ...(Number.isFinite(notSyncedMs) && notSyncedMs > 0 && { notSyncedMs }), fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== undefined && env['ORIVON_TEST_NAMES_IN_PLACE_OF'] !== '' && { namesInPlaceOf: env['ORIVON_TEST_NAMES_IN_PLACE_OF'] }), ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(routerMapping !== undefined && { routerMapping }), ...(nodes !== undefined && { nodes }) }
+}
+
+/**
+ * The line a test build tells when it reads the rows an integration declares for public gateways as On although the person's order has them otherwise (`effectiveLoadOrder`): a build with no stand-in for
+ * a local node serves from the gateways those rows declare, so a read the person's order would stop at (a row on Ask) goes on through them. A log that holds it shows the override. No ordinary build tells it.
+ */
+export const loadOrderOverrideLine = (rows: readonly string[]): string => `[test] the load order's gateways rows read as On (${rows.join(', ')}): this test build names no stand-in for a local node`
+
+const toldOverrides = new Set<string>()
+/** Writes `line` to the app log the first time this run tells it: the host's order is asked for at every change of the registry, and the override is the same each time. */
+export function tellOverrideOnce (line: string): void {
+  if (toldOverrides.has(line)) return
+  toldOverrides.add(line)
+  console.warn(line)
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
@@ -52,11 +118,23 @@ export function ethTestSeam (): EthTestSeam | undefined {
   return seam
 }
 
-/** Test builds only: lets a suite start the verifier host before it opens an address, since an ordinary launch starts it only when something needs it, and put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten. */
+/**
+ * Test builds only: lets a suite start the verifier host before it opens an address, since an ordinary launch starts it only when something needs it,
+ * put it to sleep (`idle`) as ten idle minutes do, so every mount is forgotten.
+ */
 export function exposeVerifierStart (start: () => void, idle: () => void): void {
   if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
   globalThis.__orivonDevEthFixtures.start = start
   globalThis.__orivonDevEthFixtures.idle = idle
+}
+
+/**
+ * Test builds only: lets a suite tell main the steps of a load as the verifier host would, for a state a fixture cannot hold still (a source
+ * that failed while the next is tried, a question waiting), so the loading screen is read in it through the whole of main's path.
+ */
+export function exposeLoadProgress (tell: LoadProgressTeller): void {
+  if (!SEAM_ENABLED || ethTestSeam() === undefined || globalThis.__orivonDevEthFixtures === undefined) return
+  globalThis.__orivonDevEthFixtures.loadProgress = tell
 }
 
 let servedHeld = false
@@ -97,6 +175,11 @@ export function parseUpdateWatchMs (env: Readonly<Record<string, string | undefi
   return Number.isFinite(every) && every >= 100 ? every : undefined
 }
 
+/** When the sites integrations were added from are first looked at after the start: `ordinary` in an ordinary build, never in a test build, where a spec asks for the look it wants. */
+export function firstLookDelayMs (ordinary: number): number | undefined {
+  return SEAM_ENABLED ? undefined : ordinary
+}
+
 /** Test builds only: how often the apps open in tabs are looked at again; undefined in an ordinary build. */
 export function updateWatchMs (): number | undefined {
   return SEAM_ENABLED ? parseUpdateWatchMs(process.env) : undefined
@@ -121,27 +204,37 @@ export function scoreAnswerKeptMs (): number | undefined {
   return Number.isFinite(kept) && kept >= 100 ? kept : undefined
 }
 
-/** Test builds only: beacon servers to ask for a fresh checkpoint in place of the real ones (comma-separated origins); undefined in an ordinary build. */
-export function testBeaconApis (): readonly string[] | undefined {
-  return SEAM_ENABLED ? list(process.env['ORIVON_TEST_BEACON_APIS']) : undefined
+/**
+ * How long after the browser starts the block lists of the Web3 Score providers are first asked for. An ordinary build waits 20
+ * seconds, so the ask never competes with the first window. A test build asks for none unless a suite sets
+ * `ORIVON_TEST_SCORE_FILTERS_DELAY_MS`, so a launch of a suite that is not about them never goes out to the official provider.
+ */
+export function scoreFilterStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_FILTERS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
 }
 
-/** Test builds only: checkpoint servers (a block root and nothing else) asked alongside `testBeaconApis`; undefined in an ordinary build. */
-export function testRootApis (): readonly string[] | undefined {
-  return SEAM_ENABLED ? list(process.env['ORIVON_TEST_CHECKPOINT_ROOT_APIS']) : undefined
+/**
+ * How long after the browser starts the marks of the Web3 Score providers are first asked for, as `scoreFilterStartDelayMs`
+ * says for the block lists: 20 seconds in an ordinary build, and in a test build none unless a suite sets
+ * `ORIVON_TEST_SCORE_MARKS_DELAY_MS`.
+ */
+export function scoreMarksStartDelayMs (): number | undefined {
+  if (!SEAM_ENABLED) return 20_000
+  const raw = process.env['ORIVON_TEST_SCORE_MARKS_DELAY_MS']
+  if (raw === undefined || raw.trim() === '') return undefined
+  const delay = Number(raw)
+  return Number.isFinite(delay) && delay >= 0 ? delay : undefined
 }
 
-/** Test builds only: how many days old the release's own checkpoint is taken to be, so a suite reaches the state of an old release at any date; undefined in an ordinary build. */
-export function shippedCheckpointAgeDays (): number | undefined {
-  if (!SEAM_ENABLED) return undefined
-  const days = Number(process.env['ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS'])
-  return Number.isFinite(days) && days >= 0 ? days : undefined
+/**
+ * Test builds only: `regtest` while a suite runs the browser's payments on a test network of its own (the environment switch the function reads), so an invoice and a refund address of that network are the
+ * ones a payment takes; undefined in an ordinary build, which is on the main network.
+ */
+export function paymentsTestNetwork (): 'regtest' | undefined {
+  return SEAM_ENABLED && process.env['ORIVON_TEST_BITCOIN_NETWORK']?.trim() === 'regtest' ? 'regtest' : undefined
 }
 
-/** Test builds only: the execution servers, and the beacon servers (the first, then the fallbacks), the light client asks in place of Orivon's (comma-separated loopback origins); undefined in an ordinary build. */
-export function testLightClientServers (): { readonly executionRpcs: readonly string[], readonly beacons: readonly string[] } | undefined {
-  if (!SEAM_ENABLED) return undefined
-  const executionRpcs = list(process.env['ORIVON_TEST_ETH_RPCS'])
-  const beacons = list(process.env['ORIVON_TEST_LIGHT_BEACONS'])
-  return executionRpcs === undefined || beacons === undefined ? undefined : { executionRpcs, beacons }
-}

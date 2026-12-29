@@ -14,7 +14,7 @@ interface Harness {
   readonly subscriptions: () => number
 }
 
-/** What the entry defines on `chrome.webRequest`, rebuilt from its source text as the library runs it, against a fake `__crx`. */
+/** What the entry defines on `chrome.webRequest`, rebuilt from its source text as the preload runs it, against a fake `__crx`. */
 function harness (): Harness {
   const rebuilt = new Function(`return (${webRequestApi.toString()})`)() as () => void
   const calls: Array<{ name: string, args: unknown[] }> = []

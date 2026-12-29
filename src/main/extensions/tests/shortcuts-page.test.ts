@@ -7,7 +7,7 @@ import type { ExtensionCommandKeys } from '../extension-commands-runner.js'
 import type { InstalledExtension } from '../registry.js'
 import { fakeCommandKeys } from './command-keys-fixtures.js'
 
-const caller = { page: 'extensions' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 const entry = (id: string, name: string): InstalledExtension => ({
   id, name, version: '1.0.0', enabled: true, installedAt: 1, updatedAt: 1, source: { kind: 'file', fileName: 'x.zip' },
   updater: { kind: 'none', reason: 'x' }, path: `/no/such/folder/${id}`, stripped: { permissions: [], optionalPermissions: [], declarativeNetRequest: undefined }

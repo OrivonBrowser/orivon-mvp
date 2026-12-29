@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path, and Explore's address is served while the IPFS package's claim of `ipfs://` is in the address table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
 
 const { buildFromTemplate, popup, writeText } = vi.hoisted(() => {
   const popup = vi.fn()
@@ -11,6 +17,12 @@ vi.mock('electron', () => ({
 }))
 
 const { contextMenuTemplate, showContextMenu } = await import('../context-menu.js')
+const { useEngineSource } = await import('../../browsing/search-engines.js')
+const { SHIPPED_WEB2, SHIPPED_WEB3, rowOf } = await import('../../browsing/tests/shipped-engines.js')
+
+let stopEngines: (() => void) | undefined
+beforeAll(() => { stopEngines = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }) })
+afterAll(() => { stopEngines?.() })
 
 const NO_EDIT = { canUndo: false, canRedo: false, canCut: false, canCopy: false, canPaste: false, canDelete: false, canSelectAll: false, canEditRichly: false }
 
@@ -218,7 +230,7 @@ describe('showContextMenu -- a tab\'s menu against a chrome menu', () => {
     const open = vi.fn()
     showContextMenu(tabContents() as never, params({ linkURL: 'https://example.com/', mediaType: 'image', srcURL: 'https://example.com/i.png', selectionText: 'words', editFlags: { ...NO_EDIT, canCopy: true } }), {
       window: {} as never, kiosk: true, openInNewTab: open, openInWindow: open, openInPrivate: open, openInSplit: open, openInFront: open,
-      page: { bare: () => false }, services: { settings: settings({ 'search.mode': 'web2', 'search.engine': 'brave', 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
+      page: { bare: () => false }, services: { settings: settings({ 'search.mode': 'web2', 'search.engine': rowOf('brave'), 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
     })
     const all = labels(lastTemplate())
     expect(all.filter((label) => /Open |Search/.test(label))).toEqual([])
@@ -278,7 +290,7 @@ describe('showContextMenu -- a tab\'s menu against a chrome menu', () => {
       openInNewTab: background,
       openInFront: inFront,
       page: { bare: () => false },
-      services: { settings: settings({ 'search.mode': 'web2', 'search.engine': 'brave', 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
+      services: { settings: settings({ 'search.mode': 'web2', 'search.engine': rowOf('brave'), 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
     })
     const template = lastTemplate()
     expect(labels(template)).toEqual(['Copy', 'Search Brave Search for “a b”'])
@@ -295,7 +307,7 @@ describe('showContextMenu -- a tab\'s menu against a chrome menu', () => {
       openInNewTab: vi.fn(),
       openInFront: inFront,
       page: { bare: () => false },
-      services: { settings: settings({ 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'brave', 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
+      services: { settings: settings({ 'search.mode': 'web3', 'search.web3Engine': rowOf('explore'), 'search.engine': rowOf('brave'), 'search.customUrl': '', 'spellcheck.enabled': true }) } as never
     })
     const template = lastTemplate()
     expect(labels(template)).toEqual(['Copy', 'Search Explore for “a b”'])
@@ -314,7 +326,7 @@ describe('showContextMenu -- a tab\'s menu against a chrome menu', () => {
 
   it('switches spell checking off from the editable menu, and hides suggestions while it is off', () => {
     buildFromTemplate.mockClear()
-    const store = settings({ 'search.mode': 'web2', 'search.engine': 'duckduckgo', 'search.customUrl': '', 'spellcheck.enabled': true })
+    const store = settings({ 'search.mode': 'web2', 'search.engine': rowOf('duckduckgo'), 'search.customUrl': '', 'spellcheck.enabled': true })
     const wc = tabContents()
     showContextMenu(wc as never, params({ isEditable: true, misspelledWord: 'helo', dictionarySuggestions: ['hello'] }), {
       window: {} as never, openInNewTab: vi.fn(), page: { bare: () => false }, services: { settings: store } as never
@@ -330,7 +342,7 @@ describe('showContextMenu -- a tab\'s menu against a chrome menu', () => {
     buildFromTemplate.mockClear()
     showContextMenu(wc as never, params({ isEditable: true, misspelledWord: 'helo', dictionarySuggestions: ['hello'] }), {
       window: {} as never, openInNewTab: vi.fn(), page: { bare: () => false },
-      services: { settings: settings({ 'search.mode': 'web2', 'search.engine': 'duckduckgo', 'search.customUrl': '', 'spellcheck.enabled': false }) } as never
+      services: { settings: settings({ 'search.mode': 'web2', 'search.engine': rowOf('duckduckgo'), 'search.customUrl': '', 'spellcheck.enabled': false }) } as never
     })
     expect(labels(lastTemplate())).not.toContain('hello')
     expect(lastTemplate().find((i) => i.label === 'Check Spelling')).toMatchObject({ checked: false })

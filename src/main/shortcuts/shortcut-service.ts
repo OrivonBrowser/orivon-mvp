@@ -13,8 +13,13 @@ import type { ShortcutStore } from './shortcut-store.js'
 export type SetOutcome =
   | { readonly status: 'ok' }
   | { readonly status: 'invalid', readonly problem: BindingProblem | 'unknown' }
-  /** `canSwap`: the other command holds it as its own binding, not as a fixed alias, so trading is possible. */
-  | { readonly status: 'conflict', readonly with: CommandId, readonly label: string, readonly canSwap: boolean }
+  | Conflict
+
+/** `canSwap`: the other command holds it as its own binding, not as a fixed alias, so trading is possible. */
+interface Conflict { readonly status: 'conflict', readonly with: CommandId, readonly label: string, readonly canSwap: boolean }
+
+/** A reset that conflicts also says which key it wanted, since the person pressed none. */
+export type ResetOutcome = Exclude<SetOutcome, Conflict> | (Conflict & { readonly binding: string })
 
 export type RecordOutcome =
   | { readonly commandId: CommandId, readonly result: SetOutcome, readonly binding: string }
@@ -62,7 +67,8 @@ export class ShortcutService {
   }
 
   private allEntries (): Entry[] {
-    this.entries ??= COMMANDS.flatMap((def): Entry[] => {
+    // What the person chose comes first, so a default never takes a key from it.
+    this.entries ??= [...COMMANDS].sort((a, b) => Number(this.store.get(b.id) !== undefined) - Number(this.store.get(a.id) !== undefined)).flatMap((def): Entry[] => {
       const own = this.primary(def.id)
       return [
         ...(own === null ? [] : [{ id: def.id, chord: own, fixed: false }]),
@@ -107,16 +113,19 @@ export class ShortcutService {
     return () => { this.listeners.delete(listener) }
   }
 
+  private conflictWith (id: CommandId, chord: Chord): Conflict | null {
+    const holder = this.allEntries().find((entry) => entry.id !== id && chordId(entry.chord) === chordId(chord))
+    return holder === undefined ? null : { status: 'conflict', with: holder.id, label: commandById(holder.id)?.label ?? holder.id, canSwap: !holder.fixed }
+  }
+
   /** `binding` is written like `Mod+Shift+T`. */
   set (id: string, binding: string): SetOutcome {
     const chord = parseBinding(binding, this.platform)
     if (!isCommandId(id) || chord === null) return { status: 'invalid', problem: 'unknown' }
     const problem = checkBinding(chord, this.platform)
     if (problem !== null) return { status: 'invalid', problem }
-    const holder = this.allEntries().find((entry) => entry.id !== id && chordId(entry.chord) === chordId(chord))
-    if (holder !== undefined) {
-      return { status: 'conflict', with: holder.id, label: commandById(holder.id)?.label ?? holder.id, canSwap: !holder.fixed }
-    }
+    const held = this.conflictWith(id, chord)
+    if (held !== null) return held
     this.change(new Map([[id, this.storable(id, chord)]]))
     return { status: 'ok' }
   }
@@ -142,8 +151,16 @@ export class ShortcutService {
     if (isCommandId(id)) this.change(new Map([[id, null]]))
   }
 
-  reset (id: string): void {
-    if (isCommandId(id)) this.change(new Map([[id, undefined]]))
+  /** Puts `id` back on its default, unless another command holds that key now: then nothing changes and the holder is named, with the key, so the page can offer to swap. */
+  reset (id: string): ResetOutcome {
+    if (!isCommandId(id)) return { status: 'invalid', problem: 'unknown' }
+    const def = commandById(id)
+    const standard = def === undefined ? undefined : this.defaultFor(def)
+    const chord = standard === undefined ? null : parseBinding(standard, this.platform)
+    const held = chord === null ? null : this.conflictWith(id, chord)
+    if (held !== null && standard !== undefined) return { ...held, binding: standard }
+    this.change(new Map([[id, undefined]]))
+    return { status: 'ok' }
   }
 
   resetAll (): void {

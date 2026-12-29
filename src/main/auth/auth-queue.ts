@@ -192,6 +192,16 @@ export class AuthChallenges {
     this.tabs.get(owner)?.delete(tabId)
   }
 
+  /** The tab shows another page: what the one before asked ends, as nobody's word. A proxy's question is not a page's. */
+  leave (owner: object, tabId: string): void {
+    for (const id of [...this.tabs.get(owner)?.get(tabId)?.pending ?? []]) {
+      const entry = this.entries.get(id)
+      if (entry === undefined || entry.challenge.server.isProxy) continue
+      this.withdraw(id)
+      entry.onExpire()
+    }
+  }
+
   pendingCount (): number {
     return this.entries.size
   }

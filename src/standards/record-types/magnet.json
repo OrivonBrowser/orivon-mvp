@@ -1,0 +1,53 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "magnet",
+  "name": "Torrent",
+  "textKey": "content.magnet",
+  "addressWords": {
+    "refusal": "a torrent record is an info-hash, bare or in a magnet link"
+  },
+  "identifierForms": [
+    {
+      "prefix": "btmh",
+      "pattern": "^1220[0-9a-f]{64}$",
+      "fixedByRecord": true
+    },
+    {
+      "prefix": "btih",
+      "pattern": "^[0-9a-f]{40}$",
+      "fixedByRecord": true,
+      "label": "older hash"
+    }
+  ],
+  "content": {
+    "spelling": "info-hash",
+    "hashes": [
+      {
+        "prefix": "btih",
+        "hex": 40,
+        "base32": true,
+        "bare": true
+      },
+      {
+        "prefix": "btmh",
+        "hex": 64,
+        "lead": "1220"
+      }
+    ]
+  },
+  "text": [
+    {
+      "protocol": "magnet",
+      "prefixes": [
+        "magnet:?"
+      ],
+      "reads": "content"
+    }
+  ],
+  "dnslink": [
+    {
+      "namespace": "/magnet/",
+      "checked": true
+    }
+  ]
+}

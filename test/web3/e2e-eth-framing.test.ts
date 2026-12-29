@@ -1,15 +1,14 @@
-// A286/A284: served .eth content carries frame-ancestors 'self' (server.ts's
+// Content served under a name carries frame-ancestors 'self' (the verifier host's
 // SERVED_CONTENT_CSP), and this proves Chromium actually enforces it, not
-// just that Orivon sends the header. Modeled on e2e-eth-partition.test.ts's
-// fixture-gateway-plus-plain-server shape.
+// just that Orivon sends the header. The name is a site published on the update
+// rig, framed from a plain server, as e2e-eth-partition.test.ts does.
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, startRig } from './app-update-support.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>framing fixture</title><body>framing</body>',
@@ -77,21 +76,13 @@ async function probeFrame (app: ElectronApplication, pageUrl: string, targetUrl:
 
 it("refuses to frame served .eth content from another origin, though the site's own path may frame itself", async () => {
   await runPhase('eth-framing', async (check) => {
-    const gateway = await startFixtureGateway({ framing: SITE })
-    const root = gateway.roots['framing']!
+    const rig = await startRig({ framing: SITE }, {})
     const framer = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>framer</title><body>framer</body>') })
     await new Promise<void>((resolve) => { framer.listen(0, '127.0.0.1', resolve) })
     const framerUrl = `http://127.0.0.1:${String((framer.address() as AddressInfo).port)}/`
     let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'framing.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-      })
-      const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
+      app = await launchPhase(rig, { names: { 'framing.eth': 'framing' } })
 
       // Case A: a plain site's page frames the .eth site -- refused.
       await navigateToFixture(app, framerUrl, 'framer')
@@ -108,7 +99,7 @@ it("refuses to frame served .eth content from another origin, though the site's 
       check("framing its own path committed: frame-ancestors 'self' allows same-origin framing", selfFramed.committed === true, JSON.stringify(selfFramed))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
       framer.close()
     }
   })

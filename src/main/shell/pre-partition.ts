@@ -1,12 +1,14 @@
 // Tied to Electron through the events of the `WebContents` it wires.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { loadTarget } from '../browsing/load-target.js'
 import { isNavigationHeld } from './navigation-hold.js'
+import { keepsOpenerSession, openerCutNeeded } from './popup-opener.js'
 import { appTabFlagGained, partitionAfterFileBlock, partitionChanged } from './tab-partition.js'
 import { repartitionView } from './tab-parking.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
-import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
-import { referrerOfInitiator, startedWithoutBody, topInitiatorUrl } from './initiator-referrer.js'
+import { holdsRoute } from './held-route.js'
+import { referrerOfInitiator, startedWithoutBody, submitsForm, topInitiatorUrl } from './initiator-referrer.js'
+import { forgetStarter, noteStarter, starterOf } from './page-started-load.js'
 import { runsAsWebsite } from './app-session.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { InitiatorFrame } from './initiator-referrer.js'
@@ -39,32 +41,44 @@ interface NavigationEvent {
  * Stopping a navigation loses the referrer Chromium would have sent with it, so a page's link, form or
  * script navigation is re-issued with the one the initiating page would have sent (`./initiator-referrer.ts`):
  * never more than Chromium would have, and none when the page cannot say. A redirect carries none, since the
- * `Referrer-Policy` of the response that redirected is not visible here.
+ * `Referrer-Policy` of the response that redirected is not visible here. The load is also the page's in what
+ * cookies it takes (`./page-started-load.ts`).
  */
 export function repartitionBeforeCommit (wc: WebContents, id: string, record: TabRecord, shown: () => boolean): void {
   const view = record.view
+  wc.on('did-stop-loading', () => { forgetStarter(wc) })
   const handle = (event: NavigationEvent, redirect: boolean): void => {
+    if (!redirect && event.isMainFrame && !event.defaultPrevented) noteStarter(wc, topInitiatorUrl(event.initiator) ?? wc.getURL())
     const withReferrer = !redirect
     // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request. A redirect always counts as a first request, because the new-tab page itself never redirects: the address typed into it does (`ipfs://<cid>` is served at an endpoint that redirects to the CID's own origin).
-    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.tunnelChoice === undefined && !redirect) || record.internalPage !== null) return
+    if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.dashboardUrl === undefined && record.tunnelChoice === undefined && !redirect) || record.internalPage !== null) return
     if (isNavigationHeld(wc)) return
     // A link written the way the address bar shows an address (`ipfs://app.eth/`) loads at the URL
-    // that scheme is served at (`./served-address.ts`), and that URL is the one whose partition counts.
-    const url = BUILTIN_ADDRESSES.servedUrl(event.url) ?? event.url
+    // that scheme is served at (`../browsing/load-target.ts`, as `./served-address.ts` loads it), and that URL is the one whose partition counts.
+    const url = loadTarget(event.url).url
     const swap = partitionChanged(url, record.partition, record.tunnelChoice)
     const initiatorUrl = withReferrer ? topInitiatorUrl(event.initiator) : undefined
     // An app that runs where websites run, reached by a plain GET the page reported, needs a view built with the app-tab flag, and the first request must not commit in one built without it. Any other navigation (a form's POST, whose body a re-issue would drop; a redirect, whose method is not visible here) is let through and the view rebuilt at `did-navigate`.
     const origin = originFromUrl(url)
     const flagOnly = swap === undefined && origin !== null && runsAsWebsite(origin) && appTabFlagGained(url, record.view, record.host.broker) && startedWithoutBody(wc, initiatorUrl, event.url)
     if (swap === undefined && !flagOnly) return
+    // Only the address is loaded again in the other session, never a form's fields: sending them in this one first would reach the site by the wrong route, and twice would submit twice.
+    const staysHeld = swap !== undefined && swap.to === undefined && holdsRoute(record)
+    // A popup that keeps its opener stays where it is (`did-navigate` moves nothing), so its form arrives and there is nothing to say.
+    const staysWithOpener = swap !== undefined && keepsOpenerSession(wc, swap, record.partition, url) && !openerCutNeeded(wc, url, record.host.broker)
+    if (swap !== undefined && !staysHeld && !staysWithOpener && !redirect && submitsForm(wc, initiatorUrl, event.url)) record.host.formNotSent?.()
     // A move to the shared session waits for `did-navigate` when the tab's session sends the address as the shared one would (a popup then keeps its opener); when it would send it differently, as a direct profile or an app set to off does for an address on the tunnel, the first request must not commit there, so the tab moves now and a popup's opener is cut.
-    if (swap !== undefined && swap.to === undefined && (isTemporaryRoutePartition(record.partition) || sessionRoutesLike(record.partition, url))) return
+    // An integration dashboard's session is sealed: it refuses every load but its own files, so a load left to commit there never
+    // commits and the tab would show an error for a link to any site. That move is made before the load starts as well.
+    const sealed = record.dashboardUrl !== undefined
+    if (staysHeld || (swap !== undefined && swap.to === undefined && !sealed && sessionRoutesLike(record.partition, url))) return
     const nextPartition = swap === undefined ? record.partition : swap.to
     event.preventDefault()
     const target = event.url
+    const from = starterOf(wc)
     // Not in the event: a view closed from inside its own navigation event is not safe to close. The page's note of the navigation was sent before it began, so it is here by this turn.
     setImmediate(() => {
-      if (record.view === view && !wc.isDestroyed()) repartitionView(id, record, url, nextPartition, false, referrerOfInitiator(wc, initiatorUrl, target))
+      if (record.view === view && !wc.isDestroyed()) repartitionView(id, record, url, nextPartition, false, referrerOfInitiator(wc, initiatorUrl, target), true, from)
     })
   }
   wc.on('will-navigate', (event) => { handle(event, false) })

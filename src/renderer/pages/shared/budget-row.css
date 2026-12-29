@@ -1,0 +1,15 @@
+/* A holder's metered group: its words and the day's use on the left, the box that sets the daily limit on the right. */
+.budgets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.budget { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 0; }
+.budget.busy { opacity: 0.7; }
+.budget-text { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.budget-words { overflow-wrap: anywhere; }
+/* In the page's own stylesheet `.problem` is defined for some pages and not others; the row says its own colour. */
+.budget .problem { color: var(--wdanger-text); }
+.budget-use, .budget-refused, .budget-note, .budget-problem { font-size: 12.5px; overflow-wrap: anywhere; }
+.budget-set { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.budget-input { box-sizing: border-box; width: 12ch; padding: 3px 8px; border: 1px solid var(--wink-off); border-radius: 4px; background: var(--wpanel); color: var(--wink); font: inherit; font-variant-numeric: tabular-nums; text-align: right; }
+.budget-input:focus-visible { outline: 2px solid var(--waccent); outline-offset: 1px; }
+.budget-input[aria-invalid='true'] { border-color: var(--wdanger); }
+.budget-hint { flex: 1 0 100%; margin: 0; font-size: 12.5px; }
+.budget-hint[hidden] { display: none; }

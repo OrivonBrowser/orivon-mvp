@@ -32,7 +32,7 @@ function iconFor (row: DisplayRow): Node {
   switch (row.kind) {
     case 'browser': return h('span', { className: 'logo' })
     case 'app': return appsIcon()
-    case 'extension': return puzzleIcon()
+    case 'extension': case 'integration': return puzzleIcon()
     case 'internal': return gearIcon()
     case 'overlay': case 'shell': return panelRightIcon()
     case 'utility': case 'gpu': return developerIcon()
@@ -75,6 +75,8 @@ export function createTasksView (state: TasksState): TasksView {
     body,
     h('tfoot', null, h('tr', null, h('td', { className: 'task', textContent: 'Total' }), totalMemory, totalCpu, h('td', { className: 'num' }))))
 
+  const introText = 'Memory and processor use of Orivon\'s processes. Updates every 2 seconds.'
+  const intro = h('p', { className: 'intro', textContent: introText })
   const elements = new Map<string, HTMLTableRowElement>()
   let skeletonShown = false
 
@@ -136,6 +138,7 @@ export function createTasksView (state: TasksState): TasksView {
     notice.hidden = state.notice === null
     setText(notice, state.notice ?? '')
     unavailable.hidden = !(state.failed && state.tasks.length === 0)
+    setText(intro, state.memoryNote === '' ? introText : `${introText} ${state.memoryNote}`)
 
     if (!state.loaded) {
       if (!skeletonShown) {
@@ -205,7 +208,7 @@ export function createTasksView (state: TasksState): TasksView {
     h('header', { className: 'head' },
       h('div', { className: 'head-text' },
         h('h1', null, activityIcon(), 'Task manager'),
-        h('p', { className: 'intro', textContent: 'Memory and processor use of Orivon\'s processes. Updates every 2 seconds.' }))),
+        intro)),
     notice,
     unavailable,
     h('div', { className: 'btn-row' }, endButton),

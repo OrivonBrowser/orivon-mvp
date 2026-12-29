@@ -26,12 +26,14 @@ const hostOf = (origin: string): string => {
 export interface DeclinedAppRows {
   list: () => string[]
   remove: (origin: string) => boolean
+  clear: () => boolean
 }
 
-/** Forgets every site's answers and every website's approved devices: what "Reset all" in Settings and "Site settings and permissions" in Clear browsing data both do. An app's devices stay. */
-export function resetAllSiteSettings (controller: Pick<SiteSettingsController, 'resetAll'>, devices?: Pick<DeviceRows, 'forgetAllWebsites'>): void {
+/** Forgets every site's answers, every website's approved devices and the sites whose first question was closed: what "Reset all" in Settings and "Site settings and permissions" in Clear browsing data both do. An app's devices stay. Throws when the last could not be written. */
+export function resetAllSiteSettings (controller: Pick<SiteSettingsController, 'resetAll'>, devices?: Pick<DeviceRows, 'forgetAllWebsites'>, declined?: Pick<DeclinedAppRows, 'clear'>): void {
   controller.resetAll()
   devices?.forgetAllWebsites()
+  if (declined?.clear() === false) throw new Error('the closed first-visit questions could not be forgotten')
 }
 
 export function sitesDomain (controller: SiteSettingsController, options: { isPrivate: boolean, devices?: DeviceRows, declinedApps?: DeclinedAppRows }): InternalDomain {
@@ -76,7 +78,11 @@ export function sitesDomain (controller: SiteSettingsController, options: { isPr
         case 'askAgain':
           return typeof request.origin === 'string' ? { ok: options.declinedApps?.remove(request.origin) === true } : undefined
         case 'resetAll':
-          resetAllSiteSettings(controller, devices)
+          try {
+            resetAllSiteSettings(controller, devices, options.declinedApps)
+          } catch {
+            return { ok: false }
+          }
           return { ok: true }
         default:
           return undefined

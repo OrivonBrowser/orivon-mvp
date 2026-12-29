@@ -169,7 +169,7 @@ describe('bindUdp -- the inbound window drops rather than grows', () => {
   const PAYLOAD = new Uint8Array(512)
 
   async function bindTiny (lo: number, hi: number): Promise<BoundUdpSocket> {
-    const socket = await bindUdp([{ lo, hi }], new AbortController().signal, 'network', 'ipv4', undefined, undefined, false, TINY_WINDOW)
+    const socket = await bindUdp([{ lo, hi }], new AbortController().signal, 'network', undefined, 'ipv4', undefined, undefined, false, TINY_WINDOW)
     opened.push(socket)
     return socket
   }
@@ -239,6 +239,21 @@ describe('readableOf -- classifying a socket-level error', () => {
     return new EventEmitter() as unknown as DgramSocket
   }
 
+  it('keeps a full window of ordinary packets for a reader that is busy, and drops only past its bytes', () => {
+    const packet = Buffer.alloc(1_400)
+    const from = { address: '127.0.0.1', port: 1234, family: 'IPv4' }
+    const socket = fakeSocket()
+    const dropped = { count: 0 }
+    readableOf(socket, dropped, LIMITS.inboundDatagramWindowBytes)
+
+    const fits = Math.floor(LIMITS.inboundDatagramWindowBytes / packet.byteLength)
+    for (let sent = 0; sent < fits; sent += 1) socket.emit('message', packet, from)
+    expect(dropped.count).toBe(0)
+
+    for (let sent = 0; sent < 10; sent += 1) socket.emit('message', packet, from)
+    expect(dropped.count).toBe(9)
+  })
+
   it('does not end the stream for a peer-shaped error -- later datagrams still arrive', async () => {
     const socket = fakeSocket()
     const readable = readableOf(socket, { count: 0 }, 1024)
@@ -300,5 +315,30 @@ describe('bindUdp -- an abort landing mid-bind', () => {
       process.removeListener('uncaughtException', onUncaughtException)
     }
     expect(uncaught).toEqual([])
+  })
+})
+
+describe('bindUdp -- a datagram that names a TTL', () => {
+  it.each([0, 256, -1, 1.5, Number.NaN, '5', null])('refuses a TTL of %s as invalid', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = await socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ttl: ttl as number })
+    expect(outcome).toEqual({ sent: false, code: 'invalid' })
+  })
+
+  it.each([undefined, 5])('answers a datagram (TTL %s) that the close overtakes', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ...(ttl === undefined ? {} : { ttl }) })
+    await socket.destroy('closed')
+    await expect(Promise.race([outcome, new Promise((resolve) => setTimeout(() => { resolve('never settled') }, 500))]))
+      .resolves.toEqual({ sent: false, code: 'closed' })
+  })
+
+  it.each([1, 255])('sends one with a TTL of %s', async (ttl) => {
+    const socket = await bindIn(41900, 41910)
+    const peer = await echoPeer()
+    const outcome = await socket.send({ data: new Uint8Array(1), address: '127.0.0.1', port: peer.port, family: 'IPv4', ttl })
+    expect(outcome).toEqual({ sent: true })
   })
 })

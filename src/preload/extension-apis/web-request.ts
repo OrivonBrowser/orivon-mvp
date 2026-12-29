@@ -1,7 +1,7 @@
 import type { Crx } from './crx.js'
 
 /**
- * `chrome.webRequest`: the constants and enums the library's object of that
+ * `chrome.webRequest`: the constants and enums the object of that
  * name lacks (a blocker builds its listener filter from `ResourceType` while
  * its worker loads), and its nine events, which main serves. A listener is
  * registered with main under a number this context picks; main sends each

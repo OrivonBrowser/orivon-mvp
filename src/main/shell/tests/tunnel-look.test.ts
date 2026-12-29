@@ -44,14 +44,30 @@ describe('the look of the page in a tab', () => {
   })
 
   it('is on the tab\'s tunnel, whatever the website would have gone through by itself, and is that profile\'s health', () => {
-    const r = routes({ kindOf: () => undefined, sessionTunnel: 'nym', states: { 'orivon-tunnel-profile': 'down' } })
+    const r = routes({ kindOf: () => undefined, sessionTunnel: 'nym', states: { 'orivon-tunnel-profile:nym': 'down' } })
     expect(pageTunnelLook(r, page({ choice: 'nym' }))).toEqual({ mark: 'down', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(pageTunnelLook(routes({ kindOf: () => 'nym', sessionTunnel: 'socks5' }), page({ choice: 'socks5' }))).toEqual({ mark: 'on', via: 'socks5' })
   })
 
   it('is stopped while the page is not yet in the session of the tab\'s tunnel', () => {
     expect(pageTunnelLook(routes({ sessionTunnel: undefined }), page({ choice: 'nym' }))).toEqual({ mark: 'down', via: 'nym' })
+  })
+
+  it('shows the real state for a direct tab on a website that picked the installed tunnel while the built-in tunnel carries it', () => {
+    const r = routes({ kindOf: () => 'nym', profileFor: () => 'integration', sessionTunnel: 'nym' })
+    expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'nym' })
+  })
+
+  it('stays on the installed tunnel a tab chose while that tunnel cannot be used, and shows it down', () => {
+    const r = routes({ kindOf: () => 'nym', sessionTunnel: 'integration', states: { 'orivon-third-party-tunnel-profile': 'down' } })
+    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'down', via: 'integration' })
+    expect(r.asked).toEqual(['orivon-third-party-tunnel-profile'])
+  })
+
+  it('is on the installed tunnel itself for a tab that chose it while one is active', () => {
+    const r = routes({ kindOf: () => 'integration', sessionTunnel: 'integration' })
+    expect(pageTunnelLook(r, page({ choice: 'integration' }))).toEqual({ mark: 'on', via: 'integration' })
   })
 
   it('is plain for a direct tab even while the whole browser is on a tunnel, which the website would otherwise have gone through', () => {
@@ -61,6 +77,11 @@ describe('the look of the page in a tab', () => {
   it('keeps the tunnel a website has of its own in a direct tab', () => {
     const r = routes({ kindOf: () => 'socks5', profileFor: () => 'socks5', sessionTunnel: 'socks5' })
     expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'socks5' })
+  })
+
+  it('keeps the installed tunnel a website was sent through in a direct tab', () => {
+    const r = routes({ kindOf: () => 'integration', profileFor: () => 'integration', sessionTunnel: 'integration' })
+    expect(pageTunnelLook(r, page({ choice: 'direct' }))).toEqual({ mark: 'on', via: 'integration' })
   })
 
   it('is its own origin\'s for an installed app, a temporary session and this computer, which a tab\'s choice does not decide', () => {
@@ -93,14 +114,14 @@ describe('the look of a new tab', () => {
   it('goes through the tunnel every website takes while the tunnel settings cannot be read', () => {
     const r = routes({ unreadable: true, profileFor: () => 'nym' })
     expect(newTabTunnelLook(r, undefined)).toEqual({ mark: 'on', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(newTabTunnelLook(routes({ unreadable: true }), undefined)).toEqual({ mark: null, via: null })
   })
 
   it('goes through that tunnel for a direct tab too, which yields to it as to a website\'s own tunnel, but keeps a tunnel the tab chose', () => {
     const r = routes({ unreadable: true, profileFor: () => 'nym' })
     expect(newTabTunnelLook(r, 'direct')).toEqual({ mark: 'on', via: 'nym' })
-    expect(r.asked).toEqual(['orivon-tunnel-profile'])
+    expect(r.asked).toEqual(['orivon-tunnel-profile:nym'])
     expect(newTabTunnelLook(routes({ unreadable: true, profileFor: () => 'nym' }), 'socks5')).toEqual({ mark: 'on', via: 'socks5' })
   })
 })

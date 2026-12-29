@@ -9,6 +9,7 @@ import { hasPendingPageDialog } from '../page-dialogs.js'
 import { paintBacking } from '../tab-backing.js'
 import type { TabSignal } from '../tab-signals.js'
 import type { TabRecord } from '../tab-types.js'
+import { logResponsiveness } from './responsiveness-log.js'
 
 /** Views painted for the theme because their page died, so the colour is put back only for those, and a theme
  * change repaints them. A view leaves the set when its tab recovers or is destroyed. */
@@ -57,6 +58,7 @@ export const crashedSignal: TabSignal = {
     }
 
     wc.once('destroyed', () => { dimmed.delete(view) })
+    logResponsiveness(wc, () => hasPendingPageDialog(wc), () => record.host.services?.isPrivate === true)
     wc.on('render-process-gone', (_event, details) => {
       if (wc.isDestroyed() || !shown() || details.reason === 'clean-exit') return
       record.crashed = details.reason

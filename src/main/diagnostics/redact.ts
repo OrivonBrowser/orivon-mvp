@@ -1,9 +1,9 @@
 // Strips the person's home directory out of text before it is shown or sent: the one piece of a path that
 // names them. Everything else in a stack or a log line is Orivon's own.
 
-/** The directory spelled the ways a message may carry it: a Windows path is written with either slash, and a file address percent-encodes it. Longest first, so a longer spelling is never cut short by a shorter one. */
+/** The directory spelled the ways a message may carry it: a Windows path is written with either slash, or with each backslash doubled where an object is printed, and a file address percent-encodes it. Longest first, so a longer spelling is never cut short by a shorter one. */
 function variants (home: string): string[] {
-  const plain = [home, home.replaceAll('\\', '/')]
+  const plain = [home, home.replaceAll('\\', '/'), home.replaceAll('\\', '\\\\')]
   const spelled = new Set(plain.flatMap((variant) => {
     try {
       return [variant, encodeURI(variant)]
@@ -18,11 +18,14 @@ function escapeForRegExp (text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** `home` becomes `~`, wherever it starts a path. A longer directory name that merely begins with it (`/home/ann` and `/home/anna`) is left alone. */
+/**
+ * `home` becomes `~`, wherever it starts a path. A longer directory name that merely begins with it (`/home/ann`, `/home/anna` and `/home/ann.old`) is left
+ * alone; the three dots a cut leaves (`/home/ann...`) are not a longer name.
+ */
 export function redactHome (text: string, home: string, ignoreCase = false): string {
   const found = variants(home).map(escapeForRegExp)
   if (found.length === 0) return text
-  const pattern = new RegExp(`(?:${found.join('|')})(?![A-Za-z0-9_.-])`, ignoreCase ? 'gi' : 'g')
+  const pattern = new RegExp(`(?:${found.join('|')})(?![A-Za-z0-9_-]|\\.(?!\\.\\.))`, ignoreCase ? 'gi' : 'g')
   return text.replace(pattern, '~')
 }
 

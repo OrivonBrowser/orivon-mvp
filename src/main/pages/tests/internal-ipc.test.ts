@@ -7,7 +7,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn((channel: string, fn: (event: unknown, envelope: unknown) => unknown) => { handlers.set(channel, fn) }) }
 }))
 
-const { authorizeCall, registerInternalIpc } = await import('../internal-ipc.js')
+const { authorizeCall, domainsBuiltLater, registerInternalIpc } = await import('../internal-ipc.js')
 const { InternalPageRegistry } = await import('../internal-registry.js')
 const { INTERNAL_COMMAND_CHANNEL, INTERNAL_EVENT_CHANNEL } = await import('../../channels.js')
 
@@ -16,6 +16,13 @@ const OK = { isTopFrame: true, frameUrl: 'orivon://settings/privacy', registered
 describe('authorizeCall', () => {
   it('names the page for a top frame the shell opened, on that page\'s own address, in the internal session', () => {
     expect(authorizeCall(OK)).toBe('settings')
+  })
+
+  it('names the package page for a call from its own address, and only from there', () => {
+    const gui = { ...OK, frameUrl: 'orivon://integrations/GUI/com.example.app', registeredAs: 'package-gui' as const }
+    expect(authorizeCall(gui)).toBe('package-gui')
+    for (const frameUrl of ['orivon://integrations/type/extension', 'orivon://integrations/', 'orivon://package-gui/GUI/com.example.app', 'orivon://settings/GUI/com.example.app']) expect(authorizeCall({ ...gui, frameUrl }), frameUrl).toBeNull()
+    expect(authorizeCall({ ...OK, frameUrl: 'orivon://integrations/GUI/com.example.app' })).toBeNull()
   })
 
   it.each([
@@ -126,5 +133,67 @@ describe('registerInternalIpc', () => {
 
     expect(await callFrom(contents, 'https://example.com/', { domain: 'settings', command: {} })).toBeUndefined()
     expect(handle).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerInternalIpc before the table is built', () => {
+  const session = {} as Session
+
+  function callFrom (contents: WebContents, frameUrl: string, envelope: unknown, sessionOf: Session = session): Promise<unknown> {
+    const handler = handlers.get(INTERNAL_COMMAND_CHANNEL)
+    if (handler === undefined) throw new Error('nothing registered')
+    const event = { senderFrame: { url: frameUrl }, sender: Object.assign(contents, { session: sessionOf }) } as unknown as IpcMainInvokeEvent
+    ;(contents as unknown as { mainFrame: unknown }).mainFrame = event.senderFrame
+    return handler(event, envelope) as Promise<unknown>
+  }
+
+  function setup (table: () => Parameters<typeof domainsBuiltLater>[0] = () => () => ({ settings: { pages: ['settings'], handle: () => 'answer' }, history: { pages: ['history'], handle: () => 'history answer' } })): { contents: WebContents, registry: InstanceType<typeof InternalPageRegistry>, build: () => void } {
+    const registry = new InternalPageRegistry()
+    const contents = fakeContents(1)
+    registry.register(contents, 'settings')
+    const later = domainsBuiltLater(table())
+    registerInternalIpc(registry, () => session, later.domains)
+    return { contents, registry, build: later.build }
+  }
+
+  const settled = async (promise: Promise<unknown>): Promise<boolean> => await Promise.race([promise.then(() => true, () => true), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(false) }, 10) })])
+
+  it('holds an early call until the table is built, then answers it', async () => {
+    const { contents, build } = setup()
+    const early = callFrom(contents, 'orivon://settings/', { domain: 'settings', command: {} })
+    expect(await settled(early)).toBe(false)
+    build()
+    expect(await early).toBe('answer')
+    expect(await callFrom(contents, 'orivon://settings/', { domain: 'settings', command: {} })).toBe('answer')
+  })
+
+  it('refuses a caller that is no page at once, and a page asking for another\'s domain, before and after', async () => {
+    const { contents, build } = setup()
+    const domain = { domain: 'settings', command: {} }
+    expect(await callFrom(contents, 'https://example.com/', domain)).toBeUndefined()
+    expect(await callFrom(contents, 'orivon://settings/', domain, {} as Session)).toBeUndefined()
+    const other = callFrom(contents, 'orivon://settings/', { domain: 'history', command: {} })
+    build()
+    expect(await other).toBeUndefined()
+    expect(await callFrom(contents, 'https://example.com/', domain)).toBeUndefined()
+    expect(await callFrom(contents, 'orivon://settings/', { domain: 'history', command: {} })).toBeUndefined()
+  })
+
+  it('checks a held call again, so a page that left its address meanwhile gets nothing', async () => {
+    const { contents, build } = setup()
+    const early = callFrom(contents, 'orivon://settings/', { domain: 'settings', command: {} })
+    const frame = (contents as unknown as { mainFrame: { url: string } }).mainFrame
+    frame.url = 'https://example.com/'
+    build()
+    expect(await early).toBeUndefined()
+  })
+
+  it('answers nothing where the table cannot be built, and says so to whoever built it', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { contents, build } = setup(() => () => { throw new Error('no wallet') })
+    const early = callFrom(contents, 'orivon://settings/', { domain: 'settings', command: {} })
+    expect(() => { build() }).toThrow('no wallet')
+    expect(await early).toBeUndefined()
+    error.mockRestore()
   })
 })

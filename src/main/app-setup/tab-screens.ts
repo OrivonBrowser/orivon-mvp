@@ -1,9 +1,9 @@
 // What one tab shows when an app's first visit needs a sheet (ADR-0076): the question or the warning, over a cover
 // that has stopped moving. The page under it is an ordinary website until then. Follows the tab itself: another
-// navigation or its destruction ends the visit's screens at once.
+// navigation, a document of another origin, or its destruction ends the visit's screens at once.
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { LOADING_SCREEN_OVERLAY } from '../loading-screen/loading-screen-watch.js'
 import { claimCover } from '../loading-screen/claim.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
@@ -11,7 +11,7 @@ import type { SetupSheet } from '../install/first-visit.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { awaitSheetAnswer, SETUP_SHEET_OVERLAY } from './setup-sheet-overlay.js'
 import type { SheetChoice } from './setup-sheet-overlay.js'
-import { coverFor, sheetView } from './setup-text.js'
+import { coverFor, sheetProblem, sheetView } from './setup-text.js'
 import type { CoverState } from './setup-text.js'
 
 export interface TabScreens {
@@ -23,6 +23,12 @@ export interface TabScreens {
   cover: (state: CoverState) => void
   /** Reloads the tab from the network and ends the screens once the new page is ready, or the reload fails or stops. Does nothing to a tab that moved on. */
   reloadFresh: () => void
+  /**
+   * Ends the screens once the tab shows a new document that is ready, and reloads nothing: whoever loads the tab does. For a tab that has no renderer, which has nothing to
+   * reload yet. The tab may be sent to the session an app runs in meanwhile, which replaces its contents: the watch follows the tab to the contents it then holds. Ends at once when
+   * the tab closes, leaves the site, fails or stops loading, and after `RELOAD_COVER_LIMIT_MS` whatever happens. Does nothing to a tab that moved on.
+   */
+  endWhenReady: () => void
   /** Takes every screen of this visit away. Idempotent. */
   end: () => void
   /** The tab started another navigation or was destroyed: whatever was asked of it is no longer about this page. */
@@ -64,6 +70,8 @@ export interface TabSetupDeps {
   readonly stop: (contents: WebContents) => void
   /** Reloads the contents' page, skipping the HTTP cache. */
   readonly reload: (contents: WebContents) => void
+  /** The contents the tab holds now: not the ones it began with once an app's session replaced them; undefined for a tab that is closed. */
+  readonly liveContents: (window: ShellWindow, tabId: string) => WebContents | undefined
 }
 
 /** A reload that has neither committed nor failed nor stopped after this long no longer holds the cover. */
@@ -84,6 +92,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
     let moved = false
     /** This visit asked for an empty page and has not yet seen it start loading: a page whose own unload handler objected may let go only when the person confirms, long after the wait. */
     let blankOutstanding = false
+    let blanked = false
     const gone = new AbortController()
     let cover: { cancel: () => void } | undefined
     let sheet: { cancel: () => void } | undefined
@@ -106,6 +115,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       if (ended) return
       ended = true
       contents.removeListener('did-start-navigation', onNavigation)
+      contents.removeListener('did-navigate', onCommitted as never)
       contents.removeListener('destroyed', onDestroyed)
       settleSheet?.('leave')
       sheet?.cancel()
@@ -123,12 +133,21 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       end()
     }
     const visitOrigin = originFromUrl(address)
+    /** Set by `watchReady` once it follows the tab: switches the watch to the contents the tab holds now, which it does when those are not these. */
+    let followTab: (() => void) | undefined
+    /** Whether the tab holds other contents than the ones this visit began in: its view was swapped, and these are the retired view's (parked on an empty page, not destroyed). */
+    const retired = (): boolean => {
+      const held = deps.liveContents(window, tabId)
+      return held !== undefined && held !== contents
+    }
     const onNavigation = (details: { isMainFrame: boolean, isSameDocument: boolean, url?: string }): void => {
       if (!details.isMainFrame || details.isSameDocument) return
       // The page loads, reloads and follows its own links as an ordinary website while it is asked about: only leaving the origin is the person moving on.
       if (visitOrigin !== null && details.url !== undefined && originFromUrl(details.url) === visitOrigin) return
       // The empty page this visit put in place of the app's is not the person moving on, however late it arrives.
       if (blankOutstanding && details.url === BLANK_URL) { blankOutstanding = false; return }
+      // A tab whose view was swapped retires the old view by loading an empty page into it: that is the swap the watch follows, the same as the old view's destruction, not the person moving on.
+      if (followTab !== undefined && retired()) { followTab(); return }
       moveOn()
     }
     const live = (): boolean => !moved && !ended && !contents.isDestroyed()
@@ -138,7 +157,17 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       end()
       return still
     }
-    const onDestroyed = (): void => { moveOn() }
+    // A navigation that started before these screens were built, or that was sent on to another site, is only known by what commits.
+    const onCommitted = (_event: unknown, url: string): void => {
+      if (visitOrigin !== null && originFromUrl(url) === visitOrigin) return
+      if (blanked && url === BLANK_URL) return
+      // The empty page of a retired view, as in `onNavigation`.
+      if (followTab !== undefined && retired()) { followTab(); return }
+      moveOn()
+    }
+    /** Set while `watchReady` follows the tab: its contents being destroyed may be a replacement, not the tab closing. */
+    let following = false
+    const onDestroyed = (): void => { if (!following) moveOn() }
 
     /** `end` finishes every wait, and every way the tab moves on ends in `end`, so no wait outlives the visit. */
     const pageLoaded = (): Promise<void> => new Promise<void>((resolve) => {
@@ -152,11 +181,16 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       loadWaits.add(finish)
     })
     contents.on('did-start-navigation', onNavigation as never)
+    contents.on('did-navigate', onCommitted as never)
     contents.on('destroyed', onDestroyed)
 
-    /** Reloads the contents and ends the screens once the new document is ready: its own `dom-ready` after a main-frame commit, the rule `../loading-screen/` applies. */
-    const reloadFresh = (): void => {
-      if (!live()) return
+    /**
+     * Ends the screens once the tab's new document is ready: its own `dom-ready` after a main-frame commit, the rule `../loading-screen/` applies. A failed or stopped load,
+     * or a renderer that dies, ends them too. With `follow`, contents the tab is given instead (an app's session replaces them) are watched from then on.
+     */
+    const watchReady = (follow: boolean): void => {
+      following = follow
+      let watched = contents
       let committed = false
       let loading = false
       const timer = setTimeout(end, RELOAD_COVER_LIMIT_MS)
@@ -166,27 +200,53 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       const onFail = (_event: unknown, code: number, _name: string, _url: string, isMainFrame: boolean): void => { if (isMainFrame && code !== ERR_ABORTED) end() }
       const onStop = (): void => { if (loading) end() }
       const onGone = (): void => { end() }
-      contents.on('did-navigate', onCommit)
-      contents.on('did-start-loading', onStart)
-      contents.on('dom-ready', onReady)
-      contents.on('did-fail-load', onFail as never)
-      contents.on('did-stop-loading', onStop)
-      contents.on('render-process-gone', onGone)
-      stopWatchingReload = () => {
-        clearTimeout(timer)
-        contents.removeListener('did-navigate', onCommit)
-        contents.removeListener('did-start-loading', onStart)
-        contents.removeListener('dom-ready', onReady)
-        contents.removeListener('did-fail-load', onFail as never)
-        contents.removeListener('did-stop-loading', onStop)
-        contents.removeListener('render-process-gone', onGone)
+      const onReplaced = (): void => {
+        unwatch(watched)
+        const next = deps.liveContents(window, tabId)
+        if (next === undefined || next === watched || next.isDestroyed()) { moveOn(); return }
+        if (next.getURL() !== '' && !next.isLoading()) { end(); return }
+        watched = next
+        committed = loading = false
+        watch(next)
       }
+      // The view the tab began in may be retired without being destroyed: the watch then goes to the tab's new contents once, and the retired view's loads after that are no concern of it.
+      if (follow) {
+        let handedOver = false
+        followTab = () => { if (handedOver) return; handedOver = true; onReplaced() }
+      }
+      const watch = (target: WebContents): void => {
+        target.on('did-navigate', onCommit)
+        target.on('did-start-loading', onStart)
+        target.on('dom-ready', onReady)
+        target.on('did-fail-load', onFail as never)
+        target.on('did-stop-loading', onStop)
+        target.on('render-process-gone', onGone)
+        if (follow) target.on('destroyed', onReplaced)
+      }
+      const unwatch = (target: WebContents): void => {
+        target.removeListener('did-navigate', onCommit)
+        target.removeListener('did-start-loading', onStart)
+        target.removeListener('dom-ready', onReady)
+        target.removeListener('did-fail-load', onFail as never)
+        target.removeListener('did-stop-loading', onStop)
+        target.removeListener('render-process-gone', onGone)
+        target.removeListener('destroyed', onReplaced)
+      }
+      stopWatchingReload = () => { clearTimeout(timer); unwatch(watched) }
+      watch(contents)
+    }
+    /** Reloads the contents and ends the screens once the new document is ready. */
+    const reloadFresh = (): void => {
+      if (!live()) return
+      watchReady(false)
       deps.reload(contents)
     }
+    const endWhenReady = (): void => { if (live()) watchReady(true) }
 
     return {
       cover: (state) => { if (live()) askCover(state) },
       reloadFresh,
+      endWhenReady,
       sheet: async (shown) => {
         if (ended) return 'leave'
         askCover({ kind: shown.kind, name: shown.name })
@@ -198,7 +258,8 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
             sheet?.cancel()
           })
           const mine = deps.ask({
-            window, tabId, slot: 'center', overlay: SETUP_SHEET_OVERLAY, payload: sheetView(shown, BUILTIN_ADDRESSES.displayUrl(address), token),
+            window, tabId, slot: 'center', overlay: SETUP_SHEET_OVERLAY,
+            payload: { ...sheetView(shown, ADDRESSES.displayUrl(address), token), problem: sheetProblem(shown, visitOrigin ?? '') },
             closed: () => { if (sheet === mine) sheet = undefined; forgetAnswer?.(); settleSheet?.('leave') }
           })
           sheet = mine
@@ -207,6 +268,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       blank: async () => {
         if (!live()) return
         blankOutstanding = true
+        blanked = true
         await deps.blank(contents)
       },
       end,

@@ -1,0 +1,408 @@
+{
+  "format": "orivon-standard/1",
+  "code": "PINNING_0_1",
+  "kind": "network-node",
+  "nodeKind": "other",
+  "title": "Pinning service",
+  "waitWords": "your pinning service",
+  "description": "Ask the pinning service the person chose to keep a published folder, let it go and say what it holds, and set the connection up. The browser alone asks the first two groups: a site's ask for them is answered as for a code nothing defines. A page that holds the setup group sets the connection up, reads it and forgets it.",
+  "groups": {
+    "read": {
+      "words": "Read which pinning service is set and what it holds of a folder",
+      "risk": 2,
+      "section": "read",
+      "learns": "which folders the browser asks about, by content id",
+      "privacy": "the folders a site published, which the service sees when it is asked to keep them",
+      "browserOnly": true
+    },
+    "keep": {
+      "words": "Ask the pinning service to keep a published folder, or to let it go",
+      "risk": 4,
+      "section": "write",
+      "learns": "the content id of a folder the person published and where it can be fetched from, only after the person said yes to publishing it",
+      "privacy": "the folders published from this computer",
+      "browserOnly": true
+    },
+    "setup": {
+      "words": "Connect the pinning service your published sites are kept at, see which one it is, or forget it",
+      "risk": 7,
+      "section": "write",
+      "learns": "the address of the service and the token it is connected with, which it keeps sealed with its own secret",
+      "privacy": "which pinning service your published sites are kept at"
+    }
+  },
+  "functions": {
+    "name": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "string",
+          "maxLength": 253
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "states": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cids",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 200
+            },
+            "maxItems": 256
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "maxItems": 256,
+        "items": {
+          "kind": "object",
+          "fields": {
+            "cid": {
+              "kind": "string",
+              "maxLength": 200
+            },
+            "state": {
+              "kind": "enum",
+              "values": [
+                "none",
+                "queued",
+                "pinning",
+                "pinned",
+                "failed",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "kind": "string",
+              "maxLength": 200
+            }
+          },
+          "optional": [
+            "reason"
+          ]
+        }
+      },
+      "deadlineMs": 45000,
+      "effect": "network"
+    },
+    "keep": {
+      "group": "keep",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "origins",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 512
+            },
+            "maxItems": 32
+          }
+        }
+      ],
+      "result": {
+        "kind": "enum",
+        "values": [
+          "asked",
+          "already-held",
+          "different-content",
+          "no-service",
+          "token",
+          "funds",
+          "refused",
+          "rate",
+          "server",
+          "network",
+          "timeout",
+          "shape",
+          "redirect",
+          "local-address"
+        ]
+      },
+      "deadlineMs": 45000,
+      "effect": "network"
+    },
+    "release": {
+      "group": "keep",
+      "args": [
+        {
+          "name": "cids",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 200
+            },
+            "maxItems": 256
+          }
+        }
+      ],
+      "result": {
+        "kind": "enum",
+        "values": [
+          "released",
+          "nothing-held",
+          "no-service",
+          "token",
+          "funds",
+          "refused",
+          "rate",
+          "server",
+          "network",
+          "timeout",
+          "shape",
+          "redirect",
+          "local-address"
+        ]
+      },
+      "deadlineMs": 55000,
+      "effect": "network"
+    },
+    "view": {
+      "group": "setup",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "set": {
+            "kind": "boolean"
+          },
+          "host": {
+            "kind": "string",
+            "maxLength": 253
+          },
+          "gatewayHost": {
+            "kind": "string",
+            "maxLength": 253
+          },
+          "persistent": {
+            "kind": "boolean"
+          }
+        },
+        "optional": [
+          "host",
+          "gatewayHost"
+        ]
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "connect": {
+      "group": "setup",
+      "args": [
+        {
+          "name": "input",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "url": {
+                "kind": "string",
+                "maxLength": 2048
+              },
+              "gateway": {
+                "kind": "string",
+                "maxLength": 2048
+              },
+              "token": {
+                "kind": "string",
+                "maxLength": 4096
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "outcome": {
+            "kind": "enum",
+            "values": [
+              "kept",
+              "forgotten",
+              "bad-address",
+              "bad-token",
+              "bad-gateway",
+              "not-kept",
+              "token",
+              "funds",
+              "refused",
+              "rate",
+              "server",
+              "network",
+              "timeout",
+              "shape",
+              "redirect",
+              "local-address"
+            ]
+          },
+          "field": {
+            "kind": "enum",
+            "values": [
+              "address",
+              "gateway",
+              "token",
+              "service"
+            ]
+          },
+          "reason": {
+            "kind": "string",
+            "maxLength": 300
+          },
+          "view": {
+            "kind": "object",
+            "fields": {
+              "set": {
+                "kind": "boolean"
+              },
+              "host": {
+                "kind": "string",
+                "maxLength": 253
+              },
+              "gatewayHost": {
+                "kind": "string",
+                "maxLength": 253
+              },
+              "persistent": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "host",
+              "gatewayHost"
+            ]
+          }
+        },
+        "optional": [
+          "field",
+          "reason",
+          "view"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "forget": {
+      "group": "setup",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "outcome": {
+            "kind": "enum",
+            "values": [
+              "kept",
+              "forgotten",
+              "bad-address",
+              "bad-token",
+              "bad-gateway",
+              "not-kept",
+              "token",
+              "funds",
+              "refused",
+              "rate",
+              "server",
+              "network",
+              "timeout",
+              "shape",
+              "redirect",
+              "local-address"
+            ]
+          },
+          "field": {
+            "kind": "enum",
+            "values": [
+              "address",
+              "gateway",
+              "token",
+              "service"
+            ]
+          },
+          "reason": {
+            "kind": "string",
+            "maxLength": 300
+          },
+          "view": {
+            "kind": "object",
+            "fields": {
+              "set": {
+                "kind": "boolean"
+              },
+              "host": {
+                "kind": "string",
+                "maxLength": 253
+              },
+              "gatewayHost": {
+                "kind": "string",
+                "maxLength": 253
+              },
+              "persistent": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "host",
+              "gatewayHost"
+            ]
+          }
+        },
+        "optional": [
+          "field",
+          "reason",
+          "view"
+        ]
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "A content id is read as the canonical CIDv1. name answers the host of the service set now, or null when none is set. states answers, for each content id asked in the order asked, what the service holds of the folder: none (no pin, or no service), queued, pinning, pinned (listed as pinned for exactly that content id and, when the person gave the service's gateway, the gateway serves the folder's first block and it hashes to the content id), failed (with the service's own reason, cut to plain text) and unknown (the service answered about another content id, could not be read, or too many folders were asked at once). keep asks the service to keep a folder and says only how that ended: asked, already-held, different-content, no-service, or the kind of failure. release asks the service to let go of the pins the browser made of each folder and never of one the person made at the service: released when any was removed, nothing-held when the service listed none of the browser's, no-service, or the first failure; which folders another site still keeps is the browser's to say before it asks. view, connect and forget read, set up and take away the one connection; the token is in no answer. A request the service refuses or answers with what is not the Pinning Service API is told by a kind of failure and never by the service's own words. The browser alone asks read and keep; a page may ask setup when the person allowed it, and no answer carries the token.",
+    "vectors": [
+      {
+        "fn": "keep",
+        "args": [
+          "not a content id",
+          []
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "release",
+        "args": [
+          [
+            "not a content id"
+          ]
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

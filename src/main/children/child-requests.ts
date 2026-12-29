@@ -4,6 +4,8 @@
 import { net, session as electronSession } from 'electron'
 import type { Session } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
+import { parsePattern } from '../../broker/policy/connect-patterns.js'
+import { checkConnectSecure } from '../../broker/policy/connect-secure.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { servingHandlerFor } from '../../loader/electron/app-partitions.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
@@ -18,44 +20,55 @@ export type AnswerChild = (request: Request) => Promise<Response>
 export interface ChildRoutes {
   /** The session of the profile of `tunnel` the website at `origin` runs in, held until it leaves by that tunnel. */
   readonly profileSession: (tunnel: TunnelKind, origin: string) => Session
-  /** Whether the traffic of `origin` is routed with no profile: the default session is then on the browser's tunnel. */
-  readonly isRouted: (origin: string) => boolean
 }
 
-/** Whether a page would send its cookies with the request: to its own origin, or for a request that names no other as its maker. */
-function withCookies (request: Request): boolean {
-  const maker = request.headers.get('origin')
-  return maker === null || maker === new URL(request.url).origin
+/** Cookies go to the child's own origin alone, and not when the request asks for none. */
+function credentialsFor (request: Request, origin: string): 'include' | 'omit' {
+  return new URL(request.url).origin === origin && request.credentials !== 'omit' ? 'include' : 'omit'
 }
 
 /**
- * `request` made in `target`, which a tunnel's front carries. `Session.fetch` cannot sign in to a front, so it is made with
- * `net.request`; what a child sends is read whole first, as `Session.fetch` does.
+ * `request` made in `target`, which a tunnel's front may carry. `Session.fetch` cannot sign in to a front, so it is made with
+ * `net.request`; what a child sends is read whole first, as `Session.fetch` does. A redirect goes back to the child, which
+ * asks for the new address here again, so it is judged like any other.
  */
-async function throughFront (target: Session, request: Request): Promise<Response> {
-  const send = createRequestFetch({ net, session: target, answer: answerRouteChallenge, credentials: withCookies(request) ? 'include' : 'omit' })
+async function inSession (target: Session, origin: string, request: Request): Promise<Response> {
+  const send = createRequestFetch({ net, session: target, answer: answerRouteChallenge, credentials: credentialsFor(request, origin) })
   const body = request.body === null ? undefined : await request.arrayBuffer()
-  return await send(request.url, { method: request.method, headers: request.headers, redirect: request.redirect, cache: request.cache, signal: request.signal, ...(body === undefined ? {} : { body }) })
+  return await send(request.url, { method: request.method, headers: request.headers, redirect: 'manual', cache: request.cache, signal: request.signal, ...(body === undefined ? {} : { body }) })
+}
+
+/** Whether a grant of `origin` names the host of `url`, so its page may connect there: `http` only under `tcp.connect`. A `*` grant names no host. */
+async function namesHost (broker: Broker, origin: string, url: URL): Promise<boolean> {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  const capabilities = url.protocol === 'https:' ? ['tcp.connect', 'https.connect'] : ['tcp.connect']
+  const grants = await broker.app.grants(origin)
+  const named = grants.filter((grant) => capabilities.includes(grant.capability))
+    .flatMap((grant) => grant.patterns)
+    .filter((pattern) => parsePattern(pattern)?.host !== '*')
+  const port = url.port === '' ? (url.protocol === 'https:' ? 443 : 80) : Number(url.port)
+  return checkConnectSecure(named, url.hostname.replace(/^\[|\]$/g, ''), port).allowed
 }
 
 /**
  * The answers for the children of the page of `origin` that leaves by `way`.
  *
- * An app the shell serves has a partition whose handler gates a third party by the app's own grants; the default session has no
- * such handler, so a request sent there would reach any host. A page in a tunnel's profile gets the same two answers, the site's
- * own files and the granted third party, with the tunnel as the way out.
+ * A child is not held to CORS here, so a third party is reached only under the site's own grants, with no cookies. A served
+ * app's partition does that itself. Any other page's child reaches a host a grant names by the page's own way, and every
+ * other host through the check a served app's requests pass.
  */
 export function childRequestsFor (origin: string, way: PageWay, broker: Broker, routes: ChildRoutes): AnswerChild {
   if (way === 'unknown') throw new Error('nothing says how this page leaves, so no child is started for it')
   const served = isOriginServedFromCacheSync(origin)
-  if (way === 'own') {
-    if (served) return async (request) => await electronSession.fromPartition(partitionFor(origin)).fetch(request)
-    return async (request) => routes.isRouted(origin) ? await throughFront(electronSession.defaultSession, request) : await electronSession.defaultSession.fetch(request)
-  }
-  if (!served) return async (request) => await throughFront(routes.profileSession(way, origin), request)
-  const reach = reachOnlyHandlerFor(broker, origin, way)
+  if (way === 'own' && served) return async (request) => await electronSession.fromPartition(partitionFor(origin)).fetch(request)
+  const reach = reachOnlyHandlerFor(broker, origin, way === 'own' ? undefined : way)
+  const target = (): Session => way === 'own' ? electronSession.defaultSession : routes.profileSession(way, origin)
   return async (request) => {
-    if (new URL(request.url).origin !== origin) return await reach(request)
+    const url = new URL(request.url)
+    if (url.origin !== origin) {
+      return !served && await namesHost(broker, origin, url) ? await inSession(target(), origin, request) : await reach(request)
+    }
+    if (!served) return await inSession(target(), origin, request)
     const own = servingHandlerFor(origin)
     if (own === undefined) throw new Error('this website is no longer served')
     return await own(request)

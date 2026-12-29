@@ -28,7 +28,7 @@ that is not Ethereum mainnet is dropped with a sentence saying so.
 
 **The choice is three settings under Settings > Web3**: which servers (Orivon's or the person's), up to four execution
 addresses and one beacon address. Each address is checked when it is typed and again when it is saved, by one rule
-(`light-client/server-address.ts`), and refused with a reason that never repeats it. A saved address shows masked in the
+(`src/protocols/servers/server-address.ts`), and refused with a reason that never repeats it. A saved address shows masked in the
 list. A private window held to Nym starts on Orivon's servers with both lists empty, so a key is not copied into a window whose
 point is that nothing of the person is. The secret-scrub registry (`diagnostics/secret-scrub.ts`) is told each part of the
 saved addresses and applied where a log line, a crash record and a report are made.

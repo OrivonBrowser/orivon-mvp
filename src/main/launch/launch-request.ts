@@ -4,7 +4,7 @@
 import { sanitizeLocalFileUrl } from '../browsing/local-file-input.js'
 import { NEW_PRIVATE_WINDOW_FLAG, NEW_WINDOW_FLAG, switchesOf, urlsFromArgv } from './launch-context.js'
 import { addressesFromOperands } from './local-operand.js'
-import { orivonLinkAddresses } from './orivon-link.js'
+import { handedLinkAddresses } from './orivon-link.js'
 import type { PathKind } from './local-operand.js'
 
 /** `open` only focuses the window in use, with the addresses in it; `window` and `private` open a new one. */
@@ -85,7 +85,10 @@ export function readLaunchRequest (data: unknown, argv: readonly string[]): Laun
   const kind = record?.['kind']
   const urls = record?.['urls']
   if (record?.['orivonLaunch'] !== 1 || !KINDS.includes(kind as LaunchKind) || !isAddressList(urls)) {
-    return { kind: 'open', urls: argv.flatMap((argument) => [...urlsFromArgv([argument]), ...orivonLinkAddresses([argument])]).slice(0, MAX_ADDRESSES) }
+    return { kind: 'open', urls: argv.flatMap((argument) => [...urlsFromArgv([argument]), ...handedLinkAddresses([argument])]).slice(0, MAX_ADDRESSES) }
   }
-  return { kind: kind as LaunchKind, urls: urls.map((url) => new URL(url).toString()) }
+  // The start that handed the request over has no name resolver and no claimed scheme loaded, so it read no `orivon:` link of a name or of a claimed scheme: the links of its command line are read here, by the browser that holds them, and an address both read opens once.
+  const handed = urls.map((url) => new URL(url).toString())
+  const links = argv.flatMap((argument) => handedLinkAddresses([argument]))
+  return { kind: kind as LaunchKind, urls: [...new Set([...handed, ...links])].slice(0, MAX_ADDRESSES) }
 }

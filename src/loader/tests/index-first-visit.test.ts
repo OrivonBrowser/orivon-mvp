@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
 import { PAGE_QUIET_MS } from '../fetch/page-reads.js'
@@ -7,6 +7,7 @@ import type { LiveBundle } from '../serve/live-serve.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { leafOf } from '../leaf-hash.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
+import { routeDomains, routeNothing } from '../../protocols/tests/name-router.test-helpers.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 import type { RouteSpec } from './test-helpers.js'
 
@@ -39,7 +40,7 @@ function loaderOver (fetch: Fetch, onInstalled?: (origin: string) => Promise<voi
     now: () => 1_700_000_000_000,
     resolve: PUBLIC_RESOLVER,
     ...(onInstalled === undefined ? {} : { onInstalled }),
-    ...(content ? { contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }) } : {})
+    ...(content ? { contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }) } : {})
   })
 }
 
@@ -262,7 +263,7 @@ describe('Loader.serveLive', () => {
   it('hands the shell what the page of an app needs to run before its files are pinned, and ends it on request', async () => {
     const served = vi.fn(async () => {})
     const ended = vi.fn(async () => {})
-    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }), serveLive: served, endLive: ended })
+    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }), serveLive: served, endLive: ended })
     const read = await loader.readManifest(ORIGIN)
     if (read.kind !== 'app') throw new Error('expected an app')
     const hooks = { onBadData: vi.fn(), fresh: vi.fn(), adopt: vi.fn(), onServed: vi.fn() }
@@ -281,6 +282,22 @@ describe('Loader.serveLive', () => {
 })
 
 describe('Loader.serveLive, for where the files come from', () => {
+  it('asks for an ordinary site\'s address again after a look-up that failed, and keeps a passing answer', async () => {
+    let looks = 0
+    const served = vi.fn(async (_bundle: unknown) => {})
+    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: async (host) => { looks++; if (looks === 2) throw new Error('offline'); return await PUBLIC_RESOLVER(host) }, serveLive: served })
+    const read = await loader.readManifest(ORIGIN)
+    if (read.kind !== 'app') throw new Error('no app')
+    looks = 1
+    await loader.serveLive(read, undefined, { onBadData: () => {} })
+    const bundle = served.mock.calls[0]?.[0] as { fetchNetwork: (url: string, init: { method: string, headers: Record<string, string>, signal: AbortSignal }) => Promise<{ status: number }> }
+    const ask = async (): Promise<number> => (await bundle.fetchNetwork(`${ORIGIN}/app.js`, { method: 'GET', headers: {}, signal: new AbortController().signal })).status
+    await expect(ask()).rejects.toThrow('could not resolve')
+    expect(await ask()).toBe(200)
+    expect(await ask()).toBe(200)
+    expect(looks).toBe(3)
+  })
+
   it('gives an app on an ordinary site a way to fetch its own files from main, through the install guard, and an app a verifier serves none', async () => {
     const served = vi.fn(async (_bundle: unknown) => {})
     const seen: string[] = []
@@ -304,12 +321,28 @@ describe('Loader.serveLive, for where the files come from', () => {
   })
 })
 
+describe('Loader.discardFetched', () => {
+  it('ends the staging area of a fetched result nobody installs', async () => {
+    const storage = memoryStorage()
+    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER })
+    const read = await loader.readManifest(ORIGIN)
+    if (read.kind !== 'app') throw new Error('expected an app')
+    const fetched = await loader.fetchForInstall(read, ORIGIN)
+    if (!fetched.ok) throw new Error(fetched.reason)
+    const area = fetched.entries[0]?.staged.split('/')[0] ?? ''
+    expect(storage.staged.size).toBeGreaterThan(0)
+    await loader.discardFetched(ORIGIN, fetched.entries)
+    expect(storage.clearStaging).toHaveBeenCalledWith(ORIGIN, area)
+    expect(storage.staged.size).toBe(0)
+  })
+})
+
 describe('the consent that outlives a restart', () => {
   const declaration = { bundleHash: `sha256:${'a'.repeat(64)}`, leaves: [{ path: '/index.html', leaf: `sha256:${'b'.repeat(64)}` }] }
 
   async function consented (): Promise<{ loader: ReturnType<typeof createLoader>, storage: ReturnType<typeof memoryStorage>, read: Extract<Awaited<ReturnType<ReturnType<typeof createLoader>['readManifest']>>, { kind: 'app' }> }> {
     const storage = memoryStorage()
-    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ cid: CID, via: 'ipns-key' as const, pointersVerified: true }) })
+    const loader = createLoader({ fetch: stubFetch(routes()), storage, now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER, contentAddress: async () => ({ identity: `cid:${CID}`, type: 'ipfs', via: 'key' as const, pointersVerified: true }) })
     const read = await loader.readManifest(ORIGIN)
     if (read.kind !== 'app') throw new Error('expected an app')
     return { loader, storage, read }
@@ -353,12 +386,16 @@ describe('the consent that outlives a restart', () => {
   it('drops a record whose pin was written by another path before the consent was cleared', async () => {
     const { loader, storage, read } = await consented()
     await loader.rememberConsent(read, declaration)
-    await storage.writePin(ORIGIN, { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'c'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'d'.repeat(64)}` }], version: '1.0.0', pinnedAt: 0, content: { cid: CID, via: 'ipns-key', pointersVerified: true } })
+    await storage.writePin(ORIGIN, { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'c'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'d'.repeat(64)}` }], version: '1.0.0', pinnedAt: 0, content: { identity: `cid:${CID}`, type: 'ipfs', via: 'key', pointersVerified: true } })
     expect(await loader.pendingConsents()).toEqual([])
   })
 })
 
 describe('Loader.fetchForInstall beside the page', () => {
+  // `.eth` is a name of the verifier only while the name router puts it on the integration path, as a run with a name resolver on for it has it.
+  beforeEach(() => { routeDomains('eth') })
+  afterEach(() => { routeNothing() })
+
   const NAMED = 'https://app.eth'
   const files = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}.js`)
 

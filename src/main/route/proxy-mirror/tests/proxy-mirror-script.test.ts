@@ -3,6 +3,7 @@
 // their own.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
 import { ANSWER_EVERY_MS, createProxyMirror, READ_EVERY_MS, SCRIPT_EVERY_MS, SCRIPT_RECHECK_MS } from '../proxy-mirror.js'
 import type { ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
@@ -147,8 +148,8 @@ function copied (mirror: ProxyMirror, url: string, world: World): string {
   return answerOf(runPac(sourceOf(config), helpers(world)), url)
 }
 
-beforeEach(() => { vi.useFakeTimers(); wrapped.count = 0 })
-afterEach(() => { vi.useRealTimers() })
+beforeEach(() => { vi.useFakeTimers(); wrapped.count = 0; NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }]) })
+afterEach(() => { vi.useRealTimers(); NAME_ROUTER.setGroups([]) })
 
 describe('a proxy script the system names', () => {
   it('is fetched, wrapped and copied once the wrapped copy answers as Chromium\'s session does, tried on the check session first', async () => {
@@ -187,23 +188,23 @@ describe('a proxy script the system names', () => {
     mirror.stop()
   })
 
-  it('answers DIRECT for the names the verifier serves though the script sends them to a proxy', async () => {
+  it('gives the script\'s own answer for every name, a name the verifier serves too: a session set to the copy holds such a name before the copy is asked', async () => {
     const { mirror, world } = setup()
     await mirror.start()
     expect(answerOf(world.chromium, 'https://vitalik.eth/')).toBe('PROXY proxy.test:3128')
-    for (const url of ['https://vitalik.eth/', 'https://vitalik.eth./', 'https://VITALIK.ETH/', 'http://x.orivon/']) expect(copied(mirror, url, world)).toBe('DIRECT')
+    for (const url of ['https://vitalik.eth/', 'https://vitalik.eth./', 'https://VITALIK.ETH/', 'http://x.orivon/']) expect(copied(mirror, url, world)).toBe('PROXY proxy.test:3128')
     mirror.stop()
   })
 
   it.each([
     ['assigns its function to this', 'this.FindProxyForURL = function () { return "PROXY proxy.test:3128" }'],
     ['replaces the string methods', `String.prototype.endsWith = function () { return false }; String.prototype.slice = function () { return '' }; ${FIRST}`]
-  ])('is copied, and the names the verifier serves still go direct, when it %s', async (_, text) => {
+  ])('is copied, and the script still answers for every name, when it %s', async (_, text) => {
     const { mirror, world } = setup({ [ADDRESS]: text })
     await mirror.start()
     expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
     expect(copied(mirror, 'https://ordinary.test/', world)).toBe('PROXY proxy.test:3128')
-    expect(copied(mirror, 'https://vitalik.eth/', world)).toBe('DIRECT')
+    expect(copied(mirror, 'https://vitalik.eth/', world)).toBe('PROXY proxy.test:3128')
     expect(world.fetches).toEqual([ADDRESS])
     mirror.stop()
   })
@@ -469,6 +470,26 @@ describe('the copy made of a script', () => {
     await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
     expect(wrapped.count).toBe(2)
     expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+    mirror.stop()
+  })
+})
+
+describe('a name resolver installed while the browser runs', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  /** Every spelling of a name under `suffix` that Chromium hands a script. */
+  const namesUnder = (suffix: string): string[] => [`https://name.${suffix}/`, `https://name.${suffix}./`, `https://NAME.${suffix.toUpperCase()}/`]
+
+  it('leaves the copy giving the system\'s own answer for every name, whichever groups come and go: a name on the integration path is held by the fence before the copy is asked, never answered DIRECT by it', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    for (const domains of [['fixturens'], ['fixturens', 'otherns'], ['otherns'], []]) {
+      NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }, ...domains.map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] }))])
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
+      expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+      for (const suffix of ['eth', 'orivon', ...domains]) for (const url of namesUnder(suffix)) expect(copied(mirror, url, world), `${url} after installing for ${JSON.stringify(domains)}`).toBe('PROXY proxy.test:3128')
+    }
     mirror.stop()
   })
 })

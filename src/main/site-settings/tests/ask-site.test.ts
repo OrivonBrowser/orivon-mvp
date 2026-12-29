@@ -8,7 +8,11 @@ import { crossingAnchor, promptAnchor, promptAnchorReport, TOOLBAR_OVERLAP } fro
 
 class FakeTab extends EventEmitter {
   constructor (public url = 'https://meet.example/room') { super() }
-  getURL (): string { return this.url }
+  /** An address the tab is still loading: what `getURL()` reads until the document commits. */
+  loading: string | undefined
+  getURL (): string { return this.loading ?? this.url }
+  isDestroyed (): boolean { return false }
+  get mainFrame (): { url: string, origin: string } { return { url: this.url, origin: new URL(this.url).origin } }
 }
 
 function rig (active = 't1') {
@@ -43,6 +47,13 @@ describe('askSite', () => {
     held?.settle('allow')
     expect(await answer).toBe('allow')
     expect(pendingAsk(payload.id)).toBeUndefined()
+  })
+
+  it('names the site of the document the tab holds, not of an address it is still loading', () => {
+    const { ask, shows, contents, tab } = rig()
+    tab.loading = 'https://next.example/'
+    void ask(['camera'], contents)
+    expect(pendingAsk(idOf(shows))?.origin).toBe('https://meet.example')
   })
 
   it('holds whether granting also turns a setting on, for the question to say so', () => {
@@ -81,6 +92,15 @@ describe('askSite', () => {
     expect(closes).toEqual([SITE_PROMPT_OVERLAY])
     expect(pendingAsk(idOf(shows))).toBeUndefined()
     expect(tab.listenerCount('did-navigate')).toBe(0)
+  })
+
+  it('answers dismiss when an error page takes the page\'s place', async () => {
+    const { ask, tab, contents } = rig()
+    const answer = ask(['location'], contents)
+    Object.assign(tab, { getURL: () => 'https://gone.example/' })
+    tab.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(await answer).toBe('dismiss')
+    expect(tab.listenerCount('did-fail-provisional-load')).toBe(0)
   })
 
   it('answers dismiss when the tab closes', async () => {
@@ -153,6 +173,18 @@ describe('offering a restart', () => {
     expect(run).toHaveBeenCalledTimes(1)
     // It is not a question: nothing is held under that id as one.
     expect(pendingAsk(payload.id)).toBeUndefined()
+  })
+
+  it('is for the site of the page that is there, not of an address still loading', () => {
+    const { offer, tab, shows, contents, closes } = offerRig()
+    tab.loading = 'https://elsewhere.example/'
+    offer(contents, { reopens: 'site', run: () => {} })
+    expect(shows).toHaveLength(1)
+    // That load is given up, and a page of the same site commits: the offer stays.
+    tab.loading = undefined
+    tab.emit('did-navigate')
+    expect(closes).toEqual([])
+    expect(restartOfferOpen(contents)).toBe(true)
   })
 
   it.each(['session', 'site', 'none'] as const)('holds what the start brings back (%s), for the view and the restart to agree', (reopens) => {

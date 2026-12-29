@@ -1,18 +1,13 @@
 import type { SiteRoute } from '../../main/permissions/site-info.js'
-import type { NymState } from '../../main/route/nym-status.js'
-import { nymRouteLine } from '../pages/shared/nym-words.js'
 
 // The words the tunnels page says for an origin the person routed through their tunnel, and when the tunnel is not
-// answering. Composed here, never from anything an app wrote.
+// answering. Composed here, never from anything a site wrote. A Web3site kept offline and a website read alike: both are a site.
 
-/** Whose traffic the line is about: an installed app, a website, a tab (every website opened in it) or the whole browser. */
-export type RouteSubject = 'app' | 'site' | 'tab' | 'browser'
+/** Whose traffic the line is about: a site, a tab (every website opened in it) or the whole browser. */
+export type RouteSubject = 'site' | 'tab' | 'browser'
 
-export function routeLineWords (route: SiteRoute, subject: RouteSubject = 'app', nym?: NymState): string {
-  const noun = subject
+export function routeLineWords (route: SiteRoute, noun: RouteSubject = 'site'): string {
   if (route === 'moving') return `This ${noun} is not on your tunnel yet, so its traffic is stopped. If this stays, reload the page.`
-  // Through Nym the line also says what Nym is doing.
-  if (nym !== undefined && route !== 'no-proxy') return nymRouteLine(route, nym, noun)
   switch (route) {
     case 'down': return `Your tunnel is not answering, so this ${noun}'s traffic is stopped.`
     case 'no-proxy': return `No tunnel is set, so this ${noun}'s traffic is stopped.`

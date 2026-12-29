@@ -6,7 +6,7 @@
 // The event's name (`rename` or `change`) is held to Node's only where all three systems give the same.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-node-fs-picked.test.ts
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -45,7 +45,7 @@ beforeAll(async () => {
   await stubNativeDialogs(app, { open: [root] })
   const shim = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
   const files = {
-    '/index.html': new TextEncoder().encode(`<!doctype html><title>${TITLE}</title><body><button id="pick">pick</button><script src="/app.js"></script></body>`),
+    '/index.html': new TextEncoder().encode(`<!doctype html><title>${TITLE}</title><body><button id="pick">pick</button><button id="again">again</button><script src="/app.js"></script></body>`),
     '/app.js': await entry('./node-fs-picked-entry.ts', 'iife'),
     '/thread.js': await entry('./node-fs-picked-thread.ts'),
     '/child.js': await entry('./node-fs-picked-fork.ts'),
@@ -150,6 +150,20 @@ it('[app:node-fs-rename-under-an-open-file] an open file goes on reading and wri
     expect(['ok', 'EPERM', 'EACCES', 'EBUSY'], place).toContain(seen.file['rename'])
     expect(seen.file, place).toMatchObject({ read: 'bb', write: 'ok', again: 'zz', final: seen.file['rename'] === 'ok' ? 'aaaa' : 'zz' })
   }
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:node-fs-picked-editor-save] an append, a save by rename and rmdirSync in a picked folder reach the disk, and a file opened to read refuses a write', async () => {
+  expect(await probe('editorSave')).toEqual({ refused: 'EBADF' })
+  await expect.poll(() => readdirSync(join(root, 'save')).sort(), SOON).toEqual(['doc.txt', 'log.txt'])
+  expect(readFileSync(join(root, 'save/log.txt'), 'utf8')).toBe('one\ntwo\n')
+  expect(readFileSync(join(root, 'save/doc.txt'), 'utf8')).toBe('saved')
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:node-fs-two-picks-of-one-folder] a copy of a file onto itself by the paths of two picks of one folder leaves it whole', async () => {
+  await view.click('#again')
+  await view.waitForFunction(() => (window as unknown as { probe: { second: () => string } }).probe.second() !== '')
+  expect(await probe('copyBetweenPicks')).toBe('saved')
+  expect(readFileSync(join(root, 'save/doc.txt'), 'utf8')).toBe('saved')
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:node-fs-picked-watch-ends-when-the-pick-is-taken-back] taking the pick back in the site popup ends its watches with an error', async () => {

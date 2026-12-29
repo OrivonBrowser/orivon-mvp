@@ -147,6 +147,15 @@ async function stop (child: ChildProcess): Promise<void> {
 }
 
 describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
+  it.skipIf(!hasTool('python3'))('reads the release list with no module from the folder it is run in', () => {
+    publish([withImage('v0.0.1')])
+    const here = join(root, 'here')
+    mkdirSync(here)
+    writeFileSync(join(here, 'json.py'), 'raise SystemExit("a json.py of this folder was loaded")\n')
+    const { status, out } = run(['--no-launch'], {}, here)
+    expect(status, out).toBe(0)
+  })
+
   it('installs the newest full release over any newer pre-release, by version', () => {
     publish([
       withImage('v0.2.0-rc.1'),
@@ -440,6 +449,31 @@ describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
     expect(install([withImage('v0.0.11-rc.1'), { ...withImage('v0.0.10'), prerelease: false }, { ...withImage('v0.0.9'), prerelease: false }])).toBe('# 0.0.10')
   })
 
+  describe('a system where Orivon will run without its sandbox', () => {
+    // electron-builder's AppRun adds --no-sandbox where `unshare -Ur true` does not succeed.
+    const unshareExits = (code: number): void => {
+      writeFileSync(join(toolDir, 'unshare'), `#!/bin/sh\nexit ${String(code)}\n`)
+      chmodSync(join(toolDir, 'unshare'), 0o755)
+    }
+
+    it('says so, and names the package that keeps it on', () => {
+      publish([withImage('v0.0.8')])
+      unshareExits(1)
+      const { status, out } = run(['--no-launch'])
+      expect(status, out).toBe(0)
+      expect(out).toContain('sandbox OFF')
+      expect(out).toContain('.deb')
+    })
+
+    it('says nothing of it where a program can make a user namespace', () => {
+      publish([withImage('v0.0.8')])
+      unshareExits(0)
+      const { status, out } = run(['--no-launch'])
+      expect(status, out).toBe(0)
+      expect(out).not.toContain('sandbox')
+    })
+  })
+
   describe('a system that lacks a library the program links', () => {
     const lddSaying = (text: string): void => {
       writeFileSync(join(toolDir, 'ldd'), `#!/bin/sh\nprintf '%s\\n' ${text}\n`)
@@ -554,6 +588,15 @@ describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
 
     it('runs the unpacked app\'s AppRun with the arguments it was given, and needs neither FUSE nor the AppImage', () => {
       expect(start('https://example.test/', '--new-window')).toBe('https://example.test/ --new-window')
+    })
+
+    it('hands AppRun none of the variables of an AppImage it was started from, or AppRun would look for Orivon in that one', () => {
+      publish([withImage('v0.0.8')])
+      expect(run(['--no-launch']).status).toBe(0)
+      writeFileSync(join(app(), 'AppRun'), '#!/bin/sh\necho "${APPDIR-none} ${APPIMAGE-none} ${ARGV0-none} ${OWD-none} $@" > "$ORIVON_TEST_STARTED"\n')
+      const foreign = { APPDIR: '/tmp/.mount_other', APPIMAGE: '/opt/other.AppImage', ARGV0: 'other', OWD: '/tmp' }
+      expect(spawnSync(join(lib(), 'orivon'), ['--new-window'], { env: { ORIVON_TEST_STARTED: started, ...foreign } }).status).toBe(0)
+      expect(readFileSync(started, 'utf8').trim()).toBe('none none none none --new-window')
     })
 
     it('finds the app through a link to it, as ~/.local/bin/orivon is', () => {

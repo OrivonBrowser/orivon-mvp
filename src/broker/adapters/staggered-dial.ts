@@ -15,6 +15,8 @@ export interface RaceOptions<T> {
   readonly timeoutError: () => Error
   /** A failure the next address would share (a TLS handshake the server answered): it ends the race instead of starting another attempt. */
   readonly isFatal?: (error: unknown) => boolean
+  /** A failure that may pass once another attempt is over (the port it leaves from was taken): the address is tried again then. */
+  readonly retryAfterOthers?: (error: unknown) => boolean
   /** A failure to report when every address fails, whatever failed after it. */
   readonly preferred?: (error: unknown) => boolean
   /** Releases an attempt that connected after another had already won. */
@@ -35,6 +37,12 @@ export function interleaveFamilies (addresses: readonly string[]): string[] {
   return merged
 }
 
+/** Whether `address` failed because this computer has no IPv6 (none in its system, or no address of its own), which says nothing of the far end: what another address answered is the answer, such as a refusal, by which a caller knows that nothing listens. */
+function lacksIpv6 (address: string, error: unknown): boolean {
+  const { code, platformCode } = (error ?? {}) as { code?: unknown, platformCode?: unknown }
+  return address.includes(':') && [code, platformCode].some((said) => said === 'EAFNOSUPPORT' || said === 'EADDRNOTAVAIL')
+}
+
 /**
  * First attempt to succeed wins and every other is aborted. Each `attempt`
  * must reject once its signal aborts, or its promise is left pending.
@@ -44,13 +52,14 @@ export async function raceAddresses<T> (
   attempt: (address: string, signal: AbortSignal) => Promise<T>,
   options: RaceOptions<T>
 ): Promise<T> {
-  const { signal, deadlineMs, staggerMs, timeoutError, isFatal, preferred, discard } = options
+  const { signal, deadlineMs, staggerMs, timeoutError, isFatal, retryAfterOthers, preferred, discard } = options
   const revoked = (): Error => fail('revoked', 'the grant authorising this connection was withdrawn')
   if (signal.aborted) throw revoked()
 
   const queue = interleaveFamilies(addresses)
   return await new Promise<T>((resolve, reject) => {
     const running = new Set<AbortController>()
+    const setAside: string[] = []
     let settled = false
     let lastError: unknown
     let keptError: unknown
@@ -86,9 +95,12 @@ export async function raceAddresses<T> (
         (error: unknown) => {
           running.delete(controller)
           if (settled) return
-          lastError = error
+          if (lastError === undefined || !lacksIpv6(address, error)) lastError = error
           if (preferred?.(error) === true) keptError = error
           if (isFatal?.(error) === true) { abandon(error); return }
+          // With nothing else running there is nothing to wait for, so it is not tried again.
+          if (retryAfterOthers?.(error) === true && running.size > 0) { setAside.push(address); return }
+          queue.unshift(...setAside.splice(0))
           startNext()
         }
       )

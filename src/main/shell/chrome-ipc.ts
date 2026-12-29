@@ -70,6 +70,8 @@ export type ShellCommand =
    * position -- treated as a hint and clamped to the window in
    * panelBounds(), never trusted as a bounds to set directly. */
   | { type: 'openNetworks'; anchor: PanelAnchor }
+  /** Opens, or closes, the wallet popover under the toolbar's wallet button -- see ../wallet/wallet-popover.ts. Same `anchor` contract as `openNetworks`. */
+  | { type: 'openWallet'; anchor: PanelAnchor }
   /** Opens, or closes, the site-info popup under the address pill's shield
    * or key -- see ../permissions/site-info-panel.ts. Same `anchor`/`url` shape as
    * `openNetworks`; `page` is which icon was clicked (the shield opens
@@ -80,11 +82,9 @@ export type ShellCommand =
   /** A pointer went down on a toolbar button that opens a popup. Main stamps the moment with its own clock, so the click
    * that follows is judged against the press however long the button was held (./press-stamps.ts). */
   | { type: 'press'; button: PressButton }
-  /** The toolbar's menu button was hovered or focused: builds its (kept-warm)
-   * view ahead of the click that usually follows, so opening it costs no
-   * more than attaching an already-live view. Never fired at window
-   * construction -- see popover-view.ts's own doc on why. */
-  | { type: 'prewarmMenu' }
+  /** The pointer rests on that toolbar button, or the keyboard reached it: its popup is built ahead of the click that
+   * usually follows, off the screen. Never sent at window construction: a window carries no popup's renderer until then. */
+  | { type: 'prewarm'; button: PressButton }
   /** A call from the chrome that carries arguments, by name (./chrome-actions.ts): the payload is
    * the action's own to validate. */
   | { type: 'act'; name: string; payload?: unknown }
@@ -145,11 +145,12 @@ function isNonce (value: unknown): value is string {
 /** What the chrome's commands do that is the window's own business rather than the tab collection's. */
 export interface ShellActions {
   openNetworks: (anchor: PanelAnchor) => void
+  openWallet: (anchor: PanelAnchor) => void
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => void
   runCommand: (id: CommandId) => void
   openMenu: (anchor: PanelAnchor) => void
   press: (button: PressButton) => void
-  prewarmMenu: () => void
+  prewarm: (button: PressButton) => void
   act: (name: string, payload: unknown) => unknown
   beginTabDrag: (id: string) => void
   dragTab: (id: string, at: { x: number, y: number } | null) => void
@@ -235,9 +236,13 @@ export function registerShellIpc (
       case 'siteSummaryFor':
         return siteInfo.siteSummaryFor(command.url)
       case 'web3ScoreFor':
-        return siteInfo.siteTrustFor(command.url).then(web3Score)
+        // For the tab in front, whose document decides whether the Unprotected mark shows.
+        return siteInfo.siteTrustFor(command.url, tabs.activeWebContents()?.id).then(web3Score)
       case 'openNetworks':
         actions.openNetworks(command.anchor)
+        return
+      case 'openWallet':
+        actions.openWallet(command.anchor)
         return
       case 'openSiteInfo':
         actions.openSiteInfo(command.anchor, command.page, command.url)
@@ -248,8 +253,8 @@ export function registerShellIpc (
       case 'press':
         if (isPressButton(command.button)) actions.press(command.button)
         return
-      case 'prewarmMenu':
-        actions.prewarmMenu()
+      case 'prewarm':
+        if (isPressButton(command.button)) actions.prewarm(command.button)
         return
       case 'act':
         return actions.act(command.name, command.payload)

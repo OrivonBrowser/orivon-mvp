@@ -83,6 +83,15 @@ describe('parseMarker', () => {
   })
 })
 
+describe('parseMarker, the ends of integration hosts', () => {
+  it('reads the times a run wrote for hosts that ended with no record, beside the window system\'s end, and drops what is not a time', () => {
+    expect(parseMarker('{"sessionId":"s","pid":4,"startedAt":9,"hostEnds":[100,250]}')).toEqual({ sessionId: 's', pid: 4, startedAt: 9, hostEnds: [100, 250] })
+    expect(parseMarker('{"sessionId":"s","pid":4,"startedAt":9,"endedBy":"window-system","hostEnds":[100]}')).toEqual({ sessionId: 's', pid: 4, startedAt: 9, endedBy: 'window-system', hostEnds: [100] })
+    expect(parseMarker('{"sessionId":"s","pid":4,"startedAt":9,"hostEnds":[100,"250",null,{}]}')).toEqual({ sessionId: 's', pid: 4, startedAt: 9, hostEnds: [100] })
+    expect(parseMarker('{"sessionId":"s","pid":4,"startedAt":9,"hostEnds":"soon"}')).toEqual({ sessionId: 's', pid: 4, startedAt: 9 })
+  })
+})
+
 describe('parseMarker, the window system\'s end', () => {
   const ended = '{"sessionId":"s","pid":4,"startedAt":9,"endedBy":"window-system","stalls":{"over1s":2,"over5s":1,"longestMs":6200}}'
 

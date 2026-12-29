@@ -1,8 +1,7 @@
 // A GET/HEAD over https to an address pinned in advance, with TLS still
-// checked against the real hostname -- the DNS-tamper fallback's actual
-// egress (dns-fallback.ts): reached ONLY once a gateway has failed AND the
-// system resolver's answer for it disagreed with a DoH one, and only
-// through Electron's `net` failing first. `node:https`, not Electron's
+// checked against the real hostname -- the egress of a CCIP-Read request, a
+// record's file and an installed source's block when no proxy applies, at
+// the address a fence already checked. `node:https`, not Electron's
 // `net`: neither `net.fetch` nor `net.request` can pin a request to a
 // chosen address while keeping the real hostname for TLS SNI and the Host
 // header (confirmed against electron.d.ts, Electron 44 -- the same gap
@@ -10,9 +9,12 @@
 
 import { Agent, request as httpsRequest } from 'node:https'
 import type { RequestOptions } from 'node:https'
+import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { LookupAddress } from 'node:dns'
+import { isIP } from 'node:net'
 import { Readable } from 'node:stream'
+import type { SecureContext } from 'node:tls'
 import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 export type DirectFetch = (url: string, init: RequestInit | undefined, addresses: readonly string[]) => Promise<Response>
@@ -24,8 +26,6 @@ export interface DirectFetchOptions {
   readonly maxSocketsPerOrigin?: number
   /** How long the connection may carry no bytes, before or after the headers. */
   readonly idleTimeoutMs?: number
-  /** Off: each request has a connection of its own, for a network that lets only so much through on one. */
-  readonly keepAlive?: boolean
   /** Off by default: a GET/HEAD-only fetch never sends a body a caller did
    * not ask to send. A caller with a real POST need (CCIP-Read's form with
    * no `{data}` in its URL) opts in, and must pass `init.body` as a string. */
@@ -35,6 +35,11 @@ export interface DirectFetchOptions {
    * whose resolver contract can hand back a 3xx) opts in and gets the 3xx
    * response back, `location` header included, instead of a refusal. */
   readonly allowRedirect?: boolean
+  /** Off by default: a gateway is always https. A record that names a plain-http web server (the `http` row of the load order)
+   * opts in so its request is pinned to the address already checked, exactly as an https one is: `http:` on port 80 only. */
+  readonly allowHttp?: boolean
+  /** For a process whose default trust is Node's list alone (main): what to verify a server against, asked at each request; undefined keeps the default. */
+  readonly secureContext?: () => Promise<SecureContext | undefined>
 }
 
 /** The pinned address answered with a valid certificate for the name, and
@@ -54,15 +59,14 @@ const RESERVED_HEADERS = new Set(['host', 'connection', 'content-length', 'trans
  * "null body status" set, minus 101/103, which a client never receives). */
 export const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
-/** One keep-alive agent per origin, reused across calls -- never the
+/** One keep-alive agent per origin, reused across the calls of one fetch -- never the
  * global agent, which every OTHER Electron/Node consumer in this process
- * also draws from. */
-const agents = new Map<string, Agent>()
-
-function agentFor (origin: string, maxSockets: number): Agent {
+ * also draws from, and never another fetch's: a page holding slow streams on one
+ * server must not queue the record loads of other names behind its sockets. */
+function agentFor (agents: Map<string, HttpAgent>, origin: string, maxSockets: number): HttpAgent {
   let agent = agents.get(origin)
   if (agent === undefined) {
-    agent = new Agent({ keepAlive: true, maxSockets })
+    agent = origin.startsWith('https:') ? new Agent({ keepAlive: true, maxSockets }) : new HttpAgent({ keepAlive: true, maxSockets })
     agents.set(origin, agent)
   }
   return agent
@@ -187,6 +191,12 @@ export function pinnedLookup (hostname: string, addresses: readonly string[]): (
   }
 }
 
+/** What a connection for a URL's `hostname` is made to: an address literal without its brackets and with no TLS server name (RFC 6066 allows none), a name as both. */
+export function targetOf (hostname: string): { readonly hostname: string, readonly servername?: string } {
+  const bare = hostname.replace(/^\[|\]$/g, '')
+  return isIP(bare) === 0 ? { hostname: bare, servername: bare } : { hostname: bare }
+}
+
 /**
  * A direct connection to one of `addresses`, for `url`'s hostname and path
  * -- GET or HEAD only, unless `allowPost` opts a caller into a string-bodied
@@ -203,34 +213,41 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
   const fixture = options.fixture !== undefined
   const allowPost = options.allowPost ?? false
   const allowRedirect = options.allowRedirect ?? false
+  const allowHttp = options.allowHttp ?? false
+  const agents = new Map<string, HttpAgent>()
   return async (url, init, addresses) => {
     const parsed = new URL(url)
-    if (parsed.protocol !== 'https:') throw new Error(`direct fetch only reaches https, not ${parsed.protocol}`)
-    if (parsed.port !== '' && !fixture) throw new Error(`direct fetch only reaches port 443, not ${parsed.port}`)
+    const secure = parsed.protocol === 'https:'
+    if (!secure && !(allowHttp && parsed.protocol === 'http:')) throw new Error(`direct fetch only reaches https, not ${parsed.protocol}`)
+    const defaultPort = secure ? 443 : 80
+    if (parsed.port !== '' && !fixture) throw new Error(`direct fetch only reaches port ${String(defaultPort)}, not ${parsed.port}`)
     const method = (init?.method ?? 'GET').toUpperCase()
-    const allowed = allowPost ? 'GET/HEAD/OPTIONS/POST' : 'GET/HEAD/OPTIONS'
-    // OPTIONS is what a clock is read with (light-client/clock.ts).
-    if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
+    const allowed = allowPost ? 'GET/HEAD/POST' : 'GET/HEAD'
+    if (method !== 'GET' && method !== 'HEAD' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
     if (addresses.length === 0) throw new Error('direct fetch given no pinned address')
-    const refused = addresses.find((address) => !dialable(address, fixture))
+    const target = targetOf(parsed.hostname)
+    // A literal is dialled as it is, never looked up, so it is checked like any address.
+    const refused = [...addresses, ...(target.servername === undefined ? [target.hostname] : [])].find((address) => !dialable(address, fixture))
     if (refused !== undefined) throw new Error(`direct fetch refuses to dial ${refused}: not a canonical public unicast address`)
     const requestBody = method === 'POST' && typeof init?.body === 'string' ? init.body : undefined
     if (method === 'POST' && requestBody === undefined) throw new Error('direct fetch only sends a POST body given as a string')
 
+    const secureContext = secure && !fixture ? await options.secureContext?.() : undefined
     const requestOptions: RequestOptions = {
       method,
-      hostname: parsed.hostname,
-      servername: parsed.hostname,
-      port: parsed.port !== '' ? parsed.port : 443,
+      hostname: target.hostname,
+      ...(secure && target.servername !== undefined && { servername: target.servername }),
+      port: parsed.port !== '' ? parsed.port : defaultPort,
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),
       lookup: pinnedLookup(parsed.hostname, addresses),
-      agent: options.keepAlive === false ? false : agentFor(parsed.origin, maxSockets),
-      ca: options.fixture?.ca,
+      agent: agentFor(agents, parsed.origin, maxSockets),
+      ...(secure && { ca: options.fixture?.ca }),
+      ...(secureContext !== undefined && { secureContext }),
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }
 
-    return await sendNodeRequest({ request: httpsRequest, options: requestOptions, method, body: requestBody, hostname: parsed.hostname, idleTimeoutMs, allowRedirect, label: 'direct fetch' })
+    return await sendNodeRequest({ request: secure ? httpsRequest : httpRequest, options: requestOptions, method, body: requestBody, hostname: parsed.hostname, idleTimeoutMs, allowRedirect, label: 'direct fetch' })
   }
 }

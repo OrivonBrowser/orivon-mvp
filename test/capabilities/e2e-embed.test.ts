@@ -58,6 +58,21 @@ const PAGE_SCRIPT = `
 /** A site under a CSP that forbids inline and eval script: the page script must still run, and first. */
 function shownSite (label: string): Server {
   return createServer((req, res) => {
+    if (req.url === '/sw.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript' })
+      res.end("self.addEventListener('fetch', (e) => { if (e.request.mode === 'navigate') e.respondWith(new Response('<!doctype html><title>from the worker</title>', { headers: { 'content-type': 'text/html' } })) }); self.addEventListener('activate', (e) => e.waitUntil(clients.claim()))")
+      return
+    }
+    if (req.url === '/framed') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end(`<!doctype html><title>framed</title><iframe src="http://${HOST}:${OTHER_PORT}/"></iframe><input id="box">`)
+      return
+    }
+    if (req.url === '/objects') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end(`<!doctype html><title>objects</title><object data="/own-object"></object><object data="http://${HOST}:${OTHER_PORT}/object-document"></object><embed src="http://${HOST}:${OTHER_PORT}/embed-document" type="text/html">`)
+      return
+    }
     if (req.url === '/probe.js') {
       res.writeHead(200, { 'content-type': 'text/javascript' })
       res.end("document.title = 'probe:' + typeof window.orivonProbe + ':' + (window.orivonProbe ? window.orivonProbe.value : '-')")
@@ -128,7 +143,7 @@ interface WebviewLike extends HTMLElement {
 }
 
 it(
-  'an app tab shows a granted site in a <webview> in its own embed partition, its page script runs first under a strict CSP and ' +
+  '[app:webview-load-and-paste-are-bounded] an app tab shows a granted site in a <webview> in its own embed partition, its page script runs first under a strict CSP and ' +
   'talks to the element both ways, an ungranted site and a file: URL are refused, popups go nowhere, an ordinary tab\'s element ' +
   'is inert, and revoking the grant closes the shown page',
   async () => {
@@ -265,6 +280,59 @@ it(
         check('a file: URL is refused the same way', refused.fileUrl === 'rejected (net error) still-at:same', JSON.stringify(refused))
         check('the granted site loads again afterwards', refused.back === 'finished:probe:object:injected-first', JSON.stringify(refused))
 
+        // ---- (4b) what the element's own methods may carry, and a refused frame leaves the shown page open.
+        const carried = await evaluateRetrying(view, async () => {
+          const args = (window as unknown as { __orivonE2eArgs: E2eArgs }).__orivonE2eArgs
+          const el = (window as unknown as { __orivonE2eView: WebviewLike & { loadURL: (url: string, options?: unknown) => Promise<void> } }).__orivonE2eView
+          const attempt = async (url: string, options: unknown): Promise<string> => {
+            try { await el.loadURL(url, options); return 'loaded' } catch (error) { return String((error as { message?: string }).message).includes('loadURL:') ? 'refused' : 'failed' }
+          }
+          const file = await attempt(args.siteUrl, { postData: [{ type: 'file', filePath: '/etc/hostname', offset: 0, length: -1, modificationTime: 0 }] })
+          const outsideBase = await attempt('data:text/html,x', { baseURLForDataURL: args.otherUrl })
+          const bytes = await attempt(args.siteUrl, { postData: [{ type: 'rawData', bytes: new TextEncoder().encode('a=1') }], extraHeaders: 'content-type: application/x-www-form-urlencoded' })
+          await el.loadURL(`${args.siteUrl}framed`)
+          await new Promise((resolve) => { setTimeout(resolve, 500) })
+          return { file, outsideBase, bytes, title: el.getTitle() }
+        }, 45_000)
+        check('loadURL refuses a file as its body and a base outside the grant, and sends bytes', carried.file === 'refused' && carried.outsideBase === 'refused' && carried.bytes === 'loaded', JSON.stringify(carried))
+        check('a shown page with a frame the grant refuses stays open', carried.title === 'framed', JSON.stringify(carried))
+
+        // ---- (4c) a paste into the shown page needs the person's own input in the app's tab.
+        await app.evaluate(async ({ clipboard }) => { await clipboard.writeText('copied elsewhere') })
+        const box = async (): Promise<string> => await evaluateRetrying(view, async () => {
+          const el = (window as unknown as { __orivonE2eView: WebviewLike }).__orivonE2eView
+          await new Promise((resolve) => { setTimeout(resolve, 300) })
+          return await el.executeJavaScript('document.getElementById("box").value') as string
+        }, STEP_TIMEOUT_MS)
+        const pasteUnasked = async (): Promise<void> => {
+          await evaluateRetrying(view, async () => {
+            const el = (window as unknown as { __orivonE2eView: WebviewLike & { paste: () => void, sendInputEvent: (event: unknown) => Promise<void> } }).__orivonE2eView
+            el.focus()
+            await el.executeJavaScript('document.getElementById("box").focus()')
+            el.paste()
+            await el.sendInputEvent({ type: 'keyDown', keyCode: 'V', modifiers: ['control'] })
+            await el.sendInputEvent({ type: 'mouseDown', x: 300, y: 250, button: 'left', clickCount: 1 })
+            await el.sendInputEvent({ type: 'mouseUp', x: 300, y: 250, button: 'left', clickCount: 1 })
+            await el.executeJavaScript('document.getElementById("box").focus()')
+            el.paste()
+            return true
+          }, STEP_TIMEOUT_MS)
+        }
+        await pasteUnasked()
+        const unasked = await box()
+        check('with no input of the person, nothing is pasted, the app\'s own made-up input included', unasked === '', JSON.stringify(unasked))
+        await view.mouse.click(700, 500)
+        await evaluateRetrying(view, async () => {
+          const el = (window as unknown as { __orivonE2eView: WebviewLike & { paste: () => void } }).__orivonE2eView
+          el.focus()
+          await el.executeJavaScript('document.getElementById("box").focus()')
+          el.paste()
+          el.paste()
+          return true
+        }, STEP_TIMEOUT_MS)
+        const pasted = await box()
+        check('after the person\'s click in the app\'s tab, one paste lands', pasted === 'copied elsewhere', JSON.stringify(pasted))
+
         // ---- (5) revoking the grant closes the shown page.
         await evaluateRetrying(view, async () => {
           const el = (window as unknown as { __orivonE2eView: WebviewLike }).__orivonE2eView
@@ -362,6 +430,98 @@ it(
           outcome
         )
       } finally {
+        await closeElectronApp(app)
+      }
+    })
+  },
+  TEST_TIMEOUT_MS
+)
+
+// A service worker a shown page registered answers later navigations with no request the embed session sees.
+it(
+  'a page a service worker answers with is judged once it commits: a site the grant no longer covers does not stay',
+  async () => {
+    await runPhase('web.embed service worker e2e', async (check) => {
+      const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      try {
+        const grant = async (patterns: string[]): Promise<string> => await app.evaluate(async (_electron, request: DevGrantRequest) => {
+          const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
+          if (typeof hook !== 'function') throw new Error('dev-grant hook missing -- was this built via npm run test:e2e?')
+          return (await hook(request)).id
+        }, { origin: FIXTURE_ORIGIN, manifest: testManifest(), capability: 'web.embed', patterns } satisfies DevGrantRequest)
+        const otherUrl = `http://${HOST}:${OTHER_PORT}/`
+        const first = await grant([SITE_ORIGIN, `http://${HOST}:${OTHER_PORT}`])
+        const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
+        await view.evaluate((url: string) => { (window as unknown as { __orivonE2eOtherUrl: string }).__orivonE2eOtherUrl = url }, otherUrl)
+        const registered = await evaluateRetrying(view, async () => {
+          const el = document.createElement('webview') as WebviewLike
+          const loaded = new Promise((resolve) => { el.addEventListener('did-finish-load', resolve, { once: true }) })
+          el.src = (window as unknown as { __orivonE2eOtherUrl: string }).__orivonE2eOtherUrl
+          document.body.appendChild(el)
+          await loaded
+          return await el.executeJavaScript("navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => 'ready')") as string
+        }, 45_000)
+        check('the shown page registered a service worker', registered === 'ready', registered)
+
+        await app.evaluate(async (_electron, args: { origin: string, grantId: string }) => {
+          await (globalThis as unknown as { __orivonDevRevoke: (origin: string, grantId: string) => Promise<void> }).__orivonDevRevoke(args.origin, args.grantId)
+        }, { origin: FIXTURE_ORIGIN, grantId: first })
+        await grant([SITE_ORIGIN])
+
+        const outcome = await evaluateRetrying(view, async () => {
+          const el = document.createElement('webview') as WebviewLike
+          const result = new Promise<string>((resolve) => {
+            el.addEventListener('destroyed', () => { resolve('closed') })
+            setTimeout(() => { resolve(`open:${el.getTitle()}`) }, 10_000)
+          })
+          el.src = (window as unknown as { __orivonE2eOtherUrl: string }).__orivonE2eOtherUrl
+          document.body.appendChild(el)
+          return await result
+        }, 30_000)
+        check('the page the worker answered with for a site outside the grant is closed', outcome === 'closed', outcome)
+      } finally {
+        await closeElectronApp(app)
+      }
+    })
+  },
+  TEST_TIMEOUT_MS
+)
+
+// An <object> or <embed> loads a document of its own inside the shown page, which the grant judges like a frame's.
+it(
+  '[app:webview-object-documents-held-to-grant] the document an <object> or <embed> loads inside a shown page is held to the grant',
+  async () => {
+    await runPhase('web.embed object e2e', async (check) => {
+      const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      const asked: string[] = []
+      const note = (prefix: string) => (req: { url?: string }): void => { asked.push(`${prefix}${req.url ?? ''}`) }
+      const onSite = note('site')
+      const onOther = note('other')
+      site.on('request', onSite)
+      other.on('request', onOther)
+      try {
+        await app.evaluate(async (_electron, request: DevGrantRequest) => {
+          const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
+          if (typeof hook !== 'function') throw new Error('dev-grant hook missing -- was this built via npm run test:e2e?')
+          await hook(request)
+        }, { origin: FIXTURE_ORIGIN, manifest: testManifest(), capability: 'web.embed', patterns: [SITE_ORIGIN] } satisfies DevGrantRequest)
+        const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
+        await view.evaluate((url: string) => { (window as unknown as { __orivonE2eObjectsUrl: string }).__orivonE2eObjectsUrl = url }, `${SITE_ORIGIN}/objects`)
+        const title = await evaluateRetrying(view, async () => {
+          const el = document.createElement('webview') as WebviewLike
+          const loaded = new Promise((resolve) => { el.addEventListener('did-finish-load', resolve, { once: true }) })
+          el.src = (window as unknown as { __orivonE2eObjectsUrl: string }).__orivonE2eObjectsUrl
+          document.body.appendChild(el)
+          await loaded
+          await new Promise((resolve) => { setTimeout(resolve, 1500) })
+          return el.getTitle()
+        }, 30_000)
+        check('the shown page stays open', title === 'objects', title)
+        check('an object of the page\'s own site loads', asked.includes('site/own-object'), JSON.stringify(asked))
+        check('nothing is asked of a site outside the grant for an <object> or <embed> document', !asked.some((entry) => entry.startsWith('other')), JSON.stringify(asked))
+      } finally {
+        site.off('request', onSite)
+        other.off('request', onOther)
         await closeElectronApp(app)
       }
     })

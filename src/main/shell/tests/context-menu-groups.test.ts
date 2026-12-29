@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenuParams, MenuItemConstructorOptions } from 'electron'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from '../../os/tests/ipfs-links.test-helpers.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
+// The IPFS package is the integration in use for `ipfs://`, with the link hosts its declaration lists.
+beforeEach(() => { claimIpfsWithLinks() })
+afterEach(() => { releaseIpfsLinks() })
 
 vi.mock('electron', () => ({ Menu: {}, clipboard: {} }))
 

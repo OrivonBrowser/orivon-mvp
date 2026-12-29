@@ -1,6 +1,6 @@
 # ADR-0058: A page asks the chosen Web3 Score provider through a declared grant
 
-- **Status:** accepted
+- **Status:** accepted. Amended by [`ADR-0147`](ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists. Amended by [`ADR-0210`](ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws.md): an `<orivon-mark>` in a granted page's markup is looked up as a call is.
 - **Date:** 2026-10-05
 - **Type:** product
 - **Decided by:** owner (a declared capability with consent, rather than an ungated call; the

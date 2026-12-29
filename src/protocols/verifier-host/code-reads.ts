@@ -1,0 +1,100 @@
+// What a page's code asks the host to read through the person's rows (`record-fetch.ts`): the bytes of one file of the content a record names, read through the same
+// verifying readers a website is mounted with, in a partition of the asking principal's own, so nothing it reads warms a name for a website or for another principal
+// (the partition rule of `serve/sites.ts`). Every block is checked against its CID or chunk address before a byte of it is used, and a file past the limit is refused.
+
+import type { MountedSite } from '../resolution/providers.js'
+import { ResolutionError } from '../resolution/records.js'
+import { MAX_CODE_READ_BYTES, clipMessage } from './protocol.js'
+import type { CodeReply } from './protocol.js'
+import type { ServedFile } from './served-file.js'
+
+/** How long a read, its mount included, may take in all. */
+export const CODE_READ_DEADLINE_MS = 60_000
+export const MAX_CODE_PATH = 1024
+/** A principal's partition: its own, and printable. The host never reads for a partition a website could be in. A principal is at most 200 characters, behind a profile's name (`socks5:`, `direct:`) of at most 7. */
+const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
+
+export const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
+
+const withoutLeadingSlash = (path: string): string => path.startsWith('/') ? path.slice(1) : path
+
+/** The path of a request as the site is asked for it: from the root, each segment percent-encoded. */
+function targetOf (path: string | undefined): string {
+  const relative = withoutLeadingSlash(path ?? '')
+  return relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
+}
+
+/** Whether `path` can only name a file inside the content: no dot segment, no empty segment, no control character, no query or fragment. One leading slash is the way a caller spells a path from the root and is allowed. */
+export function pathRefusal (path: string | undefined): string | undefined {
+  if (path === undefined) return undefined
+  if (path.length > MAX_CODE_PATH) return `the path is longer than ${String(MAX_CODE_PATH)} characters`
+  if (/[\x00-\x1f\x7f\\?#]/.test(path)) return 'the path holds a character it may not'
+  const segments = withoutLeadingSlash(path).split('/')
+  if (segments.some((segment) => segment === '.' || segment === '..')) return 'the path holds a dot segment'
+  if (segments.slice(0, -1).some((segment) => segment === '')) return 'the path holds an empty segment'
+  return undefined
+}
+
+/** `partition` is one a principal's code reads in, and `maxBytes` a limit this build can hold. */
+export function codeReadRefusal (partition: string, maxBytes: number): string | undefined {
+  if (!CODE_PARTITION.test(partition)) return 'a read is made only in the partition of the code that asks'
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > MAX_CODE_READ_BYTES) return `the limit must be between 1 and ${String(MAX_CODE_READ_BYTES)} bytes`
+  return undefined
+}
+
+const FAILURES: Readonly<Record<string, 'not-found' | 'unverifiable' | 'refused'>> = { 'not-found': 'not-found', unverifiable: 'unverifiable', 'invalid-name': 'refused', unsupported: 'refused' }
+
+/** What an error in a read means for the caller: a lie is `unverifiable`, a missing path `not-found`, a source that could not serve `unavailable`. */
+export function codeFailure (error: unknown): CodeReply<never> {
+  // A not-found error echoes the path the page chose, which percent-encoding can make nine times as long.
+  const reason = clipMessage(error instanceof Error ? error.message : String(error))
+  if (error instanceof ResolutionError) return { ok: false, failure: FAILURES[error.failure] ?? 'unavailable', reason }
+  return { ok: false, failure: 'unavailable', reason }
+}
+
+/** Stops a body nobody will read, so what feeds it stops too. */
+async function release (body: AsyncIterable<Uint8Array>): Promise<void> {
+  await body[Symbol.asyncIterator]().return?.()
+}
+
+/** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened, or a protocol's page says it is not there (404 or 410). */
+export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
+  const file = await site.open(targetOf(path), undefined, signal)
+  if (file.listing === true) {
+    await release(file.body)
+    return refuse('that names a folder, not a file')
+  }
+  // A protocol's page may answer with a status of its own (a 404 page, a redirect): that is the answer to a page's load and no file's bytes.
+  const answered = file.status ?? 200
+  if (answered !== 200) {
+    await release(file.body)
+    if (answered === 404 || answered === 410) throw new ResolutionError('not-found', `nothing is at ${path === undefined || path === '' ? 'the root' : clipMessage(path)}`)
+    return { ok: false, failure: 'unavailable', reason: `the source answered ${String(answered)}, not a file` }
+  }
+  if (file.size > maxBytes) {
+    await release(file.body)
+    return { ok: false, failure: 'limit', reason: `the file is ${String(file.size)} bytes, over the limit of ${String(maxBytes)}` }
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for await (const chunk of file.body) {
+    total += chunk.length
+    if (total > maxBytes) return { ok: false, failure: 'limit', reason: `the file is longer than the limit of ${String(maxBytes)} bytes` }
+    chunks.push(chunk)
+  }
+  const bytes = new Uint8Array(total)
+  let at = 0
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.length }
+  return { ok: true, bytes, ...(file.contentType !== undefined && { contentType: file.contentType }) }
+}
+
+/** What a read that threw means for the caller, `signal` being the read's own: a read that was stopped says only that, and a lie found meanwhile still says so. */
+export function readFailure (error: unknown, signal: AbortSignal): CodeReply<never> {
+  // What comes after the read was stopped (cancelled, or out of time) says only that: the libraries wrap an abort in whatever they know.
+  if (signal.aborted && !(error instanceof ResolutionError && error.failure === 'unverifiable')) return { ok: false, failure: 'unavailable', reason: 'the read was stopped before it finished' }
+  return codeFailure(error)
+}
+
+/** The read's own deadline, and the end of the shell's interest when it is given: a read nobody waits for fetches nothing more. */
+export const readSignal = (cancelled: AbortSignal | undefined): AbortSignal =>
+  cancelled === undefined ? AbortSignal.timeout(CODE_READ_DEADLINE_MS) : AbortSignal.any([cancelled, AbortSignal.timeout(CODE_READ_DEADLINE_MS)])

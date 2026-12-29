@@ -1,0 +1,638 @@
+{
+  "_warning": "FROZEN. DO NOT REGENERATE. A row that names a specification, a documentation page or a test file carries the values published there. A row that names viem was computed once by viem and is checked by a second implementation, written from the specifications, in scripts/guards/vectors/eth-vectors.mjs. If a row fails, the code under test is wrong: never replace a value with what the code printed.",
+  "_checkedBy": [
+    "src/packages/coin-lib/eth/tests/eth-vectors.test.ts - asserts the wallet code (noble, and viem for serialisation) reproduces every row",
+    "scripts/guards/vectors.mjs, through scripts/guards/vectors/eth-vectors.mjs - asserts an independent node:crypto implementation reproduces every row"
+  ],
+  "_formats": "addresses: EIP-55 spellings. messages: a private key (hex) or a phrase and a path, its compressed public key in hex (what the install test of a Crypto hands `addressFromKey`), the message as UTF-8 (null when it is not text) and as hex, the EIP-191 digest (left out where the source does not publish it) and the 65-byte signature r, s and v (27 or 28) in hex. typedData: the request a page sends, its digest and signature, and for the specification row the domain separator and struct hash. transactions: the private key, the fields of the unsigned transaction as the ETH_0_1 signTransaction argument writes them, the hash that is signed and the signed transaction in hex. lists: a phrase, a path and the address at it, and for a path of a built-in list the list.",
+  "addresses": [
+    {
+      "source": "EIP-55 test cases, All caps",
+      "address": "0x52908400098527886E0F7030069857D2E4169EE7"
+    },
+    {
+      "source": "EIP-55 test cases, All caps",
+      "address": "0x8617E340B3D01FA5F11F306F4090FD50E238070D"
+    },
+    {
+      "source": "EIP-55 test cases, All lower",
+      "address": "0xde709f2102306220921060314715629080e2fb77"
+    },
+    {
+      "source": "EIP-55 test cases, All lower",
+      "address": "0x27b1fdb04752bbc536007a920d24acb045561c26"
+    },
+    {
+      "source": "EIP-55 test cases, Normal",
+      "address": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+    },
+    {
+      "source": "EIP-55 test cases, Normal",
+      "address": "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359"
+    },
+    {
+      "source": "EIP-55 test cases, Normal",
+      "address": "0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB"
+    },
+    {
+      "source": "EIP-55 test cases, Normal",
+      "address": "0xD1220A0cf47c7B9Be7A2E6BA89F429762e7b9aDb"
+    }
+  ],
+  "messages": [
+    {
+      "source": "web3.js docs, web3.eth.accounts.sign",
+      "privateKey": "4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f362318",
+      "address": "0x2c7536E3605D9C16a7a3D7b1898e529396a65c23",
+      "publicKey": "024e3b81af9c2234cad09d679ce6035ed1392347ce64ce405f5dcd36228a25de6e",
+      "message": "Some data",
+      "messageHex": "536f6d652064617461",
+      "digest": "1da44b586eb0729ff70a73c326926f6ed5a25f5b056e7f47fbc6e58d86871655",
+      "signature": "b91467e570a6466aa9e9876cbcd013baba02900b8979d43fe208a4a4f339f5fd6007e74cd82e037b800186422fc2da167c747ef045e5d18a5f5d4300f8e1a0291c"
+    },
+    {
+      "source": "ethers.js documentation, Wallet examples: signMessage(\"Hello World\")",
+      "phrase": "announce room limb pattern dry unit scale effort smooth jazz weasel alcohol",
+      "path": "m/44'/60'/0'/0/0",
+      "address": "0x71CB05EE1b1F506fF321Da3dac38f25c0c9ce6E1",
+      "publicKey": "02b9e72dfd423bcf95b3801ac93f4392be5ff22143f9980eb78b3a860c4843bfd0",
+      "message": "Hello World",
+      "messageHex": "48656c6c6f20576f726c64",
+      "signature": "14280e5885a19f60e536de50097e96e3738c7acae4e9e62d67272d794b8127d31c03d9cd59781d4ee31fb4e1b893bd9b020ec67dfa65cfb51e2bdadbb1de26d91c"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, EIP-191 personal message",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "publicKey": "030947751e3022ecf3016be03ec77ab0ce3c2662b4843898cb068d74f698ccc8ad",
+      "message": "Hello World",
+      "messageHex": "48656c6c6f20576f726c64",
+      "digest": "a1de988600a42c4b4ab089b619297c17d53cffae5d5120d82d8a92d0bb3b78f2",
+      "signature": "b48cbb7331343e0d831876892f1eac6b4fbec2e3f5177a4790f4bed0a9e586af246b639027d0ade24c0219595b5fa30857b3b75dc64b6d52017b6e39365892071b"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, EIP-191 personal message",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "publicKey": "030947751e3022ecf3016be03ec77ab0ce3c2662b4843898cb068d74f698ccc8ad",
+      "message": null,
+      "messageHex": "00ff10c3281ee2808e41",
+      "digest": "a2e666babd7e2bc6caa8c5731099c6918735032d053ccb3a23b33858722303bd",
+      "signature": "baa23c99e9a859d34f3bb4c45e4ccad7589f1541179017acd64d4c60a19aa7367936488d148fdffba6e8e5b2d88ac7f23bc080f297a58b2f8b995eed3540b3551c"
+    }
+  ],
+  "typedData": [
+    {
+      "source": "EIP-712 specification, the Mail example (Example.js)",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "typedData": {
+        "types": {
+          "EIP712Domain": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "version",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ],
+          "Person": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "wallet",
+              "type": "address"
+            }
+          ],
+          "Mail": [
+            {
+              "name": "from",
+              "type": "Person"
+            },
+            {
+              "name": "to",
+              "type": "Person"
+            },
+            {
+              "name": "contents",
+              "type": "string"
+            }
+          ]
+        },
+        "primaryType": "Mail",
+        "domain": {
+          "name": "Ether Mail",
+          "version": "1",
+          "chainId": 1,
+          "verifyingContract": "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC"
+        },
+        "message": {
+          "from": {
+            "name": "Cow",
+            "wallet": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826"
+          },
+          "to": {
+            "name": "Bob",
+            "wallet": "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB"
+          },
+          "contents": "Hello, Bob!"
+        }
+      },
+      "domainSeparator": "f2cee375fa42b42143804025fc449deafd50cc031ca257e0b194a650a912090f",
+      "structHash": "c52c0ee5d84264471806290a3f2c4cecfc5490626bf912d01f240d7a274b371e",
+      "digest": "be609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2",
+      "signature": "4355c47d63924e8a72e509b65029052eb6c299d53a04e167c5775fd466751c9d07299936d304c153f6443dfa05f40ff007d72911b6f72307f996231605b915621c"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, arrays of structs and of addresses",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "typedData": {
+        "types": {
+          "EIP712Domain": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "version",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ],
+          "Person": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "wallets",
+              "type": "address[]"
+            }
+          ],
+          "Mail": [
+            {
+              "name": "from",
+              "type": "Person"
+            },
+            {
+              "name": "to",
+              "type": "Person[]"
+            },
+            {
+              "name": "contents",
+              "type": "string"
+            }
+          ],
+          "Group": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "members",
+              "type": "Person[]"
+            }
+          ]
+        },
+        "primaryType": "Mail",
+        "domain": {
+          "name": "Ether Mail",
+          "version": "1",
+          "chainId": 1,
+          "verifyingContract": "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC"
+        },
+        "message": {
+          "from": {
+            "name": "Cow",
+            "wallets": [
+              "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+              "0xDeaDbeefdEAdbeefdEadbEEFdeadbeEFdEaDbeeF"
+            ]
+          },
+          "to": [
+            {
+              "name": "Bob",
+              "wallets": [
+                "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB",
+                "0xB0BdaBea57B0BDABeA57b0bdABEA57b0BDabEa57",
+                "0xB0B0b0b0b0b0B000000000000000000000000000"
+              ]
+            }
+          ],
+          "contents": "Hello, Bob!"
+        }
+      },
+      "digest": "a85c2e2b118698e88db68a8105b794a8cc7cec074e89ef991cb4f5f533819cc2",
+      "signature": "65cbd956f2fae28a601bebc9b906cea0191744bd4c4247bcd27cd08f8eb6b71c78efdf7a31dc9abee78f492292721f362d296cf86b4538e07b51303b67f749061b"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, every atomic type, fixed and nested arrays, a domain with a salt and no verifying contract",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "typedData": {
+        "types": {
+          "EIP712Domain": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "salt",
+              "type": "bytes32"
+            }
+          ],
+          "Inner": [
+            {
+              "name": "tag",
+              "type": "bytes4"
+            },
+            {
+              "name": "level",
+              "type": "int16"
+            }
+          ],
+          "Atoms": [
+            {
+              "name": "flag",
+              "type": "bool"
+            },
+            {
+              "name": "small",
+              "type": "uint8"
+            },
+            {
+              "name": "signed",
+              "type": "int256"
+            },
+            {
+              "name": "blob",
+              "type": "bytes"
+            },
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "fixed",
+              "type": "uint16[3]"
+            },
+            {
+              "name": "grid",
+              "type": "uint8[][2]"
+            },
+            {
+              "name": "inner",
+              "type": "Inner"
+            }
+          ]
+        },
+        "primaryType": "Atoms",
+        "domain": {
+          "name": "Atoms",
+          "chainId": "0x5",
+          "salt": "0xabababababababababababababababababababababababababababababababab"
+        },
+        "message": {
+          "flag": true,
+          "small": 255,
+          "signed": "-12345678901234567890",
+          "blob": "0x00ff",
+          "text": "",
+          "fixed": [
+            1,
+            2,
+            65535
+          ],
+          "grid": [
+            [
+              1,
+              2
+            ],
+            []
+          ],
+          "inner": {
+            "tag": "0xdeadbeef",
+            "level": -300
+          }
+        }
+      },
+      "digest": "a8cfed72b7725cfdc03be25b765239a5cb9104084ec17613ab611748ef5f9c48",
+      "signature": "d723eb4916cb7b23db099fc69440a84d17ede252b1efe3a6dcadc81815918eee250c02c7f4e58d4bbd3382a02b9ce32cb80b797d5e45bc6f56a4c60d01c6a93b1b"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, an EIP-2612 permit for the largest amount",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "typedData": {
+        "types": {
+          "EIP712Domain": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "version",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ],
+          "Permit": [
+            {
+              "name": "owner",
+              "type": "address"
+            },
+            {
+              "name": "spender",
+              "type": "address"
+            },
+            {
+              "name": "value",
+              "type": "uint256"
+            },
+            {
+              "name": "nonce",
+              "type": "uint256"
+            },
+            {
+              "name": "deadline",
+              "type": "uint256"
+            }
+          ]
+        },
+        "primaryType": "Permit",
+        "domain": {
+          "name": "USD Coin",
+          "version": "2",
+          "chainId": 1,
+          "verifyingContract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+        },
+        "message": {
+          "owner": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+          "spender": "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD",
+          "value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+          "nonce": 0,
+          "deadline": 1893456000
+        }
+      },
+      "digest": "f37574d329b387adc98d8a9f9158812b697a333b715297c7f3b5545546e77894",
+      "signature": "10e5d5fa19b0e6286a7f90c04a229ce395714bb4c971031a93d88534e15ace8d0b0efb817c191fcd8ea536b64eaca82254ddd3dc93567b88e4d0d3e48e618da81b"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, a Permit2 single permit",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "address": "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826",
+      "typedData": {
+        "types": {
+          "EIP712Domain": [
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "chainId",
+              "type": "uint256"
+            },
+            {
+              "name": "verifyingContract",
+              "type": "address"
+            }
+          ],
+          "PermitSingle": [
+            {
+              "name": "details",
+              "type": "PermitDetails"
+            },
+            {
+              "name": "spender",
+              "type": "address"
+            },
+            {
+              "name": "sigDeadline",
+              "type": "uint256"
+            }
+          ],
+          "PermitDetails": [
+            {
+              "name": "token",
+              "type": "address"
+            },
+            {
+              "name": "amount",
+              "type": "uint160"
+            },
+            {
+              "name": "expiration",
+              "type": "uint48"
+            },
+            {
+              "name": "nonce",
+              "type": "uint48"
+            }
+          ]
+        },
+        "primaryType": "PermitSingle",
+        "domain": {
+          "name": "Permit2",
+          "chainId": 1,
+          "verifyingContract": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+        },
+        "message": {
+          "details": {
+            "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "amount": "25000000",
+            "expiration": 1893456000,
+            "nonce": 3
+          },
+          "spender": "0x3fC91A3afd70395Cd496C647d5a6CC9D4B2b7FAD",
+          "sigDeadline": 1893456000
+        }
+      },
+      "digest": "cb710f15128f5fcda3869715ebdb1b5e439c9b26d5fd8471c3e24b153d380244",
+      "signature": "78183b3528a4bb4ab6970ae22b91dc26b3874b03dbc16bc37e31b17ec7dd041a21892ad5a592193b634ffcc4e69c41e9417b5c07c5b67964895fb63912b609161c"
+    }
+  ],
+  "transactions": [
+    {
+      "source": "EIP-155 specification, the example transaction",
+      "privateKey": "4646464646464646464646464646464646464646464646464646464646464646",
+      "signingData": "ec098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a764000080018080",
+      "signingHash": "daf5a779ae972f972197303d7b574746c7ef83eadac0f2791ad23db92e4c8e53",
+      "fields": {
+        "type": 0,
+        "chainId": 1,
+        "nonce": 9,
+        "gasPrice": "0x4a817c800",
+        "gas": 21000,
+        "to": "0x3535353535353535353535353535353535353535",
+        "value": "0xde0b6b3a7640000"
+      },
+      "signedTransaction": "f86c098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a76400008025a028ef61340bd939bc2195fe537567866003e1a15d3c71ff63e1590620aa636276a067cbe9d8997f761aecb703304b3800ccf555c9f3dc64214b297fb1966a3b6d83"
+    },
+    {
+      "source": "eth.rb spec/eth/tx/eip1559_spec.rb, the default transaction signed by the key of keccak256(\"cow\")",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "fields": {
+        "type": 2,
+        "chainId": 1,
+        "nonce": 0,
+        "maxPriorityFeePerGas": "0x0",
+        "maxFeePerGas": "0x1",
+        "gas": 21000
+      },
+      "signedTransaction": "02f84e01808001825208808080c001a02a64d34c75994de862676e452529802c1db357d3a73bfec132d5791214dae54ea0698374f7b0a76c22fde10bd90f96ec033632eadf7b8210a6a324bbee0a1a63f8",
+      "signingHash": "205f6f59341d572ca30f838ae242889b781037cd86fd7538e11a86ac58f7ae67"
+    },
+    {
+      "source": "eth.rb spec/eth/tx/eip1559_spec.rb, the Goerli transaction with an access list",
+      "privateKey": "c6c633f85d3f9a4705623b1d9bd1122a1a9196cd53dd352505e895fcbb8452ef",
+      "accessList": true,
+      "fields": {
+        "type": 2,
+        "chainId": 5,
+        "nonce": 5,
+        "maxPriorityFeePerGas": "0xb2d05e00",
+        "maxFeePerGas": "0x1010b87200",
+        "gas": 230420,
+        "to": "0xCaA29806044A08E533963b2e573C1230A2cd9a2d",
+        "value": "0xf6a3d9c63df000",
+        "data": "466f6f20426172205275627920457468657265756d"
+      },
+      "signedTransaction": "02f8fb050584b2d05e00851010b872008303841494caa29806044a08e533963b2e573c1230a2cd9a2d87f6a3d9c63df00095466f6f20426172205275627920457468657265756df872f85994de0b295669a9fd93d5f28d9ec85e40f4cb697baef842a00000000000000000000000000000000000000000000000000000000000000003a00000000000000000000000000000000000000000000000000000000000000007d694bb9bc244d798123fde783fcc1c72d3bb8c189413c080a0d62447a61cde0aa0ed14d5826c8f4edf35c00c6583bbdd7366437b3de7fb0fd3a03b7dc632ef5df4e98c4b9546eb0c97e672798e8fda9aa70da0d585e0b7a30ae6",
+      "signingHash": "33203b00eca4f45b55a2e4345690bcc8ae637dfc524cf0a055dcafde765d6e61"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, a legacy transaction with EIP-155",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "fields": {
+        "type": 0,
+        "chainId": 1,
+        "nonce": 9,
+        "gasPrice": "0x4a817c800",
+        "gas": 21000,
+        "to": "0x3535353535353535353535353535353535353535",
+        "value": "0xde0b6b3a7640000"
+      },
+      "signingHash": "daf5a779ae972f972197303d7b574746c7ef83eadac0f2791ad23db92e4c8e53",
+      "signedTransaction": "f86c098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a76400008025a0593639b44bc0be39da0567e83d8b3746bfc3a99f5bfc7dbfabcb71fa3c153bf0a02365eebe38785cb1fca37f0bc574b2851405c493b953bd3317a99a283db5a41c"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, an EIP-1559 transaction calling an ERC-20 transfer",
+      "privateKey": "c85ef7d79691fe79573b1a7064c19c1a9819ebdbd1faaab1a8ec92344438aaf4",
+      "fields": {
+        "type": 2,
+        "chainId": 1,
+        "nonce": 3,
+        "maxPriorityFeePerGas": "0x59682f00",
+        "maxFeePerGas": "0x6fc23ac00",
+        "gas": 65000,
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0x0",
+        "data": "a9059cbb0000000000000000000000003fc91a3afd70395cd496c647d5a6cc9d4b2b7fad00000000000000000000000000000000000000000000000000000000017d7840"
+      },
+      "signingHash": "d28a8aba991cb4fb8fb17927eb7dbf395dc1cd222cd0121d844fc27762e8373e",
+      "signedTransaction": "02f8b001038459682f008506fc23ac0082fde894a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4880b844a9059cbb0000000000000000000000003fc91a3afd70395cd496c647d5a6cc9d4b2b7fad00000000000000000000000000000000000000000000000000000000017d7840c001a0bee9c3d533df3bd818dfbac31a166592546ba545cab80974556c09ec852d9ccaa04714b556ab383b873eab5a5ac7c73b89dc0003cb9d6e6de4d9a3ead8403bd8e4"
+    }
+  ],
+  "lists": [
+    {
+      "source": "ethers.js documentation, Wallet examples: the first address of the example phrase",
+      "phrase": "announce room limb pattern dry unit scale effort smooth jazz weasel alcohol",
+      "path": "m/44'/60'/0'/0/0",
+      "address": "0x71CB05EE1b1F506fF321Da3dac38f25c0c9ce6E1"
+    },
+    {
+      "source": "Hardhat Network default account #0 (the mnemonic of Foundry Anvil's DEFAULT_MNEMONIC)",
+      "list": "eth-metamask",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/0/0",
+      "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    },
+    {
+      "source": "Hardhat Network default account #1 (the mnemonic of Foundry Anvil's DEFAULT_MNEMONIC)",
+      "list": "eth-metamask",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/0/1",
+      "address": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    },
+    {
+      "source": "Hardhat Network default account #2 (the mnemonic of Foundry Anvil's DEFAULT_MNEMONIC)",
+      "list": "eth-metamask",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/0/2",
+      "address": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-ledger-live",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/0/0",
+      "address": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-legacy",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/0",
+      "address": "0x1e59ce931B4CFea3fe4B875411e280e173cB7A9C"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-ledger-live",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/1'/0/0",
+      "address": "0x8C8d35429F74ec245F8Ef2f4Fd1e551cFF97d650"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-legacy",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/1",
+      "address": "0xc89D42189f0450C2b2c3c61f58Ec5d628176A1E7"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-ledger-live",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/2'/0/0",
+      "address": "0x98e503f35D0a019cB0a251aD243a4cCFCF371F46"
+    },
+    {
+      "source": "computed with viem 2.56.8 and recomputed from the specifications by scripts/guards/vectors/eth-vectors.mjs, mnemonicToAccount at the path",
+      "list": "eth-legacy",
+      "phrase": "test test test test test test test test test test test junk",
+      "path": "m/44'/60'/0'/2",
+      "address": "0x318b469BBa396AEc2C60342F9441be36A1945174"
+    }
+  ]
+}

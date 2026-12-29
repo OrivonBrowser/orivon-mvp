@@ -21,11 +21,12 @@ out/
 /release/
 # Fetched by scripts/build/fetch-bundled-extensions.mjs from pinned release assets, never committed.
 resources/default-profile/extensions/
-# Fetched by scripts/build/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.
+# Fetched by scripts/build/fetch-local-nodes.mjs from the files each node's, tunnel's and light client's manifest pins, never committed.
 resources/*-node/*
 !resources/*-node/*-node.json
 resources/*-tunnel/*
 !resources/*-tunnel/*-tunnel.json
+resources/*-client/*
 *.AppImage
 *.deb
 
@@ -66,7 +67,7 @@ npm-debug.log*
 # too in case a crashed run left it behind.
 test/apps/freetube/__as-page-script.js
 # test/capabilities/fixture-as-page.ts's own copy of the same, for test/apps/fixture/.
-test/apps/fixture/__as-page-script.js
+test/apps/fixture/__as-page-script-*.js
 
 # Failure evidence and state captures written by the e2e suite (test/support/qa-evidence.mjs)
 qa-artifacts/

@@ -69,13 +69,14 @@ const fakeContentView = { addChildView: vi.fn(), removeChildView: vi.fn() }
 /** Neither `hasGrantsSync` nor `isRegisteredSync` matters here: origin
  * liveness is tracked independently of which session a tab is in, so both
  * are fixed to `false` and only `dropOrigin` is asserted on. */
-function managerWithBroker (): { manager: InstanceType<typeof TabManager>, dropOrigin: ReturnType<typeof vi.fn> } {
+function managerWithBroker (): { manager: InstanceType<typeof TabManager>, dropOrigin: ReturnType<typeof vi.fn>, endVisit: ReturnType<typeof vi.fn> } {
   const dropOrigin = vi.fn(async () => {})
+  const endVisit = vi.fn(async () => {})
   const ctx = {
-    broker: { app: { hasGrantsSync: () => false, isRegisteredSync: () => false }, dropOrigin }
+    broker: { app: { hasGrantsSync: () => false, isRegisteredSync: () => false }, dropOrigin, endVisit }
   } as unknown as SubsystemContext
   const manager = new TabManager(fakeContentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx)
-  return { manager, dropOrigin }
+  return { manager, dropOrigin, endVisit }
 }
 
 beforeEach(() => {
@@ -118,6 +119,20 @@ describe('TabManager -- session teardown drops an origin once its last live tab 
     manager.closeTab(second)
 
     expect(dropOrigin).toHaveBeenCalledExactlyOnceWith('https://drop-c.example')
+  })
+
+  it('ends the visit only with the last document of the origin, so a visit-only code grant outlives one of two tabs', () => {
+    const { manager, endVisit } = managerWithBroker()
+    const first = manager.createTab('https://visit-a.example/')
+    createdViews[0]!.webContents.emit('did-navigate', {}, 'https://visit-a.example/')
+    const second = manager.createTab('https://visit-a.example/')
+    createdViews[1]!.webContents.emit('did-navigate', {}, 'https://visit-a.example/')
+
+    manager.closeTab(first)
+    expect(endVisit).not.toHaveBeenCalled()
+    manager.closeTab(second)
+
+    expect(endVisit).toHaveBeenCalledExactlyOnceWith('https://visit-a.example')
   })
 
   it('drops the OLD origin, never the new one, when a tab navigates away and was its only tab', () => {

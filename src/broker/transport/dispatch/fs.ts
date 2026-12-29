@@ -60,7 +60,7 @@ export interface FsFileDescriptor extends FsHandleDescriptor {
  * `dirRegistry` (A195) is `DirectoryHandle`'s own counterpart, OPTIONAL so
  * every existing call site building an `FsTransport` for a test that never
  * touches the folder shape still type-checks unchanged. Production wiring
- * (../ipc.ts's `brokerIpcSubsystem`) always supplies both; a directory case
+ * (../ipc-subsystem.ts's `brokerIpcSubsystem`) always supplies both; a directory case
  * reached without one fails 'internal', the same wiring-bug-not-a-
  * capability-decision reasoning `transport === undefined` already gets
  * below.
@@ -69,6 +69,8 @@ export interface FsTransport {
   readonly registry: PortRegistry<FailableFileHandle>
   readonly dirRegistry?: PortRegistry<FailableDirectoryHandle>
   readonly watches?: WatchTransport
+  /** Spends the sending page's last press (../picker-press.ts); absent where nothing records presses. */
+  readonly spendPress?: (sender: unknown) => boolean
 }
 
 /**
@@ -200,6 +202,7 @@ export async function dispatchFs (
         throw fail('invalid', 'fs.userSelected requires an optional { directory?: boolean, multiple?: boolean }')
       }
       if (transport === undefined) throw fail('internal', 'no fs transport configured for this broker')
+      if (transport.spendPress?.(event?.sender) === false) throw fail('denied', 'orivon.fs.userSelected needs a user gesture (a click or keypress) to show a picker')
       if (payload.directory === true) {
         // The FOLDER shape (A195, closing A194). `broker.fs.userSelected`'s
         // own directory overload (fs-contracts.ts) already resolves

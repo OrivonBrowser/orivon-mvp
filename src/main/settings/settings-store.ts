@@ -6,8 +6,9 @@ import { copyFile, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { whileHeldAsync, writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
-import { SETTINGS_FILE_VERSION, isSettingsFile, settingsFromFile } from './settings-file.js'
+import { SETTINGS, isChoosable, isSettingKey, validateSetting } from './schema.js'
+import { SETTINGS_FILE_VERSION, isSettingsFile, retiredFromFile, settingsFromFile } from './settings-file.js'
+import type { KeptRetiredKey } from './settings-file.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
 /** Why the file could not be read, without its text: a parse error quotes the start of the file, which may hold a key that secret-scrub.ts has not been told of yet. */
@@ -30,13 +31,14 @@ export interface SettingsSnapshot {
 
 export class SettingsStore {
   private readonly overrides = new Map<SettingKey, SettingValue>()
+  private readonly retired = new Map<KeptRetiredKey, unknown>()
   private readonly listeners = new Set<(change: SettingChange) => void>()
   private loading: Promise<void> | null = null
   private atStart: Readonly<Record<SettingKey, SettingValue>> | null = null
   private unreadable = false
   private readonly writer = new DebouncedWriter(async () => { this.writeNow() })
 
-  /** `held` is a value this process is held to for its whole life (a private window that must go through Nym): it is read as that value whatever the file says, and no change reaches it. */
+  /** `held` is a value this process is held to for its whole life (a private window that must go through one tunnel): it is read as that value whatever the file says, and no change reaches it. */
   constructor (private readonly filePath: string, private readonly held: ReadonlyMap<SettingKey, SettingValue> = new Map()) {}
 
   /** The settings this process is held to, which the Settings page shows as fixed. */
@@ -51,6 +53,11 @@ export class SettingsStore {
   load (): Promise<void> {
     this.loading ??= this.readFromDisk().then(() => { this.atStart = this.snapshot().values })
     return this.loading
+  }
+
+  /** Whether the file has been read: before that every setting reads as its default, so a reader that acts on a choice waits for this. */
+  isLoaded (): boolean {
+    return this.atStart !== null
   }
 
   private async readFromDisk (): Promise<void> {
@@ -72,12 +79,13 @@ export class SettingsStore {
     }
     const { overrides, dropped } = settingsFromFile(parsed)
     for (const [key, value] of overrides) this.overrides.set(key, value)
+    for (const [key, value] of retiredFromFile(parsed)) this.retired.set(key, value)
     if (dropped > 0) console.warn(`[orivon] ${String(dropped)} setting(s) in the settings file were not valid and were ignored`)
   }
 
   /**
    * The file that holds the choices cannot be used, so what the person chose about the tunnel is not known: the whole browser
-   * goes through it (Nym, built in, unless the defaults say otherwise) until they say otherwise. A copy of the file is kept
+   * goes through it (the build's own, unless the defaults say otherwise) until they say otherwise. A copy of the file is kept
    * beside it, since the next change written replaces it.
    */
   private async holdTunnelOn (): Promise<void> {
@@ -100,6 +108,16 @@ export class SettingsStore {
     return (this.held.get(key) ?? this.overrides.get(key) ?? SETTINGS[key].default) as SettingsValues[K]
   }
 
+  /** What the file held under a key the registry of integrations has taken over, as the file gave it; undefined when it held none. Read-only: nothing in the Settings page can change it. */
+  retiredValue (key: KeptRetiredKey): unknown {
+    return this.retired.get(key)
+  }
+
+  /** The key's owner has acted on it for good: the file is written without it. */
+  dropRetired (key: KeptRetiredKey): void {
+    if (this.retired.delete(key)) this.writer.schedule()
+  }
+
   isDefault (key: SettingKey): boolean {
     return this.get(key) === SETTINGS[key].default
   }
@@ -119,7 +137,7 @@ export class SettingsStore {
   set (key: string, value: unknown): SetResult {
     if (!isSettingKey(key)) return { ok: false, reason: 'unknown-key' }
     const accepted = validateSetting(SETTINGS[key], value)
-    if (accepted === undefined) return { ok: false, reason: 'invalid-value' }
+    if (accepted === undefined || !isChoosable(key, accepted)) return { ok: false, reason: 'invalid-value' }
     if (this.held.has(key)) return { ok: false, reason: 'locked' }
     this.apply(key, accepted)
     return { ok: true }
@@ -160,7 +178,7 @@ export class SettingsStore {
   private writeNow (): void {
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileAtomic(this.filePath, JSON.stringify({ version: SETTINGS_FILE_VERSION, values: Object.fromEntries(this.overrides) }, null, 2))
+      writeFileAtomic(this.filePath, JSON.stringify({ version: SETTINGS_FILE_VERSION, values: { ...Object.fromEntries(this.retired), ...Object.fromEntries(this.overrides) } }, null, 2))
     } catch (error) {
       console.error('[orivon] failed to persist settings:', error)
       throw error

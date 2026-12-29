@@ -1,9 +1,10 @@
 // On Linux with no desktop proxy setting, Chromium takes its proxy from the environment, and `auto_proxy` there is read before the
 // manual variables: it wins over `http_proxy` and the like, and `no_proxy` (which Orivon adds the names it serves to) does not apply
-// to it. A script in `auto_proxy` is fetched, wrapped so that a name the verifier serves is always answered DIRECT before the script's
+// to it. A script in `auto_proxy` is fetched, wrapped so that a name the verifier serves is always answered with the name front before the script's
 // own text runs, and given to the sessions that follow the system once it answers as Chromium's own session does: a script that sends a
 // .eth name to a proxy still opens it, the proxy is never asked about it, and the script's split of the other sites between two proxies is
-// kept. A manual proxy in the environment is left to the system, with `no_proxy` keeping the names out of it. An `auto_proxy`
+// kept. A manual proxy in the environment is carried by the bridge: every session is sent to it, a name the verifier serves opens through the name
+// chain, and an ordinary site reaches the proxy as Chromium would send it. An `auto_proxy`
 // that is set and empty is automatic detection, which beats the manual variables and is left to the system, where a name is asked
 // about only while the mirror's own question about an ordinary address is answered DIRECT, since detection that finds a script would
 // show it the name. The desktop here is
@@ -13,11 +14,12 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-environment.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { launchShellOn, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, exactly, launchShellOn, nameFrontAnswer, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -28,18 +30,18 @@ const OTHER = 'http://other.test:8080/'
 /** A desktop Chromium reads no proxy settings of its own for, so it reads the environment. */
 const XFCE = { XDG_CURRENT_DESKTOP: 'XFCE' }
 
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let rig: Rig
 
 beforeAll(async () => {
-  gateway = await startFixtureGateway({ site: SITE })
+  rig = await startRig({ site: SITE }, {})
 })
 
 afterAll(async () => {
-  await gateway.close()
+  await rig.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(gateway, { ...XFCE, ...env })
+const launchShell = async (env: Record<string, string>): Promise<Running> => await launchShellOn(rig, { ...XFCE, ...env })
 
 /** A script that sends `other.test` to the second proxy and every other host, the names the verifier serves among them, to the first. */
 const splitScript = (first: number, second: number): string =>
@@ -54,21 +56,23 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
   let manual: LoggingProxy
   let scripts: ScriptServer
   let running: Running
+  let front = ''
   let reported: Awaited<ReturnType<typeof reportedMirror>>
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, other: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ethRootDot: Record<string, string>, ordinarySessions: Record<string, string>, otherSessions: Record<string, string>, fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    first = await startLoggingProxy()
-    second = await startLoggingProxy()
-    manual = await startLoggingProxy()
+    first = await startLoggingProxy({ content: rig.gateway })
+    second = await startLoggingProxy({ content: rig.gateway })
+    manual = await startLoggingProxy({ content: rig.gateway })
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
     second.serve('other.test:8080', 'other via the second proxy')
     scripts = await startScriptServer()
     scripts.serve(splitScript(first.port, second.port))
     running = await launchShell({ auto_proxy: scripts.url, ...proxyEnvironment(manual.url) })
     const { app, chrome } = running
-    // Chromium's own answer for the name is the first proxy; the copy answers DIRECT.
-    await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/, 45_000)
+    // Chromium's own answer for the name is the first proxy; the composed script answers the name front.
+    front = await nameFrontAnswer(app)
+    await waitForAnswer(app, 'https://fixture.eth/', exactly(front), 45_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const other = await visitReporting(app, chrome, OTHER, 'other via the second proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
@@ -111,10 +115,10 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
     expect(first.seen.filter((line) => line.includes('other.test'))).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves, with and without the root dot, in every session kind, and the script\'s answer for the rest', () => {
+  it('answers the name front for a name the verifier serves, with and without the root dot, in every session kind, and the script\'s answer for the rest', () => {
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
+      expect(facts.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
       expect(facts.otherSessions[kind], `${kind} session, the other site`).toBe(`PROXY 127.0.0.1:${String(second.port)}`)
     }
@@ -140,14 +144,18 @@ describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and
   let proxy: LoggingProxy
   let running: Running
   let reported: Awaited<ReturnType<typeof reportedMirror>>
+  let bridge = ''
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ordinarySessions: Record<string, string> }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
+    // A stock proxy tunnels only to 443, so the site reaches it only if the bridge sends it a plain request as Chromium does.
+    proxy = await startLoggingProxy({ tunnelPorts: [443], content: rig.gateway })
+    proxy.serve('ordinary.test:8080', 'ordinary through the bridge')
     running = await launchShell(proxyEnvironment(proxy.url))
     const { app, chrome } = running
-    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(app))}`
+    await waitForAnswer(app, ORDINARY, exactly(bridge), 60_000)
+    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary through the bridge')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     facts = { ordinary, eth, eth2: await resolved(app, 'https://fixture.eth/'), ordinarySessions: await resolved(app, 'https://ordinary.test/') }
     reported = await reportedMirror(app, chrome)
@@ -159,20 +167,21 @@ describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and
     await proxy.close()
   })
 
-  it('is left to the system: no_proxy keeps the names out of the proxy and ordinary sites go through it', () => {
+  it('is carried by the bridge: ordinary sites reach the proxy as Chromium sends them, and a name the verifier serves opens with the proxy never asked about it', () => {
     expect(facts.ordinary.result, JSON.stringify(facts.ordinary)).toBe('page')
     expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(proxy.seen.filter((line) => line.startsWith('CONNECT') && line.includes('ordinary.test'))).toEqual([])
     expect(facts.eth.result, JSON.stringify(facts.eth)).toBe('page')
     expect(verifierNames(proxy.seen)).toEqual([])
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toMatch(/^PROXY /)
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(bridge)
+      expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(bridge)
     }
   })
 
-  it('has nothing to copy, and the report says there is no reader', () => {
-    expect(reported.fact).toEqual({ source: 'environment', mode: 'unknown', state: 'system', reason: 'no-reader' })
-    expect(reported.lines).toEqual([])
+  it('has nothing to copy, and the report says the setting is one Orivon does not copy and the bridge carries', () => {
+    expect(reported.fact).toEqual({ source: 'environment', mode: 'unsupported', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (environment, unsupported, unsupported)'])
   })
 })
 
@@ -184,11 +193,11 @@ describe.skipIf(!LINUX)('a computer whose environment sets auto_proxy and leaves
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, ordinarySessions: Record<string, string>, refusals: string[] }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
+    proxy = await startLoggingProxy({ content: rig.gateway })
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell({ auto_proxy: '', ...proxyEnvironment(proxy.url) })
     const { app, chrome } = running
-    settled = await waitFor(() => mainOutput(app).includes('(environment, detect, detect)'), 60_000)
+    settled = await waitFor(() => mainOutput(app).includes('(environment, detect, copied)'), 60_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     facts = { ordinary, eth, ordinarySessions: await resolved(app, 'https://ordinary.test/'), refusals: refusalLines(app) }
@@ -201,9 +210,10 @@ describe.skipIf(!LINUX)('a computer whose environment sets auto_proxy and leaves
     await proxy.close()
   })
 
-  it('is automatic detection, which beats the manual variables: the proxy they name is never asked, and the report says detection', () => {
-    expect(settled, 'the mirror said it left detection to the system').toBe(true)
-    expect(reported.fact).toMatchObject({ source: 'environment', mode: 'detect', state: 'system', reason: 'detect' })
+  it('is automatic detection, which beats the manual variables: the proxy they name is never asked, and the report says detection and the script made of it', () => {
+    expect(settled, 'the mirror composed the script for a detection that finds none').toBe(true)
+    expect(reported.fact).toMatchObject({ source: 'environment', mode: 'detect', state: 'mirrored', reason: 'copied' })
+    expect(reported.detail).toMatchObject({ config: 'composed', composedFrom: 'direct', check: 'agrees' })
     expect(asked(proxy)).toEqual([])
     for (const kind of Object.keys(facts.ordinarySessions)) expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe('DIRECT')
     expect(facts.ordinary.result).not.toBe('page')

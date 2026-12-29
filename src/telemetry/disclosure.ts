@@ -4,6 +4,7 @@
 // time is passed in, and everything produced is returned, never written anywhere.
 import { SHELL_APP_ID, type AccountingState, type Period } from './accounting.js'
 import type { Country } from './country.js'
+import { MAX_REPORTED_PACKAGES, type PackageUse } from './packages.js'
 import { classOfKey, reportedKey, UNLISTED } from './site-key.js'
 
 export const PAYLOAD_SCHEMA = 5
@@ -48,14 +49,39 @@ export interface SitesPayload {
   readonly sites: Readonly<Record<string, number>>
 }
 
+/** One package of a packages report: whether it is installed and on how many days of the month it was used so far. */
+export interface PackageEntry {
+  readonly installed: boolean
+  readonly daysUsed: number
+}
+
+/**
+ * `POST /v1/packages`: the packages this install holds that were added through a site the browser lists as Featured, with how many days of the
+ * month each was used, under the same install ID and stream as the other reports. The whole list for the period, never more than the server takes.
+ */
+export interface PackagesPayload {
+  readonly schema: typeof PAYLOAD_SCHEMA
+  readonly installId: string
+  readonly stream: string
+  readonly version: string
+  readonly period: Period
+  readonly packages: Readonly<Record<string, PackageEntry>>
+}
+
 /** `POST /v1/erase`: a request to delete everything held under this install ID. */
 export interface ErasePayload {
   readonly schema: typeof PAYLOAD_SCHEMA
   readonly installId: string
 }
 
-export type SentPayload = UsagePayload | SitesPayload
-export type PayloadKind = 'usage' | 'sites'
+export type SentPayload = UsagePayload | SitesPayload | PackagesPayload
+export type PayloadKind = 'usage' | 'sites' | 'packages'
+
+/** Which report a payload is, by the one key only it carries. */
+export function kindOfPayload (payload: SentPayload): PayloadKind {
+  if ('packages' in payload) return 'packages'
+  return 'sites' in payload ? 'sites' : 'usage'
+}
 
 export interface UsageMeta {
   readonly installId: string
@@ -73,6 +99,9 @@ export interface SitesMeta {
   readonly version: string
   readonly period: Period
 }
+
+/** The identity a packages report carries is the sites report's. */
+export type PackagesMeta = SitesMeta
 
 /** Whole seconds: accounting keeps fractions, and this is the one place they are rounded. */
 function whole (seconds: number): number {
@@ -135,6 +164,14 @@ export function buildSitesPayload (state: AccountingState, meta: SitesMeta): Sit
   return { schema: PAYLOAD_SCHEMA, installId: meta.installId, stream: meta.stream, version: meta.version, period: meta.period, sites: reportedSites(state, meta.period) }
 }
 
+/** Every package the period holds, by name; the state keeps no more than the server takes, and the slice holds that bound for any file that says otherwise. */
+export function buildPackagesPayload (use: PackageUse, meta: PackagesMeta): PackagesPayload {
+  const entries = Object.entries(use[meta.period] ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, MAX_REPORTED_PACKAGES)
+  const packages: Record<string, PackageEntry> = {}
+  for (const [name, month] of entries) packages[name] = { installed: month.installed, daysUsed: month.days.length }
+  return { schema: PAYLOAD_SCHEMA, installId: meta.installId, stream: meta.stream, version: meta.version, period: meta.period, packages }
+}
+
 export function buildErasePayload (installId: string): ErasePayload {
   return { schema: PAYLOAD_SCHEMA, installId }
 }
@@ -142,6 +179,11 @@ export function buildErasePayload (installId: string): ErasePayload {
 /** A sites report with no site in it says nothing, so none is sent. */
 export function hasSites (payload: SitesPayload): boolean {
   return Object.keys(payload.sites).length > 0
+}
+
+/** A packages report with no package in it says nothing, so none is sent. */
+export function hasPackages (payload: PackagesPayload): boolean {
+  return Object.keys(payload.packages).length > 0
 }
 
 // The consent state: undecided is a real third value

@@ -8,6 +8,8 @@ import { httpsState } from './https-state.js'
 import type { HttpsState } from './https-state.js'
 
 export const HTTPS_WARNING_OVERLAY = 'https-warning'
+/** "Continue" counts only after the sheet has been drawn this long: the page chooses when the sheet appears, so a click meant for the page can land on it. */
+export const CONTINUE_GUARD_MS = 500
 
 /** What the sheet is told on each show. */
 export interface HttpsWarningView {
@@ -16,13 +18,13 @@ export interface HttpsWarningView {
   readonly canGoBack: boolean
 }
 
-export type HttpsWarningCommand = 'proceed' | 'back'
+export type HttpsWarningCommand = 'proceed' | 'back' | 'drawn'
 
 function asCommand (command: unknown): HttpsWarningCommand | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const { type, ...rest } = command as Record<string, unknown>
   if (Object.keys(rest).length > 0) return undefined
-  return type === 'proceed' || type === 'back' ? type : undefined
+  return type === 'proceed' || type === 'back' || type === 'drawn' ? type : undefined
 }
 
 function asTabId (payload: unknown): string | undefined {
@@ -31,12 +33,15 @@ function asTabId (payload: unknown): string | undefined {
   return typeof tabId === 'string' ? tabId : undefined
 }
 
-export function createHttpsWarning ({ window, close }: OverlayWindow, state: HttpsState = httpsState): OverlayHandler {
+export function createHttpsWarning ({ window, close }: OverlayWindow, state: HttpsState = httpsState, now: () => number = Date.now): OverlayHandler {
   /** The tab the sheet is about. */
   let tabId: string | null = null
+  /** When the page last said the sheet is drawn, or a press came too soon after that. */
+  let still: number | undefined
 
   return {
     show: (payload): HttpsWarningView | undefined => {
+      still = undefined
       const id = asTabId(payload)
       const failed = id === undefined ? undefined : state.failed.get(id)
       if (id === undefined || failed === undefined) { tabId = null; return undefined }
@@ -49,7 +54,10 @@ export function createHttpsWarning ({ window, close }: OverlayWindow, state: Htt
       if (asked === undefined || id === null) return undefined
       const failed = state.failed.get(id)
       if (failed === undefined) { close(); return undefined }
+      if (asked === 'drawn') { still = now(); return undefined }
       if (asked === 'proceed') {
+        if (still === undefined) return undefined
+        if (now() - still < CONTINUE_GUARD_MS) { still = now(); return undefined }
         state.exemptions.add(failed.host)
         close()
         window.tabs.navigate(id, failed.from)
@@ -74,6 +82,7 @@ export const httpsWarningOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A sheet belongs to one tab, so only a tab switch hides it. A new page in the tab ends it, but the
   // host's navigation close also fires for the failed page's own address change, so the fallback ends it.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },

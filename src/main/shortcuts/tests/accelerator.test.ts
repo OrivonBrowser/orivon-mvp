@@ -45,6 +45,9 @@ describe('chordFromInput', () => {
     expect(chordFromInput(input('=', 'Equal', { control: true }))?.key).toBe('=')
     expect(chordFromInput(input('+', 'Equal', { control: true, shift: true }))).toMatchObject({ key: '+', shift: true })
     expect(chordFromInput(input(',', 'Comma', { control: true }))?.key).toBe(',')
+    expect(chordFromInput(input('\\', 'Backslash', { control: true }))?.key).toBe('\\')
+    expect(chordFromInput(input(';', 'Semicolon', { control: true }))?.key).toBe(';')
+    expect(parseBinding('Mod+\\', 'linux')).toMatchObject({ key: '\\', ctrl: true })
   })
 
   it.each(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock'])('is nothing for the modifier %s alone', (key) => {

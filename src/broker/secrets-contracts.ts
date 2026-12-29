@@ -29,16 +29,24 @@ export interface Keychain {
 }
 
 /**
+ * What a private session is lent: the identity seed of the profile that opened it, read-only, or `undefined` when none was lent or it cannot
+ * be read. Only `orivon.secrets` takes it, and only to OPEN what an integration's principal sealed in that profile: never `orivon.id`'s seed,
+ * never a site's, never a key to seal with.
+ */
+export type LentSeedReader = () => Promise<Uint8Array | undefined>
+
+/**
  * `Broker['secrets']` -- ADR-0033, `orivon.secrets`'s broker-internal
  * counterpart. Origin-addressed like every other capability here, never
  * key-addressed: there is exactly one secret per origin, so there is
- * nothing for a caller to name beyond the origin itself.
+ * nothing for a caller to name beyond the origin itself. The one more thing a call may carry is the `route` of a tunnel an integration's instance runs on: its key is its
+ * route's own, so what one route sealed another cannot open, as page storage is not shared between them.
  */
 export interface BrokerSecretsMethods {
-  /** Never rejects. False with no live `secrets` grant, or when the seed is session-only. */
+  /** Never rejects. False with no live `secrets` grant, or when the seed is session-only, and so always in a private session. */
   available(origin: string): Promise<boolean>
-  /** Rejects 'denied' with no live `secrets` grant; 'unavailable' when the seed is session-only; 'limit' past `LIMITS.secretBytes`. */
-  encrypt(origin: string, plaintext: Uint8Array): Promise<Uint8Array>
-  /** Rejects 'denied' with no live `secrets` grant; 'invalid' for bytes this origin's key did not produce. */
-  decrypt(origin: string, ciphertext: Uint8Array): Promise<Uint8Array>
+  /** Rejects 'denied' with no live `secrets` grant; 'unavailable' when the seed is session-only, and always in a private session; 'limit' past `LIMITS.secretBytes`. */
+  encrypt(origin: string, plaintext: Uint8Array, route?: string): Promise<Uint8Array>
+  /** Rejects 'denied' with no live `secrets` grant; 'invalid' for bytes this origin's key did not produce. In a private session an integration's principal opens what it sealed in the profile that lent its identity. */
+  decrypt(origin: string, ciphertext: Uint8Array, route?: string): Promise<Uint8Array>
 }

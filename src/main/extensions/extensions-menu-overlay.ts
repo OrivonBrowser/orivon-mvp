@@ -17,6 +17,7 @@ import type { MenuPayload, Rect } from './extensions-menu-model.js'
 import { EXTENSIONS_BUTTON_MODULE, EXTENSIONS_MENU_OVERLAY } from './extensions-menu-names.js'
 import { EXTENSION_MENU_REQUESTS, EXTENSION_MENU_ROW_PARTS } from './extensions-menu-points.js'
 import type { MenuRequestContext } from './extensions-menu-points.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 const MENU_WIDTH = 340
 
@@ -70,7 +71,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
     switch (type) {
       case 'manage-all':
         win.close()
-        window.tabs.openInternal('extensions')
+        window.tabs.openInternal('settings', extensionsPath())
         return undefined
       case 'activate': case 'pin': case 'options': case 'manage': case 'remove': {
         const id = enabledId(body['id'])
@@ -95,7 +96,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
         const contents = window.tabs.activeWebContents()
         if (!deps.actions(contents?.id).has(id)) {
           win.close()
-          window.tabs.openInternal('extensions', `/details?id=${id}`)
+          window.tabs.openInternal('settings', extensionsPath(`/details?id=${id}`))
           return undefined
         }
         if (contents === undefined || contents.isDestroyed() || !deps.canActivate(contents)) return undefined
@@ -118,12 +119,12 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
       }
       case 'manage':
         win.close()
-        window.tabs.openInternal('extensions', `/details?id=${id}`)
+        window.tabs.openInternal('settings', extensionsPath(`/details?id=${id}`))
         return undefined
       default:
         if (services.isPrivate) return undefined
         await deps.uninstall(id)
-        services.internalPages.publish('extensions.changed', undefined, ['extensions'])
+        services.internalPages.publish('extensions.changed', undefined, ['settings'])
         return await payload()
     }
   }
