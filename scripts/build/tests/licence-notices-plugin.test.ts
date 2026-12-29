@@ -184,6 +184,10 @@ describe('carriedProgramNotices', () => {
     expect(written).toContain('TERMS AND CONDITIONS')
   })
 
+  it('names none for a project that does not carry it', () => {
+    expect(carriedProgramNotices(mkdtempSync(join(tmpdir(), 'orivon-notices-')))).toEqual([])
+  })
+
   it('carries the notices the served tree has of what is compiled into it', () => {
     const root = mkdtempSync(join(tmpdir(), 'orivon-notices-'))
     const site = join(root, 'resources/preinstalled-sites/nymvpn')
