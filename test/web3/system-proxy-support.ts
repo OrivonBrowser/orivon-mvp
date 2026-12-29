@@ -439,9 +439,15 @@ export async function launchShellOn (store: Rig | Awaited<ReturnType<typeof star
   return { app, chrome: findChrome(app) }
 }
 
-/** What each session kind reports as the proxy for `url`: the answer of `session.resolveProxy`, by partition. */
+/**
+ * What each session kind reports as the proxy for `url`: the answer of `session.resolveProxy`, by partition. A session this makes by asking stays on the
+ * launch's dead end (`src/main/route/launch-dead-end.ts`) for the moment its own route takes to set, so it is asked again while it answers that port. One that never leaves it is answered as it is.
+ */
 export async function resolved (app: ElectronApplication, url: string): Promise<Record<string, string>> {
-  return await app.evaluate(async ({ session }, target) => {
+  return await app.evaluate(async ({ app: electron, session }, target) => {
+    const line = electron.commandLine
+    const deadEnd = line.getSwitchValue('proxy-bypass-list') === '<-loopback>' ? line.getSwitchValue('proxy-server').replace('http://', 'PROXY ') : undefined
+    const until = Date.now() + 10_000
     const partitions: Array<[string, Electron.Session]> = [
       ['default', session.defaultSession],
       ['direct-profile', session.fromPartition('persist:direct-profile')],
@@ -449,7 +455,13 @@ export async function resolved (app: ElectronApplication, url: string): Promise<
       ['tunnel-profile', session.fromPartition('persist:tunnel-profile')]
     ]
     const out: Record<string, string> = {}
-    for (const [name, one] of partitions) out[name] = await one.resolveProxy(target)
+    for (const [name, one] of partitions) {
+      out[name] = await one.resolveProxy(target)
+      while (out[name] === deadEnd && Date.now() < until) {
+        await new Promise((resolve) => { setTimeout(resolve, 50) })
+        out[name] = await one.resolveProxy(target)
+      }
+    }
     return out
   }, url)
 }
