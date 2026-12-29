@@ -264,6 +264,8 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     const handshaking = new Set<Attempt>()
     const attempts = new WeakMap<Socket, Attempt>()
     const peers = new WeakMap<Socket, Established['peer']>()
+    const pendingKeys = new WeakMap<Socket, string | undefined>()
+    let hasRoom = (): boolean => true
     let failed = 0
     let lastErrorCode: string | undefined
     let servedByHandshake: { subject: string, validTo: string } | undefined
@@ -271,9 +273,14 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     /** Connections held in any stage, which the accept queue bound covers in all. */
     const held = (): number => waiting.length + handshaking.size + accepts.size
 
-    /** Connections from `from`'s peer that wait for a slot or run a handshake: at most 64 to look through (one destroyed before its address was read has none to match). */
+    /** Read once a connection, at its arrival: a flood compares each arrival with every pending one, and parsing two addresses each time would take the main thread's time. */
+    const keyOf = (raw: Socket): string | undefined => {
+      if (!pendingKeys.has(raw)) pendingKeys.set(raw, pendingKey(raw.remoteAddress, raw.localAddress))
+      return pendingKeys.get(raw)
+    }
+
+    /** Connections from `from`'s peer that wait for a slot or run a handshake: at most the accept queue bound to look through (one destroyed before its address was read has none to match). */
     function pendingFrom (from: Socket): number {
-      const keyOf = (raw: Socket): string | undefined => pendingKey(raw.remoteAddress, raw.localAddress)
       const key = keyOf(from)
       let count = 0
       for (const raw of waiting) if (keyOf(raw) === key) count += 1
@@ -356,7 +363,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
         resetIncoming(raw)
         return
       }
-      if (held() >= LISTEN_ACCEPT_QUEUE_LIMIT) { resetIncoming(raw); return }
+      if (held() >= LISTEN_ACCEPT_QUEUE_LIMIT || !hasRoom()) { resetIncoming(raw); return }
       guardWaiting(raw, () => {
         const index = waiting.indexOf(raw)
         if (index !== -1) waiting.splice(index, 1)
@@ -381,6 +388,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       localAddress: address.address,
       localPort: address.port,
       accept: accepts.accept,
+      waiting: { count: held, boundBy: (room: () => boolean) => { hasRoom = room } },
       destroy: async (reason) => {
         // Not skipped once ended: a failure of the bound server ends the queue (`teardown`) and leaves the port listening.
         if (!accepts.ended) teardown(reason)

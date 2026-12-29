@@ -97,12 +97,13 @@ A connection the listener accepts while the origin is at its socket allowance is
 same pending read waits for the next one, so a full allowance never stops the listener from
 accepting once a slot frees.
 
-### `net.ts`: the accept-queue bound is not the specification's backpressure
+### `net-listen.ts`: connections nobody has claimed wait in the broker
 
 `listen`'s (`net-listen.ts`) `LISTEN_ACCEPT_QUEUE_LIMIT` (`../adapters/accept-queue.ts`) resets new connections
-once too many sit unclaimed, which bounds main-process memory (T11b). It is not the OS-backlog
-pressure `handle-contracts.md` item 7 describes, which Node cannot provide, and its number is
-provisional ([`A106`](../../../docs/open-questions.md)).
+once 511 sit unclaimed, the backlog Node.js asks the system for, which bounds main-process memory (T11b).
+It is a queue in the broker and not the OS backlog, since Node cannot defer an accept. Waiting connections
+are no handles, so [`waiting-room.ts`](waiting-room.ts) bounds them over all of an origin's listeners: with its open
+sockets they stay within `LIMITS.concurrentSockets`.
 
 ### `fs.ts`: the quota counts what the files occupy
 

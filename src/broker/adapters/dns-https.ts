@@ -3,9 +3,9 @@
 
 import { request } from 'node:https'
 import type { Socket } from 'node:net'
-import { connect as tlsConnect } from 'node:tls'
 import { MAX_MESSAGE_BYTES } from '../dns/message.js'
 import type { Route } from '../route/provider.js'
+import { secureOver } from '../route/secured-stream.js'
 import { DnsTransportError } from './dns-classic.js'
 
 /** How long the server has to answer once the route's connection is open. */
@@ -17,8 +17,9 @@ export async function postThroughRoute (route: Route, url: string, query: Uint8A
   const host = target.hostname
   const port = target.port === '' ? 443 : Number(target.port)
   const carrier: Socket = await route.provider.connect(host, port, signal)
-  const secured = tlsConnect({ socket: carrier, servername: host, ...(ca === undefined ? {} : { ca }) })
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(ROUTED_DOH_TIMEOUT_MS)])
+  const said = (error: unknown): unknown => deadline.aborted && !signal.aborted ? new DnsTransportError('ETIMEOUT') : error
+  const secured = await secureOver(carrier, { servername: host, ...(ca === undefined ? {} : { ca }) }, { signal: deadline }).catch((error: unknown) => { throw said(error) })
   try {
     return await new Promise<Uint8Array>((resolve, reject) => {
       const sent = request({
@@ -39,7 +40,7 @@ export async function postThroughRoute (route: Route, url: string, query: Uint8A
         response.on('end', () => { resolve(Uint8Array.from(Buffer.concat(chunks))) })
         response.on('error', reject)
       })
-      sent.on('error', (error) => { reject(deadline.aborted && !signal.aborted ? new DnsTransportError('ETIMEOUT') : error) })
+      sent.on('error', (error) => { reject(said(error)) })
       sent.end(query)
     })
   } finally {

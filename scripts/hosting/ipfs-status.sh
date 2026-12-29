@@ -9,7 +9,7 @@
 #   ipfs-status.sh run       collect, then render. The page is meant to be served privately (it names
 #                            every key and the node's health); nothing here publishes it.
 #
-# Needs bash, curl, jq, openssl 3.2 or later (for keccak-256), xxd and Kubo's `ipfs`. Settings come from the environment, below.
+# Needs bash, curl, jq, openssl 3.2 or later (for keccak-256) and Kubo's `ipfs`. Settings come from the environment, below.
 # NAMES_FILE has one line per IPNS key: `<key> <name.eth> [<name.eth> ...]`, `#` starts a comment. A key
 # without a line has no expected .eth name; a line whose key is not in the keystore is an error.
 # FEEDS_FILE (optional, a path) has one line per IPNS key whose site is also on Swarm: `<key> bzz://<64 hex>`, the
@@ -139,13 +139,15 @@ feed_for () {
 
 # ---- ENS
 
+# The bytes <hex> stands for.
+bytes_of () { printf '%b' "$(sed 's/../\\x&/g' <<<"$1")"; }
 keccak () { openssl dgst -keccak-256 -r | awk '{ print $1 }'; }
 namehash () {
   local node labels i
   node=$(printf '0%.0s' {1..64})
   IFS=. read -ra labels <<<"$1"
   for (( i = ${#labels[@]} - 1; i >= 0; i-- )); do
-    node=$(printf '%s%s' "$node" "$(printf '%s' "${labels[i]}" | keccak)" | xxd -r -p | keccak)
+    node=$(bytes_of "$node$(printf '%s' "${labels[i]}" | keccak)" | keccak)
   done
   echo "$node"
 }
@@ -169,7 +171,7 @@ pad_words () { local h=$1; while (( ${#h} % 64 )); do h+=0; done; printf '%s' "$
 dns_encode () {
   local LC_ALL=C labels label
   IFS=. read -ra labels <<<"$1"
-  for label in "${labels[@]}"; do printf '%02x%s' "${#label}" "$(printf '%s' "$label" | xxd -p | tr -d '\n')"; done
+  for label in "${labels[@]}"; do printf '%02x%s' "${#label}" "$(printf '%s' "$label" | od -An -v -tx1 | tr -d ' \n')"; done
   printf '00'
 }
 # The calldata of resolve(<name>, contenthash(<node>)) on the Universal Resolver.

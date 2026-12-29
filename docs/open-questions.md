@@ -215,13 +215,14 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** research first
 - **Blocks:** nothing
 
-### A106: `net.listen` accept backpressure is a broker queue, not the OS backlog **[AI-REC]**
+### A106: the contract's comment on `TcpServer` still promises OS-level accept backpressure **[AI-REC]**
 
-- **Question:** Amend `handle-contracts.md` section TcpServer and section Conformance item 7, which promise
-  OS-level accept backpressure, to match what is built?
-- **Why it matters:** Node cannot defer `accept()`, so `listenTcp` queues up to 64 unclaimed
-  connections (`LISTEN_ACCEPT_QUEUE_LIMIT`) and resets later arrivals. The spec overstates.
-- **Options:** amend the spec to "a bounded broker-side queue" (rec.); find an OS-level primitive.
+- **Question:** Amend the comment on `TcpServer` in `src/contracts/handles.ts` to match what is built?
+- **Why it matters:** It says the broker stops accepting and the OS backlog applies pressure. Node cannot
+  defer `accept()`: a listener queues up to 511 unclaimed connections (`LISTEN_ACCEPT_QUEUE_LIMIT`),
+  an origin's listeners together up to `LIMITS.concurrentSockets` less its open sockets, and the rest
+  are reset. `handle-contracts.md` (section TcpServer, conformance item 7) says so.
+- **Options:** amend the comment in a contracts change of its own (rec.); find an OS-level primitive.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 

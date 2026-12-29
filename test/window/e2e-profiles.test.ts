@@ -89,6 +89,42 @@ it('makes, renames, recolours and deletes a profile, and shows the chip only whi
   }
 }, TEST_TIMEOUT_MS)
 
+it('takes a click on the page that is made straight after typing a name, however long the button is held', async () => {
+  const { app, chrome } = await launched((dir) => {
+    mkdirSync(join(dir, 'profiles', '0123456789ab'), { recursive: true })
+    writeFileSync(join(dir, 'profiles', '0123456789ab', 'profile.json'), JSON.stringify({ version: 1, name: 'Work', color: 'orange', created: 1 }))
+  })
+  try {
+    const saved = join(await userDataOf(app), 'profiles', '0123456789ab', 'profile.json')
+    const read = (): { name: string, color: string } => JSON.parse(readFileSync(saved, 'utf8'))
+    const page = await openPage(app, chrome, 'profiles')
+    const card = page.locator('#profile-0123456789ab')
+    /** Types a name, then presses `target`, which takes the keyboard from the box, and lets go once the name is saved. */
+    const renameThenPress = async (name: string, target: string): Promise<void> => {
+      await card.locator('input.name').fill(name)
+      await card.locator(target).hover()
+      await page.mouse.down()
+      expect(await waitFor(() => read().name === name), `${name} is saved`).toBe(true)
+      await delay(200)
+      await page.mouse.up()
+    }
+    await renameThenPress('Office', '.swatch[data-color="red"]')
+    expect(await waitFor(() => read().color === 'red'), 'the colour pressed is taken').toBe(true)
+    await expect.poll(async () => await card.locator('.chip').getAttribute('data-color')).toBe('red')
+    expect(await card.locator('input.name').inputValue()).toBe('Office')
+
+    await renameThenPress('Studio', 'button.danger')
+    await delay(500)
+    expect(await card.locator('button.danger').textContent(), 'Delete waits for its second click').toBe('Click again to delete')
+    await card.locator('.swatch[data-color="green"]').click()
+    await expect.poll(async () => await card.locator('.chip').getAttribute('data-color'), { message: 'a colour chosen meanwhile is shown at once' }).toBe('green')
+    expect(await card.locator('button.danger').textContent()).toBe('Delete')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('does not offer to delete a profile that is open, and refuses if it is asked', async () => {
   const running = '0123456789ab'
   const { app, chrome } = await launched((dir) => {

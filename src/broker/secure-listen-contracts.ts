@@ -7,6 +7,7 @@ import type { AcceptedHandshake, BindScope, IpFamily, SecureListenOptions } from
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket } from './handles/handle-contracts.js'
 import type { PortRange, TakenPort } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
+import type { WaitingConnections } from './listen-contracts.js'
 
 /**
  * The TLS options of one `listenSecure` call, already shape-checked at the IPC boundary
@@ -45,6 +46,8 @@ export interface ListenedSecureServer {
   readonly localPort: number
   accept(): Promise<AcceptedSecureDialed | null>
   readonly destroy: DestroyResource
+  /** As `ListenedServer`'s. A connection that waits for its handshake, or runs one, counts. */
+  readonly waiting?: WaitingConnections
   facts(): TlsServerFacts
 }
 

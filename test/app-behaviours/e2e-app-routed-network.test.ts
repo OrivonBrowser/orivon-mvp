@@ -334,6 +334,25 @@ it('[app:routed-app-sends-nothing-direct] an installed app switched on in Settin
   expect(stunDecoy.hits(), 'and talks no UDP').toBe(0)
 }, 3 * QA_TEST_TIMEOUT_MS)
 
+it('[app:routed-app-loads-from-a-server-that-answers-at-once] a routed app loads every image from a granted host that has answered the handshake before the browser looks', async () => {
+  // The main process is held for a moment once each handshake is begun, as a busy one is: the server, in this process, has answered by then.
+  await app.evaluate(() => {
+    const tls = process.getBuiltinModule('node:tls')
+    const real = tls.connect
+    ;(globalThis as unknown as { unhold: () => void }).unhold = () => { tls.connect = real; process.getBuiltinModule('node:module').syncBuiltinESMExports() }
+    tls.connect = ((...args: Parameters<typeof tls.connect>) => {
+      const socket = real(...args)
+      process.nextTick(() => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40) })
+      return socket
+    }) as typeof tls.connect
+    process.getBuiltinModule('node:module').syncBuiltinESMExports()
+  })
+  const loaded: string[] = []
+  for (let n = 0; n < 5; n += 1) loaded.push((await call('image', `https://reach.socks.test:${String(ports.reach)}/at-once-${String(n)}.png`)).detail)
+  await app.evaluate(() => { (globalThis as unknown as { unhold: () => void }).unhold() })
+  expect(loaded).toEqual(Array.from({ length: 5 }, () => '1x1'))
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:routed-app-keeps-its-loopback-listens] a routed app still listens on loopback and connects to its own listener, which never leaves the computer', async () => {
   const seen = socks.requests.length
   const loopback = await call('loopback', ports.listen)

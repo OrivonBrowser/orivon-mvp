@@ -1,9 +1,9 @@
 // DNS-over-HTTPS through a route: the lookup of a route that has no name resolution of its own (`src/main/route/route-providers.ts`). Every connection goes through the
 // route (a SOCKS5 server or a tunnel integration), the endpoint's name is left unresolved for the route to resolve, and none goes through this computer's own sockets or resolver.
 
-import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { secureOver } from '../../broker/route/secured-stream.js'
 import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import { systemRoots } from '../../protocols/system-roots.js'
 import type { SystemRoots } from '../../protocols/system-roots.js'
@@ -46,13 +46,14 @@ export function routedFetch (source: RouteSource, tls: ConnectionOptions = {}, h
       connect: (options, callback) => {
         const host = (options as { hostname?: string }).hostname ?? ''
         const port = Number((options as { port?: string | number }).port) || 443
-        Promise.all([source().then(async (provider) => await provider.connect(host, port, AbortSignal.timeout(DIAL_DEADLINE_MS))), trust()]).then(([carrier, trusted]) => {
-          const secure = tlsConnect({ ...trusted, socket: carrier, servername: host, ALPNProtocols: ['http/1.1'] })
+        Promise.all([source().then(async (provider) => await provider.connect(host, port, AbortSignal.timeout(DIAL_DEADLINE_MS))), trust()]).then(async ([carrier, trusted]) => {
           // A tunnel that stalls in the middle of the handshake would otherwise leave the connection pending for ever, and with it every lookup.
-          const late = setTimeout(() => { secure.destroy(new Error('the TLS handshake through the tunnel took too long')) }, handshakeMs)
-          secure.once('secureConnect', () => { clearTimeout(late); callback(null, secure) })
-          secure.once('error', (error) => { clearTimeout(late); secure.destroy(); carrier.destroy(); report(host, error); callback(error, null) })
-        }, (error: unknown) => { callback(error instanceof Error ? error : new Error(String(error)), null) })
+          const late = AbortSignal.timeout(handshakeMs)
+          return await secureOver(carrier, { ...trusted, servername: host, ALPNProtocols: ['http/1.1'] }, { signal: late }).catch((error: unknown) => {
+            report(host, error)
+            throw late.aborted ? new Error('the TLS handshake through the tunnel took too long') : error
+          })
+        }).then((secure) => { callback(null, secure) }, (error: unknown) => { callback(error instanceof Error ? error : new Error(String(error)), null) })
       }
     })
     return { request: undici.fetch, dispatcher }
