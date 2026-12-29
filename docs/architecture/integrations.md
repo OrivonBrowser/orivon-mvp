@@ -478,7 +478,7 @@ the build read for the site (`src/packages/preinstalled.ts`; the files are in `r
 `src/packages/` into such a site (`src/packages/preinstalled.ts`; `src/main/preinstalled/README.md` says how a package becomes a packet). Either way the
 build writes the site's files to a folder of the packet store beside the main build, `out/main/packets/<store>/`, and embeds in the main build only that folder's
 name, bundle hash and what the build read of its checked manifest (namespaces, look, declarations, `package` block); a run reads the folder back and refuses the site when a file is missing or is not the one the build hashed, and reads nothing else of it at a start. Which sites a build carries is
-a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`) and the Boltz swap. Nothing about a row says it came from here.
+a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account, `nymvpn.orivonstack.eth`, which adds its `nymvpn` tunnel with its background execution off until it is used (`starts`), and the packet `boltz.orivon.eth`, which adds the Boltz node (`BOLTZ_NET_0_1`, row id `https://boltz.orivon.eth#boltz-node`) and the Boltz swap. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the packet store's folder through the loader's own path, so the

@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- **NymVPN comes with Orivon** (GPL-3.0, a program of its own): the tunnel button lists it switched off, and it runs nothing until you open its page or use it. Its page takes a code for free time, or opens Nym's checkout for a plan.
+
 ### Changed
 
 - The tunnel button's list shows an "Open GUI" pill beside the switch of each tunnel that has a page of its own, where it had a small "Open" link.

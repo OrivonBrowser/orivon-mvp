@@ -147,6 +147,8 @@ export interface PacketRowStart {
    * starts it, so a key the person gave to an app, an installed integration or the system's app is left to them. Ignored for a row that starts off.
    */
   readonly active?: true
+  /** Added with its Background execution switched off, so its host starts when it is first used and not with the browser. Nothing for a declaration that asks for none. */
+  readonly onDemand?: true
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */

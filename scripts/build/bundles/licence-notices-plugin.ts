@@ -1,10 +1,12 @@
 // Writes the licence texts of every package the builds bundle into `out/THIRD-PARTY-NOTICES.txt`, which
 // electron-builder ships beside the app. docs/development/packaging.md section Licence notices says what it
 // collects and why. The main, preload and renderer builds run one after another in one process, each adds the
-// packages it loaded to a shared set, and the last one (the renderer's, given `outFile`) writes the file.
+// packages it loaded to a shared set, and the last one (the renderer's, given `outFile`) writes the file, with the
+// programs carried as files (`carried-program-notices.ts`).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import type { Plugin } from 'vite'
+import { carriedProgramNotices } from './carried-program-notices.js'
 import { standardTexts } from './licence-texts.js'
 
 /** One bundled package, or one vendored folder, and its licence text. */
@@ -207,7 +209,7 @@ export function licenceNotices (root: string, outFile?: string): Plugin {
         const notice = noticeOf(dir, dir.slice(slashed(root).length + 1))
         if (notice === undefined && dir.includes(NODE_MODULES)) throw new Error(`${dir} declares no licence and ships no licence file: decide whether it may ship, then name it here`)
         return notice === undefined ? [] : [notice]
-      })]
+      }), ...carriedProgramNotices(root)]
       writeFileSync(posix.join(slashed(root), outFile), renderNotices(notices))
     }
   }

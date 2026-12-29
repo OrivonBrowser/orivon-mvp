@@ -7,10 +7,13 @@
 // Every other check the runner makes is the one a person's install meets, and the icon the question shows is read from
 // the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
+import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { landOwnClaims } from '../../integrations/claim-order.js'
 import type { IsOwn } from '../../integrations/claim-order.js'
 import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
+import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
+import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { originOf } from '../integrations/install-entry-points.js'
 import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SiteExtensions } from '../integrations/carried-extensions.js'
@@ -136,6 +139,7 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       // The protocol rows the build adds are the browser's own: among the schemes that share an identity they stand after every earlier own row and ahead of any a person added.
       base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, own, origin) }))
       for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
+        if (start.onDemand === true) switchBackgroundOff(base.integrations, origin, declarationId)
         if (start.off !== true && start.active !== true) continue
         const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
         for (const row of rows) {
@@ -160,6 +164,14 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       }, deps.turns)
     }
   })
+}
+
+/** Switches off the Background execution the install gave `declarationId` of `origin`: the person's own switch in Integrations turns it on. */
+function switchBackgroundOff (integrations: IntegrationsService, origin: string, declarationId: string): void {
+  const principal = integrationPrincipal(origin, declarationId)
+  const record = principal === null ? undefined : integrations.grants.get(principal)
+  if (record === undefined) return
+  integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === BACKGROUND_GRANT_ID ? { ...item, on: false } : item) })
 }
 
 /** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
