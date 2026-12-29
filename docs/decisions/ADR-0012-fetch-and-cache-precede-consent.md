@@ -220,7 +220,7 @@ turn one visit into an unbounded stream of fetches.
 > `d-0051`): a real built frontend did not fit the old caps, and the loader now streams, so the
 > caps bound download and disk rather than memory. Gap 1's decision, no aggregate cap, stands at
 > the larger number. **Superseded files are pruned once the next start has ended, not at install** (`d-0057`;
-> [`ADR-TBD`](ADR-TBD-installed-apps-served-again-in-parallel.md) moved the prune out of the restore):
+> [`ADR-0271`](ADR-0271-installed-apps-served-again-in-parallel.md) moved the prune out of the restore):
 > an update can land while its app is open, and a single-page app still running the previous
 > bundle lazily loads its old chunks, which pruning at install turned into 404s. Gap 2 stays
 > closed: nothing a superseded pin declared outlives one restart.

@@ -1,6 +1,6 @@
 # ADR-0050: Saved passwords stay in a local file, each encrypted by the OS keyring, and only the person's own choice fills a form
 
-- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-saved-passwords-are-a-vault-account-behind-password-0-1-which-only-the-browser-calls.md): the store is a vault Account behind a code only the browser calls.
+- **Status:** accepted. Amended by [`ADR-0184`](ADR-0184-saved-passwords-are-a-vault-account-behind-password-0-1-which-only-the-browser-calls.md): the store is a vault Account behind a code only the browser calls.
 - **Date:** 2026-10-01
 - **Type:** security
 - **Decided by:** owner (accepted 2026-10-22; drafted as an AI recommendation)

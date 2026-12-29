@@ -7,7 +7,7 @@
   shield and panel show the displayed level with its own colour, the D-ladder collapses to the
   canonical Connection-to-network scale, and a developer-only override can preview a judged level,
   and **on 2026-09-28**: the shield keeps its outline shape, and a Web2/Web2.5/Web3 mark at the
-  address pill's right end names the level, and by [`ADR-TBD`](ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws.md): a mark is also placed by a page, about another subject
+  address pill's right end names the level, and by [`ADR-0210`](ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws.md): a mark is also placed by a page, about another subject
 - **Date:** 2026-08-18
 - **Type:** product / architecture
 - **Decided by:** owner (insisted the full spectrum matters, and proposed the attestation

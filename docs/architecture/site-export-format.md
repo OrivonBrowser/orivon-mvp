@@ -2,8 +2,8 @@
 
 **Audience: anyone reimplementing this outside this repository.** A tool that reads or writes a site's export or the
 browser storage part of it, an independent auditor, a port. If you are working inside this codebase, read
-the ADRs ([storage](../decisions/ADR-TBD-one-sites-browser-storage-is-copied-through-a-hidden-document-of-its-own-origin.md),
-[archive](../decisions/ADR-TBD-a-web3sites-data-leaves-as-one-archive-and-its-permissions-are-asked-again-on-import.md))
+the ADRs ([storage](../decisions/ADR-0151-one-sites-browser-storage-is-copied-through-a-hidden-document-of-its-own-origin.md),
+[archive](../decisions/ADR-0149-a-web3sites-data-leaves-as-one-archive-and-its-permissions-are-asked-again-on-import.md))
 for *why*; this document is the *what*, precise enough to write a reader that refuses what Orivon refuses.
 
 ## The archive

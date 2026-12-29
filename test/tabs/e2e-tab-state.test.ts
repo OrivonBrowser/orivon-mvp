@@ -107,7 +107,7 @@ it('pins a tab to the front of the strip without a close button, and unpins it a
     expect(await sameOrder(chrome, [c, first, a, b])).toBe(true)
     expect(await pinnedIds(chrome)).toEqual([c])
     expect(await chrome.locator(`.tab[data-id="${c}"] .close`).count()).toBe(0)
-    expect(await chrome.locator(`.tab[data-id="${c}"]`).getAttribute('aria-label')).toBe('Page /c')
+    await expect.poll(() => chrome.locator(`.tab[data-id="${c}"]`).getAttribute('aria-label')).toBe('Page /c')
     // The one in front stays in front.
     expect(await chrome.locator(`.tab[data-id="${c}"]`).getAttribute('aria-selected')).toBe('true')
 

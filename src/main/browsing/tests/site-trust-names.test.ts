@@ -10,7 +10,7 @@ import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '.
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 
 // An evaluation that lists names counts at those names and at the content's own address, and
-// reads no manifest (ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists). One that lists none keeps the manifest (ADR-0056), which
+// reads no manifest (ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists). One that lists none keeps the manifest (ADR-0056), which
 // site-trust-binding.test.ts covers.
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'

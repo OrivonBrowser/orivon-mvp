@@ -20,7 +20,7 @@ sweep to a digest of those answers.
 `src/main/sessions/external-links.ts` offers a link to a program or an app only when the file of its scheme reads it (T23 in
 [`security-model.md`](../../../docs/architecture/security-model.md)); a scheme with no file gets only the generic checks.
 [`gui-links.ts`](../../main/sessions/gui-links.ts) is the one reader
-of `parseOrvintLink` for a page's link (T-TBD in the same file); the address bar reads it through
+of `parseOrvintLink` for a page's link (T160 in the same file); the address bar reads it through
 [`internal-aliases.ts`](../../main/pages/internal-aliases.ts).
 
 **Durable.** Plain functions of a string; nothing here reads a window, a session or the network.

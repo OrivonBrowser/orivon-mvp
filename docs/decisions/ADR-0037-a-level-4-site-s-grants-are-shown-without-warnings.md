@@ -1,6 +1,6 @@
 # ADR-0037: A Level 4 site's grants are shown without warnings
 
-- **Status:** superseded by [`ADR-TBD`](ADR-TBD-four-risk-levels-and-softening-by-web3-score.md): a high-risk row is shown softened, as medium, when the site's Web3 Score allows it, and severe rows never soften.
+- **Status:** superseded by [`ADR-0156`](ADR-0156-four-risk-levels-and-softening-by-web3-score.md): a high-risk row is shown softened, as medium, when the site's Web3 Score allows it, and severe rows never soften.
 - **Date:** 2026-09-26
 - **Type:** product
 - **Decided by:** owner

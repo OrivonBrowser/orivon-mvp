@@ -1,7 +1,7 @@
 // What an `<orivon-mark>` element shows, and what a page holding the grant may read of it. The browser has no display rule of
 // its own: the graded mark follows the level the lead provider judged and the provider draws its look of it, and Web? is drawn
 // only when nobody judged the subject. A page's `mark` attribute is honoured only by being the mark the resolution yields,
-// so it never changes what is drawn (ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws, decision 5).
+// so it never changes what is drawn (ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws, decision 5).
 import type { AddedMark, MarkGrade, MarkResult } from '../../contracts/index.js'
 import type { MarkDraw } from '../../trust/mark-draw.js'
 import { CARD_WARNINGS, subjectForCard } from '../../trust/mark-card.js'

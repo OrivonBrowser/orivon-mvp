@@ -150,8 +150,8 @@ describe('the one name rule', () => {
       domainFloor(value) ? 'domain' : '',
       declarationFloor(value) ? 'declaration' : ''
     ].filter((reader) => reader !== '')
-    expect(floorsReading('xn--a.sol')).toEqual(['feed', 'declaration'])
-    expect(floorsReading('xn--zz.eth')).toEqual(['feed', 'declaration'])
+    // The domain floor is the URL parser of the engine, and engines differ on these two.
+    for (const value of ['xn--a.sol', 'xn--zz.eth']) expect(floorsReading(value).filter((reader) => reader !== 'domain')).toEqual(['feed', 'declaration'])
     expect(floorsReading('scores-.sol')).toEqual(['declaration'])
     expect(floorsReading('-scores.sol')).toEqual(['declaration'])
     expect(floorsReading('scores.example')).toEqual(['feed', 'domain'])

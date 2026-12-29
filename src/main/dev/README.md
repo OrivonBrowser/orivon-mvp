@@ -22,7 +22,7 @@ why it is safe; this table is what turns each one on.
 | `webauthn-probe-install.ts` | Answers a tab's probe calls over `WEBAUTHN_PROBE_CHANNEL` from the top frame of a web page only, and leaves `choose`, `credentials` and `pending` on `globalThis.__orivonDevWebauthnProbe` for a spec | Compiled out unless `ORIVON_ENABLE_DEV_GRANT=1` at build time, and inert without `ORIVON_DEV_WEBAUTHN_PROBE=1` at launch (`scripts/guards/dev-grant-absent.mjs` looks for its names in an ordinary build) |
 | `dev-mode.ts` | The one reader of developer mode | `ORIVON_DEV_ORIGINS=1`, set only by `scripts/run/dev.mjs` |
 | `eth-resolver.ts` | orivon-ports' developer `.eth` names (one or more labels, so `thelounge.orivonstack.eth` counts; the pattern is shared with `../install/grant-without-install.ts`), for [`../verifier/`](../verifier/)'s resolver rules | Developer mode and `ORIVON_ETH_NAMES_FILE` |
-| `score-levels.ts` | Overrides the displayed Website and Delivery level per origin ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)) | Developer mode and `ORIVON_SCORE_LEVELS_FILE` |
+| `score-levels.ts` | Overrides the displayed Website and Delivery level per origin ([`ADR-0156`](../../../docs/decisions/ADR-0156-four-risk-levels-and-softening-by-web3-score.md)) | Developer mode and `ORIVON_SCORE_LEVELS_FILE` |
 | `local-ddoc.ts` | Whether a local origin serves a DDOC hash tree ([`ADR-0029`](../../../docs/decisions/ADR-0029-sites-publish-their-bundle-hash-tree.md)) | Developer mode |
 
 Developer mode also lets a developer `.eth` origin be granted without installing

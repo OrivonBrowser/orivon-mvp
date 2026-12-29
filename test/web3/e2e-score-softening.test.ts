@@ -1,4 +1,4 @@
-// The softening of a high-risk request by a real Web3 Score provider (ADR-TBD-four-risk-levels-and-softening-by-web3-score),
+// The softening of a high-risk request by a real Web3 Score provider (ADR-0156-four-risk-levels-and-softening-by-web3-score),
 // through the shipped wiring: the provider chosen in Settings rates one loopback app Level 4 and another Level 3, each
 // declaring an unlimited network request. The Level 4 app's question and site-info rows are drawn plain, the Level 3
 // app keeps its warning, and with `consent.softenForLevel4` off the Level 4 app warns again. A Level 4 app the provider

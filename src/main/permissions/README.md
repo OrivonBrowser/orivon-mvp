@@ -10,20 +10,15 @@
   (`AppSwitches`: one row per capability an app declares or holds, built by `app-capability-rows.ts` for an app not opened this session,
   and the switch that moves one through `site-switches.ts`, the door the key popup uses). Each row also carries the metered groups the site holds with the day's use (`budgets`, from `../standards/budget-rows.ts`), and the one request that sets a daily budget (`setBudget`) names a site, a module's code, a group and a number, each checked before the broker is asked; a site that holds only a metered group is listed too. A permission is switched, never revoked
   with a button; an app switched fully off is still listed, since its record remembers the refusal, and so is one kept offline with neither (read from the pins on disk). Each row also carries `keptOffline` (version and when), `display` (the address as the address bar shows it) and `icon` (history's, or null). A kept site with no grant is named by its kept manifest (`keptName`), else by its address.
-- **One site**, off the address pill's shield and key (`d-0037`; a local file is named by its path, shows no Web3 Score, and has Turn off and Delete data): `site-info.ts` (pure, one row
-  per declared capability), `site-switches.ts` (turn one capability off or on, re-validated
-  against the manifest), `site-info-controller.ts` (the surface's one door to the broker and
-  loader, whose shapes are `site-info-controller-types.ts`; `load-choice-access.ts` is what it may ask the verifier about where a site loads from), `site-info-tunnel.ts` (the tunnel switches of a website or an installed app, read from the routes), `tunnel-views.ts` (the tunnels the pages draw), `site-data-runner.ts` (Cookies and site data I/O) and `site-info-panel.ts`. `address-answerers.ts` names the integrations that answered the page's host with an address, and the nodes their reads went through, as the router answered when the tab's document was answered and for as long as the tab shows it (`../verifier/document-loads.ts`), else from the router's decision for the route the tab's front travels (the tab's tunnel choice over the website's own), so `site-trust-reader.ts` holds the page to their rating and the sheet names them; an answer nothing names (an address answer with no row to name, or no decision for a name on the integration path while nothing is mounted for it) is `unprovenAnswerOf`, held at the cap of a source nobody rated. `site-trust-reader.ts` is the part of the controller that builds a page's trust (for a tab whose document an unprotected mount or a web server over HTTPS served, it reads that server's evidence whatever the site's mount says by now):
-what the loader and the name's evidence show (`servedUnprotectedFor`, which stops there so that the payment gate, which asks it, never waits for a Web3 Score provider), then the providers' verdict. The controller also
-reports the update a moved name offers the installed app and takes the person's choice to apply it. Its `siteSummaryFor` says whether the toolbar key wears a dot (`missing`: an app's declared capability is
-off, or the app was never let in), and an app never let in carries `SiteInfo.notLetIn` and has `reviewPermissions`, and `SiteInfo.notLetInCodes`, the codes its manifest declared, as the visit that was dismissed or refused this run read
-them; what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
-`site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
-(`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
-browser chose for the site, today its tunnel (`SiteInfo.chosen`). A row of a metered group carries `CodeUseRow.budget`: the day's use against the daily budget in the words of the Settings rows (`../standards/budget-rows.ts`), read from the broker's holdings for the popup's own site by `site-use-budgets.ts`, which finds the holding by the module's code the row's code belongs to; a row switched off draws none; `useFigures` keeps its limits for the switch back. `useBudget` changes it with the check Settings uses (`budgetChangeOf`) and the broker's `budgets.change`, for a group the site holds for good only: a group given only this time keeps nothing and has no box, and no limit is never set for a site. The popup's own site is taken. The controller's `useSwitch` takes a group back with its switch,
-or gives it back for good, asking nothing; a switch off a wallet code leaves the mark that keeps a Level 4 site from connecting again by itself, and `site-wallet-access.ts` is the controller's reach into the wallet: the address rows (`SiteInfo.wallet`), `chooseAddress` (a word and a list id, the origin and group taken here) and that mark. `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares, `added` when the registry holds it (drawn Added, with an Open link to the card `integrationPathFor` names; one marked `onTheFly` carries its code and runs only on this site), read from the manifest the broker already has (never from the site); Add to browser goes to `ctx.integrationInstall` (`addIntegration`).
+- **One site**, off the address pill's shield and key: `site-info.ts` (pure, one row per declared capability),
+`site-switches.ts` (turn one capability off or on), `site-info-controller.ts` (the surface's one door to the broker and loader;
+`site-info-controller-types.ts`, `load-choice-access.ts`), `site-info-tunnel.ts` and `tunnel-views.ts` (the tunnel switches and
+list), `site-data-runner.ts` (Cookies and site data), `site-info-panel.ts`, `address-answerers.ts` and `site-trust-reader.ts`
+(a page's trust), `site-uses.ts` and `site-use-budgets.ts` (the Uses page), `site-wallet-access.ts` (the address rows).
+[`DESIGN.md`](DESIGN.md) says what each does.
 
-The tunnels page also opens for a tab rather than a site (ADR-0104): for a new tab, and for every website in a tab, whether or not the tab carries a choice and the website an entry. `site-info-tab.ts` (pure) words the tunnel rows of "This tab" for the tab's own choice (and, while the tunnel settings cannot be read, for the one tunnel every website takes then), and for a website builds them from the website's facts with the tab's laid over them (`tabSiteTunnel`). `site-info-tab-controller.ts`, which the controller mounts, reads and moves that choice through the tab manager (`../shell/tab-tunnel-choice.ts`): `tabInfoFor`, `setTabTunnel` (a row sets the tab, and the website's entry too while "Always use for this site" is on) and `setSiteAlways` (saves what the rows show as the website's entry, or takes the entry away, with `../route/site-always.ts` deciding each step). The popup opened this way is bound to the tab, not to an origin: the website a command is about is read from the tab at the moment it arrives, and the popup's `shownOrigin` is only a check that it still shows that website, refused when it does not. It answers only the tunnel commands (`./site-info-tab-ipc.ts`), and the website of "Always use for this site" is read from the tab, never from a command field. For a tab that shows a page of the shell (`TabTunnels.choiceOf`'s `internal`, read from the tab's record) `tabInfoFor` answers `SiteInfo.browserOnly`, the Browser-wide panel alone, and `setTabTunnel` and `setSiteAlways` refuse, so a popup page that sends one anyway changes nothing; `setTunnel` takes only a canonical web origin, so no entry is ever written for an `orivon://` one.
+The tunnels page also opens for a tab rather than a site: `site-info-tab.ts` (pure) words the tab's rows and
+`site-info-tab-controller.ts` reads and moves its choice; it answers only the tunnel commands (`./site-info-tab-ipc.ts`).
 
 Each popup has its own command channel: `site-info-ipc.ts` serves the popup of a site, fixed to the one origin it was opened for, never a command field; `site-info-tab-ipc.ts` serves the same popup opened from the tunnel button of a new tab or of a website in a tab, fixed to that tab.
 
@@ -33,7 +28,7 @@ The site-info popup and the Available networks popup ([`../networks/`](../networ
 (each page asks main to close it over its own channel) and when another popup opens, hands the keyboard back to the tab in front
 when the popup held it, and keys a toggle by the icon that asked, so the key and the shield swap one page for the other. A re-click on the icon that opened it is judged by the stamped press it completes (`../shell/press-stamps.ts`), so a slow click closes the popup and leaves it closed. A tunnels list opened on a tab whose first page has not committed outlives that page's arrival: the page takes the keyboard as it commits, which the popup takes back once (`popover-arrival.ts`; not when something was pressed or tapped in the page first, nor when the page took the keyboard before the popup held it), and the popup stays when the tab's address first appears if it is about that address or that tab (`closeUnlessAbout`). Rows take an
 optional displayed Website level; at Level 4 their high-risk rows show softened
-([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)).
+([`ADR-0156`](../../../docs/decisions/ADR-0156-four-risk-levels-and-softening-by-web3-score.md)).
 
 **Tied to Electron.** `site-info-panel.ts` and `popover-view.ts` import `electron` values, and the two `site-info*-ipc.ts` files its types;
 `site-info.ts` and `site-switches.ts` are pure. The loader's `electron/serve.ts` functions are
@@ -66,30 +61,4 @@ capability decision it carries arrives already resolved through `SiteInfoControl
 
 **Owner stream.** `shell`. Maintenance only.
 
-## Design notes
-
-**An app's route switch lives on its card and its state in the popover.** `apps-domain.ts` lists each app's route state and
-what blocks turning it on (no proxy, no active tunnel integration, or the app's files are not held here), and `setRoute` turns it on only when
-nothing blocks it; while a tunnel integration is the active one its card lists it as a third choice (`route.integration`), and an app that chose it is shown as going through it; the popover's `SiteInfo.route` carries the state of a routed app so it can say where the traffic goes
-and when the tunnel is not answering. An installed app and a page the tab does not decide for (an app's popup, a temporary route) have the switches in the popover's tunnels page (the page the address bar's tunnel button opens) for the origin; a website's are the tab's: `SiteInfo.tunnel` says which tunnel it goes through (`via`: the key of a tunnel, or none), whether that is the browser's default it follows, why each tunnel cannot be chosen now (no proxy address, the tunnel off or gone, an app's files not held here), which first move into a profile needs the storage notice first (never for an app), whether only a node reads its scheme (`nodeOnly`), so it does not open while a tunnel is on, and whether the page does not choose here (`fixed`: a page opened through an app's tunnel, or by an app whose session it runs in; `inSession` sets it); `setTunnel` takes the choice through the route's one switch path. The person's proxy is set from the same page: `SiteInfo.tunnel.proxy` carries the saved address and how many tabs, sites and apps go through it, `setProxyAddress` checks an address as Settings does (`../settings/proxy-checks.ts`) and saves it through the settings store (`proxy-setup.ts`), and `testTunnel` is Settings' Test, and for an installed tunnel a start of its server (`proxy-setup.ts`); both are refused in a held window. `SiteInfo.tunnel.tunnels` lists what the page draws (`tunnel-views.ts`); a tunnel that is off or gone is shown as such on the site that chose it, and nothing stands in for it. The route itself is [`../route/`](../route/README.md)'s.
-
-**[`site-info-controller.ts`](site-info-controller.ts)'s `extensionsOnSite` (the extensions disclosure,
-`docs/planning/extensions-exploration.md`) is computed once, ahead of the registered/
-unregistered branch in `siteInfoFor`.** Which extensions can act on a site does not depend on
-whether that site is also a registered app with its own capabilities -- the popup shows it on an
-ordinary website too, which is the case the exploration says still matters most (no enforcement
-exists there at all). Computing it once, before the branch, keeps both arms of `siteInfoFor`
-(registered, unregistered, and the manifest-read failure path) from having to remember it
-separately.
-
-**The site-info popup's "Manage" link opens the Extensions view of `orivon://settings/integrations` through `../shell/tabs.ts`'s
-`openInternal`, the same mechanism `../pages/pages-domain.ts` uses for one internal page to open
-another.** `openSiteSettings` (the "Site settings" row) has the same shape (close the popup, then
-act); both are wired in at `../shell/window-panels.ts`.
-
-**The popup's Permissions section is the one place a person changes what the site in front of them
-may do.** `../site-settings/site-permissions-view.ts` builds it for the popup's fixed origin, from
-`../site-settings/site-settings-controller.ts`, and the popup's `sitePermissions` and
-`setSitePermission` commands carry no origin of their own. The toolbar key shows on every `http(s)`
-page for that reason (`siteSummaryFor`'s `asked`); an app origin gets no Permissions section, its
-capability rows being the whole of what it may do.
+**Why it is so** is in [`DESIGN.md`](DESIGN.md): read it only when changing a decision there.

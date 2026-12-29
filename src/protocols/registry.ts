@@ -145,7 +145,7 @@ export interface WalkedSite {
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
  * against the name's. Not for a record type whose content only a reader that hashes every block checks (`readerChecks` in the record types' data): a source's report of an identity says
  * nothing of bytes nobody checked, unless `declaresIdentity`: the row is read by a protocol that declares that record type its identity (`checksIdentity`), which hashes every block itself.
- * That is the reader's word, and it counts as the check; the reader's own level caps only the level shown (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`): `readersWord` says an
+ * That is the reader's word, and it counts as the check; the reader's own level caps only the level shown (`ADR-0257-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`): `readersWord` says an
  * answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
  */
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, declaresIdentity = false): SourceChecks {

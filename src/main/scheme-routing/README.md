@@ -1,7 +1,7 @@
 # `src/main/scheme-routing/`: a link opens in the app the person chooses
 
 **What lives here.** The part of [ADR-0072](../../../docs/decisions/ADR-0072-a-link-scheme-an-app-declares-opens-in-the-app-the-person-chooses.md)
-and of [ADR-TBD](../../../docs/decisions/ADR-TBD-link-scheme-handlers-are-integrations.md): a link of a scheme an app lists in its
+and of [ADR-0161](../../../docs/decisions/ADR-0161-link-scheme-handlers-are-integrations.md): a link of a scheme an app lists in its
 manifest's `protocols` (`magnet:`), or that an installed integration declares, goes to that app's page.
 
 | File | Job |

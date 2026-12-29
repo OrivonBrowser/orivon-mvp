@@ -198,21 +198,33 @@ async function main () {
      * shrinks the only security-relevant coverage in this file to nothing,
      * and still reports green. */
     const leakCheck = async (label, expectedWindows) => {
-      const windows = app.windows()
       // An overlay view is built on first use (the address dropdown after a typed address), so the count leaves it
-      // out, except at launch, where no overlay may exist. Its own leak check still runs below.
-      const counted = (await shellWindows()).filter((win) => label === 'on launch' || !win.url().includes('/overlay/'))
+      // out, except at launch, where no overlay may exist. Its own leak check still runs below. A hidden host that is
+      // just opening shows its surface a moment later, so the count is given time to settle.
+      let counted = []
+      await waitFor(async () => {
+        counted = (await shellWindows()).filter((win) => label === 'on launch' || !win.url().includes('/overlay/'))
+        return counted.length === expectedWindows
+      })
+      const windows = app.windows()
       check(
         `leak checks cover all ${expectedWindows} windows (${label})`,
         counted.length === expectedWindows,
         counted.length === expectedWindows ? undefined : `saw ${counted.length}`
       )
       for (const win of windows) {
-        const leak = await evaluateRetrying(win, () => ({
-          url: location.href,
-          leakedRequire: typeof globalThis.require,
-          leakedProcess: typeof globalThis.process
-        }))
+        let leak
+        try {
+          leak = await evaluateRetrying(win, () => ({
+            url: location.href,
+            leakedRequire: typeof globalThis.require,
+            leakedProcess: typeof globalThis.process
+          }))
+        } catch (error) {
+          // A hidden page that closed meanwhile has nothing left to leak; none of the counted windows may.
+          if (win.isClosed() && !counted.includes(win)) continue
+          throw error
+        }
         result.leakChecks.push({ when: label, ...leak })
         check(`no require() leak in ${leak.url} (${label})`, leak.leakedRequire === 'undefined')
         check(`no process leak in ${leak.url} (${label})`, leak.leakedProcess === 'undefined')
@@ -697,11 +709,16 @@ async function main () {
       await clickChecked(chrome, `[data-id="${id}"] .close`, `tab ${id}'s close button is clickable`)
     }
 
-    const windowClosed = await waitFor(() => app.windows().length === 0)
+    // Windows, not pages: on macOS the app stays without a window, and the hidden hosts of the packages it carries stay with it. Where
+    // it quits instead, nothing is left to ask, and Playwright has no page of it either.
+    const windowsLeft = async () => {
+      try { return await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length) } catch { return app.windows().length }
+    }
+    const windowClosed = await waitFor(async () => (await windowsLeft()) === 0)
     check(
       'closing the last tab closes the window (A16)',
       windowClosed,
-      windowClosed ? undefined : `${app.windows().length} window(s) remain`
+      windowClosed ? undefined : `${await windowsLeft()} window(s) remain`
     )
   } catch (e) {
     // The header of this file promises a JSON result and a failure list. A

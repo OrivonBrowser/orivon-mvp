@@ -233,7 +233,7 @@ function detailOf (capability: CapabilityKind): { readonly detail?: string } {
  * ALREADY-HELD capability's `canTurnOn` is always true, matching how a
  * revoke never needs a live manifest either.
  *
- * `level` (ADR-TBD-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
+ * `level` (ADR-0156-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
  * every row's warning through `summaryAtLevel` -- an off row (what turning
  * the switch on would grant) and an on row alike.
  */

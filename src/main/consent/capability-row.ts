@@ -23,7 +23,7 @@ export function capabilityDetail (capability: CapabilityKind): string | undefine
 }
 
 /**
- * Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-TBD-four-risk-levels-and-softening-by-web3-score).
+ * Undefined when the manifest no longer lets the capability be granted: there is nothing to switch. `level` is the Level 4 that softens (ADR-0156-four-risk-levels-and-softening-by-web3-score).
  * `holder` is the principal the row is drawn for: a kind only an integration may hold is not offered to another holder, so a row is never drawn that switching on would not grant.
  */
 export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel, holder?: string): OfferedCapability | undefined {

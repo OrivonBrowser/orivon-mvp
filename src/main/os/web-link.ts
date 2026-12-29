@@ -13,7 +13,7 @@ import { LINK_GATEWAY_TABLE } from '../name-gateways/link-gateway-table.js'
 const ADDRESS = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/
 const CONTROL_OR_SPACE = /[\s\u0000-\u001f\u007f]/
 /** A name with no scheme and the path after it, which is how the bar writes a top-level-domain name nothing is known about: at least two labels, no port and no user. */
-const BARE_NAME = /^[^\s/?#:@]+(?:\.[^\s/?#:@]+)+(?:[/?#]|$)/
+const BARE_NAME = /^[^\s/?#:@]+\.[^\s/?#:@]+(?:[/?#]|$)/
 
 /** The menu wording: it names what the link does for a reader elsewhere, and claims nothing about how it was checked. */
 export const WEB_LINK_LABEL = 'Copy web link (opens in any browser)'

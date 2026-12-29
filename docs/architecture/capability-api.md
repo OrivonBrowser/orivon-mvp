@@ -164,7 +164,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                                        // about other sites
     "fetch": {},                                      // orivon.fetch; presence alone is the ask: read any address the
                                                        // way a tab loads it
-    "integrations": { "list": true },                 // ADR-TBD-a-site-may-see-installed-integrations; which packages are installed
+    "integrations": { "list": true },                 // ADR-0235-a-site-may-see-installed-integrations; which packages are installed
     "install": { "id": true },                        // the same ADR; this computer's id for this site, while usage statistics are on
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
@@ -245,7 +245,7 @@ absence is allowed. It is **self-asserted**, like `name`.
 What it does: it says where the app lives, and the update work reads it (ADR-0056). It does not
 bind a Web3 Score where the provider has said which names it judged: an evaluation that lists
 `names` counts at those names and at the content's own address, whatever the manifest names
-(`web3-score-provider.md`, [`ADR-TBD`](../decisions/ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md)).
+(`web3-score-provider.md`, [`ADR-0147`](../decisions/ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md)).
 For an evaluation that lists no names (provisional): the manifest is a leaf of the content address, so the judgement covers the `domain`
 the manifest inside it names, and the same files under another name, or a manifest with no
 `domain`, show as unverified and still run. A name that moves to content unverified this way
@@ -366,7 +366,7 @@ error (A87, A304).
 `udp.send: ["*:*"]` never reaches a device in the person's home, and a manifest can name only addresses its author knows.
 An app whose peers or devices may be in the same home declares `net.udp.sendLan`, a list of **ports** and no host: `"*"`,
 one port, or a range. It is a capability kind of its own, `udp.send.lan`
-([`ADR-TBD`](../decisions/ADR-TBD-an-app-asks-for-the-devices-on-the-persons-own-network-as-a-question-of-its-own.md)),
+([`ADR-0275`](../decisions/ADR-0275-an-app-asks-for-the-devices-on-the-persons-own-network-as-a-question-of-its-own.md)),
 asked as "Talk to the devices in your home: your router, printer, TV and anything else on the same network". The person may
 allow it and refuse `udp.send`, or the reverse, and may take either back while the app runs. Neither implies the other.
 
@@ -404,7 +404,7 @@ orivon.app.clientId()                // => Promise<string>  this computer's id f
 orivon.app.undeclaredResources       // => { openFiles, programs, threads, sharedMemoryBytes }: the safe values
 orivon.site.*                        // => the same object as orivon.app
 
-// --- integrations: what is installed in this browser (ADR-TBD-a-site-may-see-installed-integrations) ---
+// --- integrations: what is installed in this browser (ADR-0235-a-site-may-see-installed-integrations) ---
 orivon.integrations.installed()      // => Promise<InstalledPackage[]>  one entry for each package or single integration,
                                       //   built-ins included: { package, name, version?, sha256?, types, members, source?,
                                       //   builtIn }; needs the `integrations.list` grant, and
@@ -415,7 +415,7 @@ orivon.integrations.install(req)     // => Promise<'installed' | 'updated' | 'ca
                                       //   content by its own identifier in any scheme an installed integration claims
                                       //   (`ipfs://<cid>`, `bzz://<reference>`), with no name, path, query or fragment;
                                       //   needs no grant (the person's answer in the sheet is the consent) but a press of the
-                                      //   person's own in the tab, and is refused in a private window (ADR-TBD-a-page-may-ask-to-install-an-integration)
+                                      //   person's own in the tab, and is refused in a private window (ADR-0234-a-page-may-ask-to-install-an-integration)
 
 // --- standard codes: what the browser provides, without naming who provides it ---
 orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
@@ -531,7 +531,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > with at most 20 notices a second, and the rest are dropped. A page shown from a local pattern
 > is closed when the app's last listener on its port closes.
 
-> **`integrations.list` and `install.id` (ADR-TBD-a-site-may-see-installed-integrations) are two
+> **`integrations.list` and `install.id` (ADR-0235-a-site-may-see-installed-integrations) are two
 > grants of their own, each medium risk, each a row in the site's popup that the person can switch
 > off.** `orivon.integrations.installed()` answers one entry for each package or single integration
 > the browser holds, built-ins included, and nothing else: no grant, setting, per-site data or order
@@ -553,7 +553,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > risk table's scale: broad is for what reaches a key or an identity a person keeps, and each of
 > these is a recogniser for one site, like the camera row.
 
-> **`orivon.integrations.install` (ADR-TBD-a-page-may-ask-to-install-an-integration) asks the browser to
+> **`orivon.integrations.install` (ADR-0234-a-page-may-ask-to-install-an-integration) asks the browser to
 > add a package and asks the person in a sheet the page cannot draw, move or press.** It takes no grant:
 > the person's Add is the consent. The call is `refused`, with no sheet, unless the person's own click or
 > key press in that tab is recent and unspent, the window is not private, the tab has no sheet open, the
@@ -597,7 +597,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > `web3-score-provider.md` describes, now also when an app asks, and the grant says so to the
 > person. This bounds this build of Orivon.
 >
-> **`<orivon-mark>` ([`ADR-TBD`](../decisions/ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws.md)) puts the browser's Web3 mark in a page's own HTML.** An app holding
+> **`<orivon-mark>` ([`ADR-0210`](../decisions/ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws.md)) puts the browser's Web3 mark in a page's own HTML.** An app holding
 > `trust.score` writes `<orivon-mark of="ipfs://bafy...">` where it wants the mark. The browser draws
 > it there, asks the person's Web3 Score providers what to show for the subject `of` names, and draws
 > what the lead provider resolves (the first, in the person's order, that judged it). `of` is
@@ -650,7 +650,7 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > with its own CSS. A click, Enter or Space of the person on a real mark opens a card at the
 > toolbar's own mark, for a resolved and a neutral element alike, naming the subject, the provider
 > and the page that placed it; a script's click opens nothing. A mark that opens nothing is not
-> the browser's (`security-model.md`, the T-TBD row on page-drawn Web3 marks). Top frame only and the 64-subject cap bound this build of Orivon.
+> the browser's (`security-model.md`, T152 on page-drawn Web3 marks). Top frame only and the 64-subject cap bound this build of Orivon.
 >
 > **An element asks as `websiteScore` does.** Its lookups share the origin's allowance and per-origin
 > client with `websiteScore`, the provider sees the same hash-bucket requests, and the page's markup

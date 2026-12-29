@@ -35,7 +35,7 @@ import type { SubsystemContext } from '../registry.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 
-/** Never overriding (ADR-TBD-four-risk-levels-and-softening-by-web3-score) -- the default `levelOverrideFor` everywhere
+/** Never overriding (ADR-0156-four-risk-levels-and-softening-by-web3-score) -- the default `levelOverrideFor` everywhere
  * below, so an unwired caller (and every existing test) keeps warning
  * exactly as before. */
 const NO_OVERRIDE: SofteningFor = () => undefined
@@ -123,7 +123,7 @@ export function describePickedPath (kind: PersistedPick['kind'], path: string): 
  * what a person reads, testable directly against real `Manifest`/`Grant`
  * values. `pickedPaths` defaults to empty so every existing call site (none
  * of which knew about picks before this lane) keeps compiling unchanged.
- * `level` (ADR-TBD-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
+ * `level` (ADR-0156-four-risk-levels-and-softening-by-web3-score), when this origin is displayed at Level 4, strips
  * every row's warning through `summaryAtLevel` -- a picked directory's
  * warning too, since it is exactly the same "breadth must be visible"
  * signal a network grant's warning is. */
@@ -316,7 +316,7 @@ export interface PermissionsController {
  * (never a captured `Broker`) so it always reads whichever broker is
  * currently published -- `ctx.broker` is a live getter (registry.ts), and
  * this must see the same instance every other subsystem does.
- * `softeningFor` defaults to never softening (ADR-TBD-four-risk-levels-and-softening-by-web3-score); the real one is
+ * `softeningFor` defaults to never softening (ADR-0156-four-risk-levels-and-softening-by-web3-score); the real one is
  * wired in at `../pages/start-internal-pages.ts`. */
 export function createPermissionsController (ctx: SubsystemContext, softeningFor: SofteningFor = NO_OVERRIDE): PermissionsController {
   const registry = new PermissionsRegistry()

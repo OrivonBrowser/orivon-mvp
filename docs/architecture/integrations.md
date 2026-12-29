@@ -129,7 +129,7 @@ code, so nothing a device or the camera shows has a way out. The install questio
 that match: ...` and `Use the camera in its panel`, at the risk of the kind in the one risk table, and accepting
 writes the kind to the grant ledger under the Account's principal; an update that adds a filter or the camera asks
 again, and one that stops declaring a kind revokes it. What the camera is answered at run time is in
-[`ADR-TBD`](../decisions/ADR-TBD-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
+[`ADR-0246`](../decisions/ADR-0246-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
 
 An Account is asked to sign with `accountOperate(accountId, request)`, and answers `{ ok: true, signature }` or a reason. `request`
 holds `scheme`, `path`, `payloadType`, `payload`, `context` (`chain?`, `network?`) and, for a Bitcoin payment, `ownIndexes?`: at most 100
@@ -170,7 +170,7 @@ answers `unsupported`, and an Account that does not sign several at once still p
 The word only says what the Account can do; it is never a reason to list an Account or to prefer one. The wallet asks for a series
 (a site's `sendSeries`, an integration's `sendPlan`) in calls of at most 8 requests and 1 MiB of payloads, and one request at a time of an Account
 that does not offer it, and judges every signature before it keeps any: one that fails ends the series with nothing sent. The reasons are in
-[`ADR-TBD`](../decisions/ADR-TBD-an-account-may-sign-several-requests-in-one-call.md).
+[`ADR-0248`](../decisions/ADR-0248-an-account-may-sign-several-requests-in-one-call.md).
 
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
@@ -558,7 +558,7 @@ it reaches: name lookups, IPFS reads and Swarm reads. The other logic types may 
 names each one: 'Can send what it sees out through name lookups', 'Can send data out through IPFS (add)'.
 No type but an AI agent uses a code that reaches keys, addresses or payments beside another that can send data out: an
 agent may, whoever made it, because the browser asks the person about what an agent does call by call, and the question that
-adds one says so ([ADR-TBD](../decisions/ADR-TBD-an-ai-agent-may-hold-the-wallet-beside-the-web.md)). An agent that declares a
+adds one says so ([ADR-0283](../decisions/ADR-0283-an-ai-agent-may-hold-the-wallet-beside-the-web.md)). An agent that declares a
 network of its own uses no code that reaches keys.
 A data or page type acts as a site does and is asked as one. A function of a code Orivon ships has a
 verdict in `OFFICIAL_FUNCTION_REACH`, and one without a verdict counts as sending data out.
@@ -1047,7 +1047,7 @@ only, and offers no add, no remove and no change to the private-windows switch.
 ## Running for the site alone
 
 A declaration with `onTheFly` is not added to the browser: it is the site's own copy, run for that site only
-([ADR-TBD](../decisions/ADR-TBD-on-the-fly-integrations.md)).
+([ADR-0178](../decisions/ADR-0178-on-the-fly-integrations.md)).
 
 - **When it is offered.** After the person allows a site a code and the browser has no provider for it (per code, per key, a row in
   any state counting), the missing-provider sheet lists the site's own integration first and selected, with where it runs and the
@@ -1103,7 +1103,7 @@ site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the
 
 ## The kill switch
 
-Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
+Orivon keeps a list of what it has turned off ([ADR-0165](../decisions/ADR-0165-the-browser-holds-a-kill-switch-for-integrations.md)).
 It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
 standard points at), an `origin` (a site, and so all it offers, a widget included: it is turned off and is
 not added again) or a `code` (a standard code), each with a reason of at most
@@ -1287,7 +1287,7 @@ offered a link of it. The page the link opens acts on nothing without a press of
 the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
 kept apart from `orivon://`. `package.guiHost` names the declaration of the manifest (a page integration that is neither a dashboard nor an AI agent) whose session draws that page: the page is
 given that declaration's `orivonIntegration.use`, under its grants, and nothing else of it, and each call it makes is the declaration's own, through the doors and the one rate of its own host's channel. Without it the first host that starts
-draws the page and the page calls nothing. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the
+draws the page and the page calls nothing. The rules are in [`ADR-0232`](../decisions/ADR-0232-integrations-come-in-packages.md) and the
 threat in [`security-model.md`](security-model.md); the pure decisions (`isPackageName`, `packageNameOf`,
 `isVerifiedName`, `holdsName`) are in [`src/integrations/package-name.ts`](../../src/integrations/package-name.ts).
 

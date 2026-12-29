@@ -20,7 +20,7 @@ one way, through `install.ts`.
 that fits no form stops the run there, at every start, until that app is updated, installed again or removed. It then stages a `<file>.next` beside each, reads each back, and renames them over their files behind the marker
 `apps/pin-format.json`, each only when its file still holds what the `.next` was made from (a file written or removed since is staged again or left); a failure before the rename removes every `.next` and changes nothing, a
 crash after it is finished at the next start, and a profile that says `done` is never read again. The listings read `pin.json` and `pending.json` only, so the marker and the `.next` files are no record to this build or to an earlier one.
-The decision is in `docs/decisions/ADR-TBD-an-installed-apps-pin-names-its-content-by-identity-and-record-type.md`.
+The decision is in `docs/decisions/ADR-0267-an-installed-apps-pin-names-its-content-by-identity-and-record-type.md`.
 
 An install writes only the files whose bytes on disk differ, each by one atomic rename
 (`install.ts`'s `install`, `node-storage.ts`'s `writeAtomically`). Pruning compares paths folded

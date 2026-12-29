@@ -1,7 +1,7 @@
 // The sheet that keeps a page's `<orivon-mark>` elements as the browser draws them. Inserted as a user-origin sheet, whose
 // `!important` declarations outrank every author declaration, inline style and running animation, and which the page can
 // neither list nor remove. It is hardening and not a boundary: it reaches the element and the span the watcher draws into,
-// never an ancestor of them, so a page can still hide, cover or distort a mark through the ancestors (ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws).
+// never an ancestor of them, so a page can still hide, cover or distort a mark through the ancestors (ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws).
 
 /**
  * Every property that hides, moves, recolours or starves of events an element and is not about the page's layout. A property

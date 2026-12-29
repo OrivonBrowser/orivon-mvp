@@ -13,7 +13,7 @@ export interface AddressPart {
 const MAX_SHOWN = 512
 const ADDRESS = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)([\s\S]*)$/
 /** A name with no scheme and the path after it: how a top-level-domain name is shown while nothing says where its page lives. It has a dot, no colon and no userinfo. */
-const BARE_NAME = /^([^\s/?#:@]+(?:\.[^\s/?#:@]+)+)([/?#][\s\S]*)?$/
+const BARE_NAME = /^([^\s/?#:@]+\.[^\s/?#:@]+)([/?#][\s\S]*)?$/
 const SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'gov', 'edu', 'ac'])
 
 interface Authority { readonly host: string, readonly port: string }

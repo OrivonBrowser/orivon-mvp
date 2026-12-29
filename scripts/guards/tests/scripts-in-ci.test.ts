@@ -8,7 +8,7 @@ import { join } from 'node:path'
  * guard can be written and pass by hand while CI never calls it.
  *
  * Deliberately a vitest test, not an eighth check:* script: `npm test` is
- * already unconditional in ci.yml's `check` job, so this guard cannot itself
+ * already unconditional in ci.yml's `static` job, so this guard cannot itself
  * become the bug it exists to catch. A `check:*` script has no such
  * guarantee -- it still has to be added to ci.yml by hand, which is the
  * whole failure mode.

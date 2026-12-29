@@ -169,3 +169,136 @@ row, never a scheme, so what main registers is read from the row's own declarati
 card is left out in a private window, and for a row main says nothing may be done for.
 
 **The Protocols page lists the schemes that share an identity above its groups, only where two or more are served.** `views/scheme-order.ts` draws one list for each identity the snapshot's `schemeOrder` names, in the person's order, with the grip, the drag and Alt+Up / Alt+Down the other ordered lists have; a move sends `moveClaim` with the row's id and key and the place counted among the other rows of that list. It is the generic list of the type with a lead (`typeList({ lead })`), so every scheme row keeps its controls. The words say the first of a list is the one taken at its word for that content (`scheme-order-model.ts`).
+
+More rationale is in [`DESIGN.md`](DESIGN.md): the packages' places, the grant rows, removing a Library copy, and why a built-in is turned off and never removed.
+
+**The section is mounted into Settings, and Settings owns the page.** `mountIntegrations(root, host)` draws once per visit to
+the section and returns what undoes it (the listener on main's events, the arm timer, the view that was on show). It reads the
+place from `host.rest()`, writes it with `host.go` and `host.replace`, hears back, forward and a link elsewhere in Settings
+through `host.onRest`, and scrolls through `host.scrollToTop`; it never reads `location` or `window`, and a view that needs the
+address asks its context (`address()`). Every address a link writes starts with the section's path (`section-path.ts`), so a link
+can be copied and opened in a new tab. Settings draws one line for the section and nothing under it: the places are listed by the
+index, the bare address's page, and every other place has a link back to it above its title. What the body gives Settings is
+whether something needs the person (`host.attention`), for the dot on that one line; `Host` in `types.ts` is what it needs, so nothing here imports from Settings.
+Settings also asks `attention.ts` (`watchAttention`: the same list read with nothing drawn, again after each change main announces), so the line carries the dot while another section is open; while the body is on show it reports for itself and the watch reads nothing, and the line keeps the body's last answer when it is left.
+A move between the index and a place keeps the keyboard with the person: the row they opened is gone after the move, so the link back takes it,
+and the link back they used is gone, so the row of the place they left takes it (the row of its type, for an integration's own page).
+
+**The stylesheet applies inside the section's body only.** `style.css` and the Extensions type's files are written inside
+`.integrations-body`, because Settings draws `.layout`, `.row-control` and `.muted` of its own. The container is the section's body
+element, which takes the whole width of the content.
+
+
+**A feature adds a line, not a branch.** A row in the index, a view for a type that needs more than the list, a
+section on an integration's page and a view for Health or Loading are each one entry in `registry.ts`. A type whose rows
+need more than a name, a state and a switch (Accounts, Crypto, Address lists) gets a `TYPE_VIEWS` line and keeps the
+domain's commands; the types the page hides are the ones `TYPES` leaves out.
+
+**Accounts, Crypto and Address lists are the generic list with rows of their own.** Each is `typeList` with the `RowParts` it needs. An Account
+row says where its keys live ahead of where it came from and, for an Account `orivon://wallet` holds, offers 'Manage in Wallet'; a Crypto row
+reads Default, or Idle beside Make default; an Address list row says its path ahead of where it came from and keeps the Default badge and the
+switch. Main states those words (`note`): an installed Account's come from its descriptors, a built-in's from its source. A private window that was
+not told to run the built-in Account holds no row of it, so the Accounts list draws one in its place that says it is not available there and
+where to turn it on.
+
+**Every request is answered in main.** A page asks for a thing by name (`context`, `list`, `move`, `setState`,
+`makeDefault`, `backToBuiltIn`, `remove`, `installFrom`, `findOne`, `findSource`, `setScoreMix`, `setAgentsOn`, `setScoreFilter`, and for one integration's page `entry`, `override`,
+`setGrant`, `setUseGroup`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
+`{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
+`refusalWords`, never shown as a code.
+
+**The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
+holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today
+(no limit)", the calls refused) and a box that sets the budget. On the row of an integration the box is empty while
+it has no limit and says "No limit" where a number would be; a cleared box is sent as no limit, and the row of any other holder never takes an empty box. The row and its box are the ones Settings draws for a site and the Uses page of the site-info popup draws under a site's metered group (`../shared/budget-row.ts`); a number that is not
+a whole number inside the bounds main sent is never asked for, and the page reads the integration again after main answers, so the row
+shows the budget main holds.
+
+**A row is told apart from the others of its integration by its key.** One integration answers several codes,
+namespaces or schemes, with one row each and one id, so the page names a row by both (`rowKey`), counts an integration
+once in the index however many keys it answers, and moves a row only among the rows of its own key.
+
+**The page is drawn from one read of the registry.** The index, the view and the dot on Settings' line are drawn together from the same
+snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
+something from the person: a press on a grip holds the redraws that arrive until the release (`redraw-gate.ts`), and every control
+carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
+`views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed. The Dashboard choice keeps the row
+the person picked, and a Use pressed that main has not answered, the same way (`views/dashboard.ts`): a draw shows that pick again
+unless the row is no longer offered or has become the dashboard, and leaving the place forgets it.
+
+**A draw for a change main announced keeps the row elements that change did not touch.** The first Web3 Score answer lands a moment
+after the page opens, and any node, health or setting change can land under a gesture, so the generic list (`views/type-list.ts`)
+keeps the `li` of each row whose words are the same as in the last draw (`rowSignature` in `model.ts`: the row without its mark, its
+group, its place among the rows, whether its Remove is armed, a private window) and moves it into the new list. A mark that changed is
+drawn on the element the row already has (`remark` in `views/row.ts`). A draw for anything else (a place, a command's answer through
+`refresh`, an armed button, `repaint`) has `PageContext.keepRows` false and makes every row again, so a control the person flipped
+shows what the registry holds; so does a row whose type words or controls it itself (`RowParts.words`, `RowParts.control`), for
+those read more than the row. A row whose words did change is made again. A press on a grip holds the redraws from the press
+(`onGrab` of the drag engine), not from the first move that starts the drag.
+
+**A verdict that lands changes a mark and draws nothing again.** The Web3 Score providers answer for each row one after another, and each
+answer is a change main announces: on a loaded machine that was a redraw every few hundred milliseconds for ten seconds, and a control
+under a press was replaced each time. When a read of the registry differs from the last draw only in the marks its rows wear
+(`shownWithoutMarks` in `model.ts`) and no command or armed button asked for a draw (`rebuildRows` in `main.ts`), the page asks the view
+to draw the marks where its nodes stand (`TypeView.remark`, `PageView.remark`) and replaces nothing. The lists do it on the row elements
+of the last draw, the index has no mark to draw, and an integration's page repaints for a mark of its own rows and otherwise asks main
+again for its detail and, through `EntrySection.remark`, for what a section follows outside the registry (the Set up button's count of
+accounts), drawing only what changed. A view with no `remark` is drawn again as before.
+
+**A copy that serves a group stays in it when its switch turns it off, until the page is drawn from scratch.** Main lists in `servedBy`
+only the rows that are on, so a copy switched off would leave its group under the hand that pressed its switch, with the keyboard on a
+control that is gone. `PageState` keeps what each group has listed (`keepServed` in `model.ts`) and puts a listed copy that is off back
+in the group's `servedBy`, in the place its order gives, drawn as any off row; the router is not told, so it serves nothing meanwhile. A
+change main announces, a command's answer and a switch turned back on keep the list; a place drawn from scratch (`main.ts` `draw`, when the
+place differs from the last one) and a new visit to Settings start with only what serves. A row the registry no longer holds, or one that is not
+off, does not stay. The row under its own key is listed whatever its state, so it needs nothing.
+
+**The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
+rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the
+registry to say where the row went before it moves anything, and takes one keyboard move at a time.
+
+**A row Orivon turned off cannot be turned on from here.** A row that carries `turnedOff` (main's `revocationOf` dep of
+the domain, the reason the revocation list gave) reads 'Turned off by Orivon: <reason>' in full strength, has no switch,
+Default or Make default, and shows Remove on the row itself when it is installed and the window is normal. Main refuses
+`setState` to on and `makeDefault` for it (`turned-off`), whatever a page asks.
+
+**A private window lists what runs there and changes none of it for good.** The page then draws a banner saying
+'Integrations are added, removed and allowed in a normal window.', the rows without Remove and no 'Add from a site...'.
+Moves and switches still work and last until that window closes.
+
+**An integration's page draws what main sends and decides nothing.** `entry` returns the whole detail (the words for its grants
+and uses, its install verdict, who answers each code for it, the sites that use it), and the page asks again
+whenever the registry changes, drawing the last one meanwhile. Its sections are lines in `ENTRY_SECTIONS`, each in a `column` and ordered by `order`;
+a section that has nothing to say returns null. 'Uses from your browser' keeps which line has its list open in `views/sections/choosing.ts`, so a redraw does not close it; the
+first choice is the browser's own and stores nothing.
+
+**'Allow in private windows' is a switch in a normal window and words in a private one.** It is off for an installed
+integration until the person turns it on and on for a built-in other than the Account; the copy it makes is taken when a private window opens, so
+the line under the switch says a window already open is not changed. In a private window `setPrivateWindows` is refused, so the
+page shows the answer and 'Change this in a normal window.'. When Orivon turned an integration off, the page says why and
+draws no switch; Remove stays.
+
+**Health lists what is not working and what can be done about it.** `problemRows` picks the integrations that have a card, one
+for each however many keys it answers: one Orivon turned off (first), one that fails, and one that cannot answer until the
+person acts. A row the person switched off is not a problem. `healthCard` works out what a card offers, so `health.ts` only
+draws it: Details always; 'Use the built-in instead' for an installed integration whose group can go back; 'Find one' for the
+code a row lacks a provider of, when this build has the sheet that finds one; 'Report this problem' for a row that fails and for one
+Orivon could not start, when this build can open the report (a setup the person owes has none); Remove, with the reason, for an installed
+integration Orivon turned off. A built-in has no way back and no Remove. A row Orivon could not start is worded as its reason alone
+(`Could not start in the background`), not as a setup the person owes. The press sends the row's id, and main decides from the health it reads
+whether anything opens, so a row that has recovered opens nothing. The amber dot (on the index's Health row and on Settings' line for the section) is lit exactly when Health has a card or a site that records this version of Orivon cannot read are kept for (`Snapshot.kept`, from main's list): each of those has a card of its own above the others, with the words main wrote and a button that sets the records aside after two presses (`setAsideKept`), which main answers with the copy of grants.json it made first; the page keeps that answer's line until the person leaves the view, as the card goes with the records. The first press adds main's `confirm` sentence under the card, and the line after the second says what could not be finished (`setAsideWords`). The copies stay listed under the cards (`Snapshot.copies`, `copyWords`). A private window lists the card and offers no button.
+
+**Loading is the ladder of loaders.** Under the type frame (`loadingHeadOf` counts the loaders) it says 'First that answers', draws the PATH strip
+of a name opened (`loadingPath`) and the ladder (`../shared/load-order-view.ts`; steps in `load-order-rows.ts`, words and counts in `load-order-model.ts`, look in
+`loading.css`). The ladder is the registry's data-gathering rows, read from the page's snapshot (`registryTable`); each change, a mode (`setState`), a place
+(`moveInList`) or a whole arrangement (`arrangeLoading`), goes to the integrations domain, which keeps the order. A loader is on or off by its switch and asks
+first by a toggle; the HTTP row's switch waits for a second press. The owner's default loads nothing, so the count, the path and 'Answers first' leave it out.
+`LoadingSettings` follows the two settings the notes depend on and writes none: Settings and the toolbar's Available networks change them too. A redraw waits for a drop. A record type no row gathers keeps a place, which main sends as a gap (`Snapshot.gaps`, with the rows in `loadSources`):
+a 'No source yet' step with arrows and no switch, which moves like any other; a drop counts the steps as drawn and `listIndexFor` turns it into the
+registry's count. 'Find one' sends `findSource` when `canFindSource`.
+
+**The Payments list draws an unordered group as an ordered one.** The registry keeps the payment type's rows as an additive group, because a payment uses every
+facilitator that is on; the person's order only ranks the routes they offer. The list therefore draws the group with a grip, a place number and Alt+Up /
+Alt+Down, and the registry's `move` renumbers it as it does any other. Its rules are not rows: the page asks main for them (`paymentRules`), sends one
+change at a time (`setPaymentRule`, a rule or `null` to clear it) and draws what main kept, so a rule main refused turns its switch back. A fee limit being
+typed is kept by the view across a redraw. A private window runs no payment, so the registry lists no facilitator there: the list says payments are not available and draws neither facilitators nor rules.

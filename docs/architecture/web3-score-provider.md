@@ -681,7 +681,7 @@ What follows bounds this build of Orivon, not the standard.
   lists, and where the name's record names the content by its hash (a CID, an Arweave transaction id, an infohash) it is
   exactly that identity. Under a pointer record (an IPNS key, a DNSLink, a Swarm feed) the source
   chooses, and the identity is the source's word. A report that fails the check ends the load as a fault of the source and
-  looks nothing up (`ADR-TBD-data-sources-report-what-they-loaded`).
+  looks nothing up (`ADR-0175-data-sources-report-what-they-loaded`).
 - **No more than the source.** The level shown is the least of the site's level and the level of the source that loaded it. A
   source installed from an integration is rated on the `integration` subject by the providers the person has on, under the
   identifier [Integration identifiers](#integration-identifiers) gives it; a row Orivon
@@ -713,7 +713,7 @@ What follows bounds this build of Orivon, not the standard.
   such as `ipfs://<cid>` or `bzz://<reference>`. Wherever else the same files are served, the level shown is
   the one this browser observed, and the Web3 Score page says which names the provider judged them for
   and shows nothing else of the evaluation: not its summary, its operations or its connections, at any
-  level (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
+  level (`ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists`). The same holds for `orivon.trust.websiteScore`. A name that points at the
   judged files without being listed, and a name the content is moved to later, count nothing. **A local
   origin in developer mode** is exempt, so a person building a site sees its judged level before any name
   lists it; the page says it is developer mode.
@@ -744,7 +744,7 @@ What follows bounds this build of Orivon, not the standard.
   provider's in the person's order, no provider warns and `consent.softenForLevel4` is on (the default), a site's high-risk requests
   show in amber instead of red and without the double press. Severe requests never change, a lookup that is pending
   or unreachable never softens, and the broker grants the same either way
-  (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`).
+  (`ADR-0156-four-risk-levels-and-softening-by-web3-score`).
 - **Fetched with no credentials**, a 10 second limit per file, answers kept for 10 minutes, and
   "did not answer" kept for 1 minute. While a slow provider (a cold IPFS fetch) is still loading,
   the shield and the page show the lookup as under way and ask again every 2 seconds until it
@@ -791,7 +791,7 @@ What follows bounds this build of Orivon, not the standard.
   `denied`. The level is the provider's raw judgement for that content, 1 to 4, with none of the shield's
   display rules applied: the page applies those itself, except the one that decides whether a judged
   level belongs to the address at all. A Level 3 or 4 is answered only where the shield would count it
-  (`ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): the evaluation lists the name asked about, or the address is the content's own
+  (`ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists`): the evaluation lists the name asked about, or the address is the content's own
   (`ipfs://` or `bzz://`, for instance); for an evaluation that lists no names, the content's manifest names the host
   asked about, or the content has no manifest (a website). A name that points at judged content without
   being listed, and, for an evaluation that lists no names, a manifest that names no home or cannot be

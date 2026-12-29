@@ -1,6 +1,6 @@
 // Transcribed from docs/architecture/capability-api.md's "orivon.fetch" section.
 //
-// fetch.ts - Reading any address the way a tab loads it (ADR-TBD-orivon-fetch-reads-any-address-the-way-a-tab-loads-it)
+// fetch.ts - Reading any address the way a tab loads it (ADR-0244-orivon-fetch-reads-any-address-the-way-a-tab-loads-it)
 //
 // Held in its own file so capability-api.ts stays under the source-size
 // limit; `Orivon.fetch` there is the only member that points here.

@@ -244,7 +244,7 @@ What remains:
 
 ## Amendment, 2026-10-27: a name may also load from its server record, fetched and served by the verifier
 
-A `.eth` name that carries a `content.https` or a `content.http` text record (the records ADR-TBD
+A `.eth` name that carries a `content.https` or a `content.http` text record (the records ADR-0146
 "A name loads from several records, in the order the person sets" defines) loads from that web
 server. The origin does not change: the page is `https://<name>.eth`, served by the verifier on
 loopback exactly as an IPFS-backed name is, so the permission model applies unchanged.

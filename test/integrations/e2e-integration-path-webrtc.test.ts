@@ -2,7 +2,7 @@
 // through the name front, but WebRTC asks the network service's socket manager to look its STUN server up and sends UDP to the address it finds,
 // so the name front never sees the lookup. The check reads Chromium's own line for a lookup that failed (the names here exist nowhere, and the
 // hermetic rules of the harness answer them), with a STUN name under a top-level domain on the engine path as the control and a STUN server given
-// as this computer's own address as the check that UDP leaves at all. The result is a residual of the security model (T-TBD, "WebRTC"): this
+// as this computer's own address as the check that UDP leaves at all. The result is a residual of the security model (T158): this
 // spec asserts it, so a build that closes it fails here and the row changes with it. The same page under `disable_non_proxied_udp`, the policy
 // pages of a routed website have, looks nothing up and sends no UDP.
 //

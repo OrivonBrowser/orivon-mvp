@@ -18,3 +18,68 @@ local node's host call). Node gives up on an address after that long when a name
 every IPv4 address is given up in turn and every IPv6 one is unreachable, and no connection succeeds. A node run by a
 page dials through the broker, whose staggered dial leaves each attempt running under one deadline, so it needs no such
 setting.
+
+**A node that cannot be set up says why at once.** A page's start posts `failed` for any throw before the component
+runs: the data directory, the files and network handed to the component, the load. The shell then marks the node failed, a Swarm page names the
+reason, and IPFS reads from its gateways without waiting for a node that will never answer. Guest paths in the WASI host are POSIX on every
+platform (`orivon-shim`'s README), whatever the host's own `path` is.
+
+**A node's sockets are its page's, and the broker's grants decide what they reach.** A node runs in the hidden page of its package. The WASI host gets its sockets from `socketNetOf(orivonIntegration.net)`
+([`../../packages/swarm/integration/page-net.ts`](../../packages/swarm/integration/page-net.ts), [`lifecycle.ts`](../../packages/ipfs/node/lifecycle.ts)), so every connect, listen, datagram bind and lookup is a call to the broker under the grants the
+package's declaration names, and the page adds the limits and the datagram rule the grants cannot say ([`node-net-policy.ts`](node-net-policy.ts)). The rules, and where each is held:
+
+| Call | Allowed | Everything else | Held by |
+|---|---|---|---|
+| `connect` | The declared hosts and ports: the nodes declare `*:*`, which means public unicast addresses only. A name is resolved once and every answer must pass or the whole connect is refused, so a name with one non-public answer, whichever resolver gave it, dials nothing; the literals that were checked are the ones dialled | `denied`, with nothing dialled: loopback (unless a pattern names it, as the readers' pattern names the node's own port), LAN, link-local, carrier-grade NAT, multicast, reserved, unspecified, IPv4-mapped forms of these. A reserved port (53, 25, 445 and the others of [`reserved-ports.ts`](../../broker/policy/reserved-ports.ts)) is reached only where a pattern names it, and the IPFS node names none | [`connect.ts`](../../broker/policy/connect.ts) and its tests; the declaration test of each package |
+| `listen` | Loopback, on the declared ports: the IPFS node's API port, the Swarm node's API and peers' ports. Neither declares a network listen, so a `network` scope is refused and the WASI host asks again as `local` | `denied`: any other port, any other scope | [`bind.ts`](../../broker/policy/bind.ts), the scope rules of the broker's `listen`, and each package's declaration test |
+| `udpBind` | The Swarm node: an ephemeral port in 49152 to 65535, loopback or every interface (a reply from a public resolver cannot reach a socket bound to loopback). The IPFS node asks for none: the host resolves its names | `denied`: a fixed port, any port outside the declared range, any bind for a node that declares none | the broker's `udpBind` and the Swarm declaration test |
+| datagram send, datagram received | A public unicast address on port 53, sent as the canonical address that was checked (the Swarm node asks a public resolver for its bootnodes' `/dnsaddr` records); a reply whose source is a public unicast address on port 53 | Dropped and counted in `droppedOutbound` or `droppedInbound`, and a refused send is named on `refusals`, as for an app | `resolversOnly` of [`node-net-policy.ts`](node-net-policy.ts); the broker's `udp.send` grant, which no wildcard makes reach port 53 ([`reserved-ports.ts`](../../broker/policy/reserved-ports.ts)), so a declaration names the resolvers it sends to |
+| limits | 300 sockets the node opens (TCP and UDP), 128 connections accepted on its listeners (counted apart, so Orivon's reads of the API never take a peer's place), 4 listeners, 64 answers per lookup | `limit`; a connection accepted past its limit is closed at once; a place comes back when its handle closes or ends | `limitNet` of [`node-net-policy.ts`](node-net-policy.ts); the grant's `concurrentSockets` is the broker's own count of the same 300 |
+| source port | One port, named as `localPort` under a held `tcp.router` pattern that covers it; the IPFS node's page dials from one while publishing ([`punch-port.ts`](../../packages/ipfs/node/punch-port.ts)) | `denied`: no such pattern; `unavailable`: a port in use, or a dial through a route | [`net.ts`](../../broker/capabilities/net.ts) `sourcePortFor`, [`net-connect-source-port.test.ts`](../../broker/tests/net-connect-source-port.test.ts) |
+
+Nothing in a node's own code decides which address it reaches: a hostile peer's address in a record, or a name that a hijacked resolver answers with an address inside the person's network, is refused where the grant is checked.
+
+**A name a node's route cannot resolve is resolved over DNS-over-HTTPS, and nothing asks this computer.** A route that has no name resolution of its own (`resolvingByRoute` in [`../../main/route/route-providers.ts`](../../main/route/route-providers.ts), for a network node on a SOCKS5 proxy, Nym or a
+tunnel integration) looks a name up with [`../../main/route/node-dns.ts`](../../main/route/node-dns.ts) over the DNS-over-HTTPS endpoints the verifier host uses, carried by the route ([`../../main/route/node-route.ts`](../../main/route/node-route.ts)): a name the endpoints cannot answer stays unresolved. The broker checks the answers the same way as any other, so a non-public answer refuses the whole name.
+
+**With a proxy in the system's settings, a node's connections go the way the system sends each**: the broker's work, for every
+integration ([`../../broker/system-proxy/`](../../broker/system-proxy/README.md)); the page is told nothing of it.
+
+**With the whole browser on the tunnel, a node runs through it, or does not run.** The node's page then connects through the tunnel: its host runs on the route, so the broker hands the route each
+connect (the name unresolved for a name the grant names, the checked literal for an address), carries a datagram through the route's UDP channel, answers a lookup by DNS-over-HTTPS over a TLS connection the tunnel
+carries (a CONNECT to the endpoint's name, its certificate checked for that name, kept for the next query: [`node-route.ts`](../../main/route/node-route.ts)), and never falls back to a direct socket or to this computer's resolver. The grants, the
+limits and the datagram rule of the table above are the same on the route, and a datagram on a route that carries none is denied. The listener stays on loopback. A route that is gone refuses every call.
+With the person's own SOCKS5 address as the tunnel the same path works, minus what that address lacks: Tor's SOCKS5 has no UDP ASSOCIATE, so a routed node there has no datagrams and the Swarm node cannot resolve `/dnsaddr` bootnode names
+by UDP; everything else (streams, names by DNS-over-HTTPS, the IPFS node's resolver, which speaks TCP) goes through it. The sign-in the tunnel sees is a user name of the node's own, so Nym gives the node a mixnet client and an exit of its own. Which path a node takes is [`../../main/verifier/node-route.ts`](../../main/verifier/node-route.ts)'s decision, and the broker's routed
+rules are held by [`net-route-tcp.test.ts`](../../broker/tests/net-route-tcp.test.ts) and [`net-route-udp.test.ts`](../../broker/tests/net-route-udp.test.ts).
+
+A website that has its tunnel on by itself, with the browser-wide setting off, reads IPFS through the gateways over its tunnel and
+never through a node: the node is one process for the whole browser, so it cannot be direct for the pages that are not tunnelled
+and tunnelled for this one (*provisional*; a node per tunnel identity would settle it).
+
+**The Swarm node's component has one import of the browser, and only it gets it.** The world imports, beyond WASI 0.2, `orivon:node/chain` ([`chain-import.ts`](../../packages/swarm/node/chain-import.ts), [`orivon-node.wit`](../../packages/swarm/node/orivon-node.wit)): the chain, as one function of a standard
+code at a time. The IPFS node's has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
+[`component-source.ts`](component-source.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
+JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `orivon-shim`). The
+page that runs the Swarm node answers the import: [`chain-use.ts`](../../packages/swarm/integration/chain-use.ts) makes each call of `GNOSIS_NET_0_1` on the package's own grant,
+so whichever provider answers that code answers the node (the Helios package by default), through
+[`node-chain-answerer.ts`](../../packages/swarm/integration/node-chain-answerer.ts), which names the functions it will serve, caps the calls open at once, times each one and
+stops them all when the node goes. A node's thread waits on an import that has not answered (see the Swarm node's design notes), so each call is bounded.
+
+**The component runs where JSPI is on.** jco's output suspends through `WebAssembly.Suspending`, which
+Electron 44 has without a flag. No other route is needed. The core modules
+compile in tens of milliseconds, because V8 compiles their functions lazily, and the process settles
+near 270 MB.
+
+**A node's port is the integration's declared port.** The page that runs a node holds that loopback port from its own start
+(`page-node.ts` reads the declaration and who listens), so a port another principal holds is a node that cannot run, which the
+shell reads as failed. A start that cannot bind its port says so (`failed`, stage `port`).
+
+**A node runs only bytes it hashed itself.** A page checks its bundle's files against the pinned hashes, and the loader reads each file once
+(`readPinned`, or the page's checked reader), hashes those bytes, and uses those same bytes: the glue is imported from the page's own origin, which serves the file
+only from the bundle it verified (a `data:` URL where the host admits one), and each core module is compiled from them. A name that is not pinned is refused, so a file changed
+after main's check, or a core module the glue names that was never pinned, never runs. The bytes that run are
+the pinned bytes plus one fixed edit: jco's glue calls a debug log twice per import call (hundreds of sites),
+and the log reads `process.env` each time, which in Node is a native lookup. Unless `JCO_DEBUG` is set, the
+definition of that log, matched exactly and only when it occurs once, is replaced by a function that does
+nothing (`withoutDebugLog`, `component-source.ts`); a glue that does not match loads unchanged.

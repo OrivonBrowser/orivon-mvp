@@ -165,7 +165,7 @@ or a DNS name to follow through DNSLink; Orivon also reads one that starts with 
 carries its records beside its contenthash as text records under `content.ipfs`, `content.bzz`,
 `content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http` and `content.ddoc`, and a `web3` record under `contentcontract`; the ENSIP-5 `url` record
 is a `link`, shown and never loaded. A `ddoc` record is a check on the files, not a source of them
-(`ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets`).
+(`ADR-0146-a-name-loads-from-several-records-in-the-order-the-person-sets`).
 
 **Site Owner Default**: the one record the owner set to say where the site is: an ENS name's contenthash,
 or the first `/ipfs/` or `/ipns/` DNSLink value of a DNS name in DNSLink's sort order. Every other record

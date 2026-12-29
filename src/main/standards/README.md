@@ -7,48 +7,48 @@ the subsystem that starts them:
 | File | What it is |
 |---|---|
 | `earlier-call-record.ts` | deletes, at start, the record of model calls an earlier version kept in the profile, which names the sites that asked |
-| `live-registry.ts` | the one registry of the process: it starts with the official modules, each checked against its pinned hash, offers the broker the read side, and installs and removes the modules integrations bring after checking who may define the code |
-| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves), and every provider call counted by principal and code until the provider's own work ends; `callInternal` and `streamInternal` for the browser's own code; `forBroker` is the router without them; `stream` serves a function that streams |
+| `live-registry.ts` | the one registry of the process |
+| `standard-router.ts` | routes a call: the person's order, keyed providers, core-answered codes, depth and deadline, buckets (a page's by principal, the browser's own by the request it serves) |
 | `router-candidates.ts` | what a function declares and who may answer one call of it, in order |
-| `admission.ts` | what a refused call waits for, once: the providers of its code being decided (`ProviderTable.settling`), or a spent figure |
-| `call-rules.ts` | the rules the router keeps for a function the shape language cannot judge, one entry per `module.function`: an argument refused before any provider is asked (the coin type of `NAMES_PAY_0_1.payTo`), the first provider of the call's key that answers alone (its failure ends the call, no other is asked; `registry-providers.ts` keeps a row that cannot answer in the list for it), and an answer rewritten to its canonical text or refused (the account of `payTo`), and the arguments a provider is handed (`handedArguments`: for a call in a chain whose root follows no off-chain lookup, an AI agent or a protocol integration, `ETH_NET_0_1.call` is handed `ccipRead: false`, whichever node answers it) |
-| `stream-session.ts` | one streamed answer's life: the provider's async iterator read one item at a time, every item and the final value checked, and the ends a stream can meet (an idle wait or the whole time running out, a failure, the asker leaving or cancelling); it cuts the provider off with its signal and `return()`, drops what arrives after, and says when the provider's own work has ended, which is what the router counts against the limit of calls in flight |
-| `use-metering.ts` | what a call of a metered group costs the holder: `startMetering` opens the holder's ticket with the broker before any provider is asked (a spent budget fails `limit` with the reason `budget` there), and the `MeteredCall` it returns counts the usage the answer reports, else the most the request allowed, once; a stream is counted when it ends, and a cancel or a cut-off counts the bound |
-| `budget-rows.ts` | what the pages where the person sees and sets a daily budget are told and may ask: the rows of a holder's metered groups with the words ("12,000 of 200,000 tokens used today", the calls refused) and the bounds, with an empty box on an integration's rows (no limit unless set) and the only change to no limit that main takes, the one change a page's request may name, checked field by field, and the settings over the broker's budgets that Settings, an integration's page and the Uses page of the site-info popup share; and, for a site's panel, the lines of what the site used through each integration that spends a metered group for it ("AI model (respond) through <the integration's name>", against the figure it is held to), the change of that figure (a whole daily budget, never no limit, and only for a group a line is drawn for) and its settings over `through` and `changeThrough` |
-| `answering-integrations.ts` | which installed integrations answer the groups a site holds: every provider of the group's module that is an integration and answers the group, once, skipping a group that is metered itself; the principal stays in main and the line is told only its name |
-| `site-through-settings.ts` | the site panel's lines wired to this process: the broker, the standards and the module titles, read at each call because they are published after the pages start |
-| `provider-work.ts` | the calls the router has under way, in two views: the provider work not yet ended, by principal and code, which the router's limit of calls in flight reads (a caller that stops waiting does not always stop the work, so the work is counted and not the wait), and the calls listed by the principal that made them, which `cancelCallsOf` on the router ends (each answers `closed`, streams included) |
-| `router-types.ts` | what the router and its providers are made of, as types: the context a provider is handed, a provider, the table that orders them, the doors into the router and its options |
+| `admission.ts` | what a refused call waits for, once |
+| `call-rules.ts` | the rules the router keeps for a function the shape language cannot judge, one entry per `module.function` |
+| `stream-session.ts` | one streamed answer's life |
+| `use-metering.ts` | what a call of a metered group costs the holder |
+| `budget-rows.ts` | what the pages where the person sees and sets a daily budget are told and may ask |
+| `answering-integrations.ts` | which installed integrations answer the groups a site holds |
+| `site-through-settings.ts` | the site panel's lines wired to this process |
+| `provider-work.ts` | the calls the router has under way, in two views |
+| `router-types.ts` | what the router and its providers are made of, as types |
 | `rate-buckets.ts` | the bucket of calls a principal may make on a code, which the router asks once per call |
-| `error-marks.ts` | the marks a call's error carries so that a caller can tell what may have been done: an answer of the wrong shape, a provider that crashed, a wait for an address held by earlier transactions |
+| `error-marks.ts` | the marks a call's error carries so that a caller can tell what may have been done |
 | `call-tracker.ts` | the calls waiting now, for the status line, and the waits the verifier host reports |
-| `connection-levels.ts` | a provider's integration level: Orivon's own level for what the browser ships, the Web3 Score providers' for an installed provider, judged on the `integration` subject, 1 to 4, under its row's identifier, or the level of the provider another works through (`follow`), capped by the provider it reads through (`bound`), or "not rated"; never the provider's own word |
+| `connection-levels.ts` | a provider's integration level |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
-| `registry-providers.ts` | the table that puts the person's registry of integrations in charge of the order of the providers: the rows that are on, each answered by the provider bound to it or, for a row with a host of its own, by the provider made once per accepted declaration and standards held, with the choice an integration made for its own calls, and the provider a site runs for itself (`scoped`: only to a caller in its scope, only for a code the browser has no provider for); an installed name resolver's `provenance`, in any function of a name-resolution module (read from the registry, so a later names code is covered), is written as its row's name with the proof and block it said, a built-in row keeping its own word; for a code with a function that one provider answers alone (`call-rules.ts`), a row the person has not turned off that cannot answer stays in the list as a stand-in (see Design notes) |
-| `integration-provider.ts` | `createIntegrationProvider`: the provider of an installed integration with its own host. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it (a stream's too, striking it), except a write function's, which is `timeout` and ends the walk so no other is handed bytes the first may have sent, and a declined call (`orivonIntegration.refusal`), `invalid`, which ends the walk and strikes nothing |
-| `followed-code.ts`, `only-reads.ts` | `followedCodeOf`: the one network code a node with no network kind reads; `firstAnswering`: who answers it now; `onlyReads`: a declaration that can only read |
-| `hosted-partition.ts`, `id-tripwire.ts` | the stamp of the space (`hostedPartitionOf`) and the id (`hostedSiteIdOf`) of the site a hosted call serves, none for the browser's own; `holdsText`: whether an answer holds it |
-| `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the host pool and the factory for the provider of an installed row that runs as a page or a component (or of a site's own integration, read from `ctx.onTheFly`); `hostedProvidersOf` makes them once via `hosted-wiring.ts`; `hostedChannelsOf`: the test build's hub |
+| `registry-providers.ts` | the table that puts the person's registry of integrations in charge of the order of the providers |
+| `integration-provider.ts` | `createIntegrationProvider` |
+| `followed-code.ts`, `only-reads.ts` | `followedCodeOf`: the one network code a node with no network kind reads |
+| `hosted-partition.ts`, `id-tripwire.ts` | the stamp of the space (`hostedPartitionOf`) and the id (`hostedSiteIdOf`) of the site a hosted call serves, none for the browser's own |
+| `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the host pool and the factory for the provider of an installed row that runs as a page or a component (or of a site's own integration, read from `ctx.onTheFly`) |
 | `hosted-wiring.ts` | `hostedWiringOf`: the space stamp, spaces file and salt replacement the providers are wired from |
-| `fixture-node.ts`, `fixture-names.ts` | test builds only: the nodes (`ORIVON_TEST_NODE_RPC`) and names (`ORIVON_TEST_ETH_FIXTURES`) a suite lists answer their codes in place of a row (`add(.., { inPlaceOf })`); why: DESIGN.md |
+| `fixture-node.ts`, `fixture-names.ts` | test builds only: the nodes (`ORIVON_TEST_NODE_RPC`) and names (`ORIVON_TEST_ETH_FIXTURES`) a suite lists answer their codes in place of a row (`add(.., { inPlaceOf })`) |
 | `serve-check.ts` | `serveRoute`: the host of a hosted integration that answers a call, by the route its parties are on |
 | `standards-subsystem.ts` | creates the service at start-up and publishes it; critical |
-| `routed-proven-read.ts` | the browser's own read of an Ethereum network through the router, asking for proof: the node that answered says whether it checked the answer |
-| `builtin-providers/` | the providers the browser ships: the Web3 Score provider (the page-score lookup), Helios, the Ethereum light client (the Ethereum and test-network reads, and one send), the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1` (a `.eth` name's records and the account it is paid to), the IPFS node and the Swarm node, over the host's requests, the core providers of `CRYPTO_ACCESS_0_1` and of the `fetch` group of `DATA_GATHERING_0_1` |
-| `answer-form-notes.ts` | counts, for `orivon://report`, each answer a provider gave in a form its standard does not allow, by the code and the function (an installed standard's are not named), never by the value; the router calls it for a built-in provider's answer and `integration-provider.ts` for an installed one's; it counts the same way a call the router refused for an argument, one that ended at the first provider of its key or at a row of the person's list that cannot answer, and an ask a standard's switch refused (`standard-off`) |
-| `standard-switch.ts` | a standard's switch, read at every ask: on while a row defining it is on or none does; off with no registry, or held for a person's OK |
-| `page-words.ts` | the few words a page is told for a `limit` or an `invalid`, in fixed sentences: a log query to narrow, an address held by a request still open, a transaction a server refused and why. The router gives every failure one wording per code and passes on only a `limit` or an `invalid` whose message is exactly one of these |
-| `failure-words.ts` | the words an `unavailable` says to the asker: an error made by `failedSaying` carries its words beside it, and the router tells them as they are in place of its one wording of the code. A provider the browser ships says its own sentences; an installed integration's words are cleaned as a report's words are and put under its name by `integration-provider.ts`, so the router judges no text |
-| `confirm-each-call/`, `confirmed-call.ts` | the question a group a standard marks `confirmEachCall` puts to the person before any integration answers a call of its listed functions: the check of the content the call names, the sheet worded from the standard, and the yes kept per site, standard and address ([README](confirm-each-call/README.md)) |
+| `routed-proven-read.ts` | the browser's own read of an Ethereum network through the router, asking for proof |
+| `builtin-providers/` | the providers the browser ships |
+| `answer-form-notes.ts` | counts, for `orivon://report`, each answer a provider gave in a form its standard does not allow, by the code and the function (an installed standard's are not named), never by the value |
+| `standard-switch.ts` | a standard's switch, read at every ask |
+| `page-words.ts` | the few words a page is told for a `limit` or an `invalid`, in fixed sentences |
+| `failure-words.ts` | the words an `unavailable` says to the asker |
+| `confirm-each-call/`, `confirmed-call.ts` | the question a group a standard marks `confirmEachCall` puts to the person before any integration answers a call of its listed functions |
 | `site-limit/` | the question a site's spent daily limit puts to the person, and what each answer does ([README](site-limit/README.md)) |
-| `site-models/` | the person's models as a site is given them: one list in the browser's own ids whichever connections offer a model, an id of the site's own for any other, a call routed by the person's order, and no word that names a provider ([README](site-models/README.md)) |
+| `site-models/` | the person's models as a site is given them |
 | `web-fetch/` | the page reader: the provider the browser answers `WEB_FETCH_0_1` with itself, the question before a website is read, the websites the person allowed and the record of what was read ([README](web-fetch/README.md)) |
-| `install-agent-reads.ts`, `asker-of.ts` | makes the record of what an AI agent was shown and seats it, with the question asked when the agent composes an address or a reference ([`../agent-floor/README.md`](../agent-floor/README.md)), and names who asks from the registry's rows (by the declared name and the site); no provider takes part in the rule, so it holds whichever provider answers |
-| `install-web-fetch.ts` | makes the page reader of the process, adds its provider as a core one, and gives it the person's route, the resolver of Chromium and the question panel; called by `install-standards.ts` |
-| `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the identity the integration is filed under in the person's registry, the ratings from the mixed score client), and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`, so trust and use share one path |
+| `install-agent-reads.ts`, `asker-of.ts` | makes the record of what an AI agent was shown and seats it |
+| `install-web-fetch.ts` | makes the page reader of the process, adds its provider as a core one |
+| `install-standards.ts` | adds those providers to the service (the crypto-access one and the data-fetch one as core providers, the first listing the cryptocurrencies whose rows are on), binds the three nodes and the ENS resolver to their rows, puts the registry in charge of the order, rates them, gives the connection levels their source for installed providers (the identity the integration is filed under in the person's registry, the ratings from the mixed score client) |
 | `../publish-scan/` | the check before a folder is published, built by `install-standards.ts` over the same verifier requests ([README](../publish-scan/README.md)) |
-| `builtin-decoders.ts` | the decoders compiled into the browser, registered by id; `decodeFacts` answers the facts of a payload under a module's decoder, and `unavailable` for a WebAssembly one; a line that is empty, too long or holds a character that draws as nothing or as a blank is `invalid`, because a decoder spells those out |
-| `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked; also runs a module's decoder vectors |
+| `builtin-decoders.ts` | the decoders compiled into the browser, registered by id |
+| `decoder-runner.ts` | runs a module's decoder: a built-in one here, a WebAssembly one through the decoder host after its hash and limits are checked |
 | `decoder-host/` | the utility process that runs WebAssembly decoders, and its supervisor ([README](decoder-host/README.md)) |
 
 The format, the rules and the official modules are in
@@ -82,89 +82,4 @@ call's depth and deadline and, for a call that serves a site, the opaque stamp o
 
 **Owner stream.** `broker`.
 
-## Design notes
-
-**The official modules are data, bundled.** They are JSON files imported by `src/standards/official/index.ts`, so
-the bundler writes them into the main process's one file and nothing reads them from disk at run time; a unit
-test bundles the registry and checks that the modules are inside it. `createLiveRegistry` throws when an official
-module differs from its pin, because a changed file that nobody re-pinned is a mistake that should be loud. The
-registry is made on first use, which the standards service does at start-up, so a mismatch stops the start.
-
-**An official code is never replaced.** `install` refuses a module whose code Orivon ships, whoever asks, and
-`uninstall` leaves it, and removing any other module follows the rule of installing it: a third party's module can define its own `CODE@definer` and nothing the browser already
-means.
-
-**The registry hands out the read side.** The installer holds the whole `LiveRegistry`; the broker and the
-router are given `view`, which has no way to install.
-
-**Two doors into the router.** A call that comes through `orivon.use` goes through `call`, which refuses a
-browser-only function whoever the principal says it is. The browser's own code calls `callInternal` with a
-principal on the internal list, and only `ctx.standards.router` has it. What a broker is given is
-`ctx.standards.useRouter`, an object that holds `hasProvider` and `call` and nothing else. A caller of `callInternal` that bounds what it
-asks of one provider is handed, through `InternalCallOptions.onWork`, a promise for each provider the call asks that settles when the provider's work
-stops counting (it ended, or `USE_LIMITS.maxCallMs` past the call's deadline), because a call the caller stopped waiting for does not stop a provider that hangs.
-
-**A provider is told little.** The context a provider receives holds its depth, its deadline and a signal. The
-site, whom the chain serves and the code as the page asked for it stay in the router and the tracker; a provider
-that makes a call of its own passes that context as `parent`, and the router finds the rest.
-
-**The browser's own providers are told whom they serve.** `StandardRouter.partiesOf` answers, for a context the
-router handed out, the caller and the party of the chain. The nodes need it because what they keep and read is in
-the space of the caller, and the score lookup because its caches and its rate are per caller. It is on the router
-and not on `forBroker`, and only `install-standards.ts` builds providers with it: a provider the browser does not
-ship receives the context alone.
-
-**A routed app's reads of Ethereum, IPFS and Swarm are `unavailable`.** The verifier host carries no installed app's
-route, so it would answer them on the direct route and an offchain lookup or a peer would see the address the
-tunnel hides. `builtin-providers/environment.ts` (`servedForHost`) refuses them before the host is asked, as the loader
-pauses an app's update checks, and `install-standards.ts` says which origins are routed apps. It looks at both parties of the
-call: a read an integration makes inside an app's call is refused as the app's own is. A website in a tunnel's
-profile is not refused: its reads travel its tunnel.
-
-**A hosted node or resolver is asked by the host whose route the call can use** (`serve-check.ts`): [DESIGN.md](DESIGN.md).
-
-**A refusal of the host is the request's fault or the source's.** `builtin-providers/environment.ts` maps a
-refusal to `invalid` (except a log query over its range, which is `limit`, and `feeHistory`, which a light client
-cannot answer and a provider with a node can), and a source that could not serve, lied or has no node for the
-function to `unavailable`, so the next provider in the person's order is asked.
-
-**The router never says which provider answered.** A refusal has one wording per code, not the provider's, and
-an answer carries no provider. The integration level shown beside a provider is read from `connection-levels.ts`,
-which a provider cannot write to.
-
-**Core providers are listed apart.** The provider book keeps the browser's own providers in a list an
-integration's provider cannot join, so a coreAnswered code is never routed to an integration whatever order the
-person chose.
-
-**The first resolver of an ending decides where a name is paid and who controls it, even when it cannot answer** (`NAMES_PAY_0_1.payTo`, `NAMES_OWNER_0_1.owner`): `registry-providers.ts` keeps its row as a stand-in that answers `unavailable`, and the router's call ends there. [`DESIGN.md`](DESIGN.md) says how.
-
-**A WebAssembly decoder is never run here.** A third party's decoder is code, so `decodeFacts` answers
-`unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by
-memory and time. Only the install runs one, against its vectors, so a confirmation
-shows a third party's call as its arguments.
-
-**The registry orders the providers; the book only holds them.** `ProviderBook.govern` puts a table in charge of `providersFor`, so the router
-and the consent facts read one order. `registry-providers.ts` is that table: for a module code it walks the registry's rows that are on and
-provide it (a profile such as `ETH_NET_0_1_READONLY` belongs to its module, and answers only the groups of that profile: a call for another group skips its row), each answered by the provider `bind` tied to the row's id; a row
-that is off, idle or asking answers no call, and a provider bound to a row the registry does not hold stays silent. A provider no row
-stands for (the Web3 Score provider) answers after the rows. A row of a namespace or a record type answers only that key. An integration
-that named a row for a code in its record is answered by that row alone, and by the person's order again when the row is off or gone.
-
-**A row that keeps failing is left out of the order, and the router says how each call went.** The table's `skip` names a
-provider struck out (three strikes in ten minutes, until a call is let through a minute after the last).
-A skipped row in an ordered group is not asked, and those below are told (`passedOver`); in an exclusive group the built-in beside it answers in its place, or, when there is
-none, the code has no provider and the call ends `unavailable`. `hasProvider` and the consent facts read the
-same `providersFor`, so an installed integration that uses a code only a failing row answered shows as needing setup. The
-router tells whoever `StandardsService.observe` was given which provider answered in the standard's shape and which missed its deadline,
-and counts a miss only when the call had at least a second and ended at its deadline, whether the router's timer or the provider's own won.
-
-**Metering is a bracket round the provider call, not a provider's business.** The router opens the ticket after the rate bucket
-and before it looks for a provider, so a budget that is spent is refused whether or not anything answers; it counts once the call
-settles, whichever provider answered, and a call that falls back to a second provider is still one call. A call that fails before
-the provider worked on it (nothing answers, the asker left first) counts nothing; one the provider began and did not finish
-(a deadline, an error that is not `unavailable`, the asker leaving mid-call) counts the bound, because the provider may have spent
-what it was asked to. A call under way finishes; what it may use is held against the budget until it is counted, so
-calls side by side pass it by no more than the last one admitted. The count is keyed by the module's code, so a profile of it cannot
-multiply the budget, and it is the broker's `use.budgets`, not a router field, that holds the budget and the day's count.
-
-**A chain's lines go to one step, each provider's under its own name.** The sink given to `callInternal` rides on `CallContext.lines` into every call made inside the chain: the first call's provider gets it as it is, a nested one gets `nestedLines` (its own name before each line, no fraction); a page's own `orivon.use` has none ([`DESIGN.md`](DESIGN.md), The step of a chain).
+**Why it is so** is in [`DESIGN.md`](DESIGN.md): read it only when changing a decision there.

@@ -1,7 +1,7 @@
 // A high-risk grant is shown softened, as medium, on every consent surface a grant summary ever reaches -- the
 // dialogs (grant-prompt-render.ts, install-consent-panel.ts), the site-info popup's switch rows
 // (../permissions/site-info.ts) and the Web3sites rows in Settings (../permissions/permissions.ts) -- when the
-// site's Web3 Score allows it (ADR-TBD-four-risk-levels-and-softening-by-web3-score). ONE rule, applied at
+// site's Web3 Score allows it (ADR-0156-four-risk-levels-and-softening-by-web3-score). ONE rule, applied at
 // row-building time, rather than each caller re-deriving its own "is this L4" branch -- code-guidelines.md Rule 3.
 // Whether the score allows it is resolved once per site by ./score-softening.ts; this file only applies the answer.
 //

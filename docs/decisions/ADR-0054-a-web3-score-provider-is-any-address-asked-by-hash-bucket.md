@@ -1,6 +1,6 @@
 # ADR-0054: A Web3 Score provider is any address, asked by hash bucket
 
-- **Status:** accepted. Amended by [`ADR-TBD`](ADR-TBD-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists. Amended by [`ADR-TBD`](ADR-TBD-score-identifiers-are-widened.md): identifiers also come in the types `arw`, `btmh` and `btih`. Its rule that a judged Level 4 never silences a grant warning is replaced by [`ADR-TBD`](ADR-TBD-four-risk-levels-and-softening-by-web3-score.md): the first provider's Level 4 softens a high-risk row to medium, and severe rows never soften.
+- **Status:** accepted. Amended by [`ADR-0147`](ADR-0147-a-web3-score-counts-only-at-the-names-its-evaluation-lists.md): a judged level counts only at the names its evaluation lists. Amended by [`ADR-0152`](ADR-0152-score-identifiers-are-widened.md): identifiers also come in the types `arw`, `btmh` and `btih`. Its rule that a judged Level 4 never silences a grant warning is replaced by [`ADR-0156`](ADR-0156-four-risk-levels-and-softening-by-web3-score.md): the first provider's Level 4 softens a high-risk row to medium, and severe rows never soften.
 - **Date:** 2026-10-03
 - **Type:** product
 - **Decided by:** owner (provider chosen in Settings, any protocol, a static manager tool, hash

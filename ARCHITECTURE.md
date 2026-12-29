@@ -86,7 +86,7 @@ it ([`CLAUDE.md`](CLAUDE.md) Rule 5): the label says where care is worth spendin
 [`docs/architecture/integrations.md`](docs/architecture/integrations.md), in a package under `src/packages/`
 that the first start of a profile installs through the install an added integration takes. It holds the grants a
 website holds, in the one grant ledger, and an integration says whether its answer is proven, which core believes
-([`ADR-TBD`](docs/decisions/ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md)). What
+([`ADR-0252`](docs/decisions/ADR-0252-every-built-in-service-is-an-integration-and-core-holds-none.md)). What
 core keeps is the machinery between them: the registry, the standards, the code router, the broker, the
 integration host, the name router and the load walk, the Wallet System's generic layers, trust and the Web3
 Score, and the pages that draw what integrations declare. AI models, Claude Code, tunnels and swap services are packages. Of a coin, core
@@ -204,7 +204,7 @@ Each ADR holds the whole case and the objections already answered.
   never the site. A level drops only on evidence against it. A developer-only override's Level 4,
   or the first provider's Level 4 with no provider warning, shows a site's high-risk requests softer
   (amber, no double press), never what the broker allows
-  ([`ADR-TBD`](docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)).
+  ([`ADR-0156`](docs/decisions/ADR-0156-four-risk-levels-and-softening-by-web3-score.md)).
 - **Handles are WHATWG streams**, for real backpressure; the shim rebuilds Node's shapes
   ([`ADR-0008`](docs/decisions/ADR-0008-handles-are-whatwg-streams.md)).
 

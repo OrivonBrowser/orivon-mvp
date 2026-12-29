@@ -140,7 +140,7 @@ was seen (*provisional*: noting each website document that commits while an orig
   document for a history navigation (it has no back-forward cache), so Back to a page the worker answered reports again.
 - The marks that say an origin's website workers were removed live in a directory named for the rule they were written under
   (`website-workers-cleared-v3`, each naming the build it was removed for:
-  [`ADR-TBD`](ADR-TBD-an-accepted-update-removes-the-earlier-builds-service-workers-and-cache-storage.md)). A mark of an earlier
+  [`ADR-0250`](ADR-0250-an-accepted-update-removes-the-earlier-builds-service-workers-and-cache-storage.md)). A mark of an earlier
   rule is not read, so a pinned app whose workers were let in without the guard has its origin cleared once more, with the guard
   armed, the next time it is served.
 - **A content script of an extension can still get the app's worker to serve a page the shell never checked.** A content script

@@ -103,3 +103,217 @@ that stays in the opener's session is adopted like any popup (Chromium has alrea
 as the page's request and not as one the person typed: `SameSite` cookies and Fetch Metadata work. An open that must go to
 another session is loaded by the browser instead, and then a form body that names a file is left out: this process would
 read the file, and only Chromium can check that the page may.
+
+[`DESIGN.md`](DESIGN.md) holds why the window code has its shape: the tab drag where the screen is unknown, the app-tab flag, and what a swap of views carries from the old page to the new.
+
+**`tab-view.ts`, `tab-partition.ts` and `tab-parking.ts` import each other.** Nothing in them runs
+at module load across that cycle, so the order Node loads them in does not matter; keep it so, and
+never use one of their exports at the top level of another.
+
+**A tab's tunnel choice reaches every place that picks its session, through `partitionForTab`.** `tab-partition.ts` answers "which session does this address belong in, in this tab?" from the address and the tab's choice together; the typed address, the checks before a navigation commits and the swap after it, a wake, a popup, a restored tab and the move when a website's entry changes all ask it and none asks `partitionForTarget` for a tab. A new way of creating a tab passes the choice of the tab it comes from through `TabViewHost`, or the tab opens with none.
+
+**An allowed app runs in the shared session when the verifier can hand its requests to the shell, and `app-session.ts` is the one place that says so.** `runsAsWebsite` is true for an origin the shell serves from a copy it keeps, that the verifier's server answers on its default port over https (`../verifier/shell-serves.ts`'s `isRelayable`), ; `hasOwnPartition` is every other cache-served origin. `partitionForTab` returns the app's own partition only for those, and for the rest the session a website at the address gets (the shared one, or the profile of its tunnel entry or its tab's choice), `../sessions/session-attribution.ts` expects the shared session for the others, and the block, the extensions' reach and the site-info popover ask the same predicates, so no reader decides it a second time. An app that runs as a website has a website's tunnel session and identity (the route code asks `hasOwnPartition` where it asks whether an origin is an app), and the tab's tunnel choice applies to it. `needsNoVerifierHost` is the other question asked of the same two facts: the verifier host may sleep for an installed app's tab only when the app is served from its pin in a partition of its own, so the tab of an app in the shared session keeps it awake. See [`ADR-0108`](../../../docs/decisions/ADR-0108-an-allowed-web3-site-runs-where-websites-run-and-its-kept-copy-is-served-there-through-the-verifier.md).
+
+**A tab gains the app-tab flag before the app's first request, not after it commits**, so the page runs with the routed `fetch`: [`DESIGN.md`](DESIGN.md) says how.
+
+**The tunnel button reads a tab's choice twice, for the page and for the new tab.** `tunnel-look.ts` is the one place that turns "this page, in this tab, with this choice" (`pageTunnelLook`) or "the new tab with this choice" (`newTabTunnelLook`) into the button's look; the page's own state follows the tab's profile when the tab has a choice, and the new tab, which loads nothing, follows the choice or, with none, what the shared session will do for its next address. `tunnel-popover-tab.ts` decides, from the front tab's record and its session, whether the tunnels popup opens for the tab or for a site: it is the tab's for a new tab and for every website in a tab, with or without a choice; a page of the shell shows no website, so it has the new tab's look (the tab's choice, else the browser's, `state/tunnel.ts`) and a popup for the browser alone (`shellPageTabForTunnelPopover`), which main serves as the Browser-wide panel with no tab choice and no entry (`../permissions/`); the main process never reads a field the chrome sent, an installed app stays a site, and so does a page in a session an app or a temporary route made for it, which keeps that session's tunnel whatever the tab chose, and a page that cannot go through a tunnel. A tab whose first page has not committed has an empty address, so main reads the one its navigation leads to off its record (`TabRecord.inflightTarget`, which follows redirects; `openingAddressOf`, `addressOfFrontTab`): the press is read as the page it opens, so it gets the list the page will have once it has come, for a tab main opened itself. A popup a page opened is not read so: it shows an empty document the opener writes into until the website answers, so it has no button until its first page commits (`popup-with-opener.ts`: `TabRecord.popupWithOpener` keeps that it held its opener when it was adopted or began its first navigation, since the opening page can cut `opener` afterwards and keep writing; a link with a target opens its tab with none). The chrome's `tunnelByTab` and the press read the tab through the same arguments of `tabForTunnelPopover`. A blank page in a tab that is not the dashboard's, in whatever session (`TabState.blankPage`, a popup a page opened with no address or with its first page still to come, which the page writes into as freely as into its own), is no new tab: it gets no new-tab look and no button. With the tunnel settings unreadable both looks take the one tunnel every website takes then (`tabWebsitesTunnel` in `../route/tab-tunnel.ts`), a direct choice included.
+
+**A tab's own state is a record and a list of signals, not a method on `TabManager`.** A feature that
+needs per-tab state adds a field to `TabRecord` and `TabState`, and a `TabSignal` in
+`tab-signals.ts` for what to watch on the `WebContents`; `tabClosing` in `tab-lifecycle.ts` tells it
+when the tab ends and why. Each signal is a file under `signals/` (sound: `signals/audio.ts`); the
+strip's order rules (pinned run first, a pair never split) live in `tab-order.ts`, and the things
+done to one tab or to those around it in `tab-commands.ts`. `TabViewHost.services` and `runCommand` give code that runs on a view
+(the context menu) the shared stores and the command bus.
+
+**[`shell-session.ts`](shell-session.ts): the shell's own views never share a session with a
+tab.** Chrome extensions load into `session.defaultSession`, the session every ordinary tab and
+the dashboard use, and may act on `<all_urls>` there, so a privileged view on that session would
+be reachable the same way. The dashboard is the one page of the shell on that session, and stays out
+of their reach because no extension host pattern names the `orivon-shell:` scheme it loads from
+(`../../broker/policy/extension-host-patterns.ts`). `SHELL_PARTITION` is `persist:` so a
+privileged page may one day use `localStorage` without losing it; none does now.
+`permission-gate.ts` and `verifier-subsystem.ts` cover the partition through
+`app.on('session-created', ...)`, registered in `beforeReady` (`../subsystems.ts`), before
+`createShellWindow` first creates it.
+
+**[`shell-session.ts`](shell-session.ts) also names the renderer entries and where each is served.** A
+built shell loads every entry from `orivon-shell://renderer/<path inside out/renderer>`, never from
+`file:` (`renderer-entry.ts` builds the address; [`../pages/shell-scheme.ts`](../pages/shell-scheme.ts)
+answers it). `SHELL_SESSION_ENTRIES` are served on `SHELL_PARTITION` with every file under `assets/`;
+`DEFAULT_SESSION_ENTRIES` (the dashboard) on the default session, with only the files its own build
+reaches, since a website shares that session. A page of the shell that is copied into another session
+(a duplicated tab, a swap) does not carry its history entry: `tab-history.ts` drops entries on the
+scheme, because no handler answers them there. `wireView` refuses a tab's navigation, frame or
+redirect to the scheme.
+
+**[`tabs.ts`](tabs.ts): a tab changes session by replacing its view.** Electron fixes a
+partition at construction, so every path that can change a tab's origin swaps its
+`WebContentsView` (`repartitionView()`), keeping the tab's id, position and active state:
+`navigate()` for a typed URL, and `wireView()`'s `did-navigate` for a redirect, link, form or
+script navigation (A108). `tab-view.ts`'s `partitionChanged` is the one comparison both use.
+**Trap:** every handler `wireView()` attaches acts only while its view is `record.view`, so the
+old view is retired only after `record.view` has moved on; retire it first and its
+`'destroyed'` calls `forgetTab()` on a tab that is not closing (`tests/tabs.test.ts`). **Trap:**
+the dashboard's dev-mode URL is a real `http(s)` address, so its own first `did-navigate` would
+read as an origin change; the handler excludes the dashboard explicitly.
+
+**Residual: `did-navigate` fires after commit**, so the new origin's page has rendered once in
+the old partition and may already have read from it. Intercepting every cross-origin link before
+commit would cost a fresh view each time. A swap within one
+session (an origin newly registered as an app, an opener being cut, a typed address that flips the
+app-tab flag) carries the back and forward list over with `NavigationHistory.restore`; a typed address
+that has not committed loads after the pages up to the one being left.
+
+**[`tab-outer-history.ts`](tab-outer-history.ts): a swap across partitions keeps the tab's history
+outside the new view.** Electron restores a list only into a view that has loaded nothing, and a
+returning parked view has, so the pages the new view does not hold stay on the tab record
+(`TabRecord.outer`). Back past the view's first page and Forward past its last load the next of them
+in a view of its own session (`load-in-tab.ts`'s `stepOutOfView`), in the tab's own view when that is
+one, and that view then holds the page alone; a view's own list never holds a page of another session,
+so no step loads a page in the wrong one. A new page ends what was ahead, as in any browser; the
+toolbar, the page menu and the HTTPS warning read the joined list. A copied or restored tab carries
+only its view's own list.
+
+**The new-tab page is a page of the tab's history, and only a view made for it can show it.** A preload
+is fixed when a view is made, so `tab-view.ts`'s `makeDashboardView` is the one maker and
+`dashboardViews` remembers its views. `TabRecord.isDashboardTab` goes false when the tab shows anything
+else and comes back when such a view commits that address again, or when a step moves the tab into a new
+one (`stepOutOfView`). The address alone decides nothing: it is an http:// one in dev mode, and any other
+view that reaches it is an ordinary page. A list carried to another view leaves the page out, because
+Back would reach it there with no preload, and the page stays in the tab's outer history. A new tab Back returned to still holds the pages it was left
+for, in its own session, so a tunnel chosen there moves them to the outer history (`moveListOutOfView`),
+and a command that closes an empty new tab leaves this one open (`isEmptyNewTab`).
+
+**One process, several windows: what is per window and what is shared.** Per window: the chrome view, the
+`TabManager`, the popovers, the fullscreen and notice state, and the IPC handlers on the chrome view and the
+popovers, which are registered on those views' own `ipc` so two windows never collide on a channel. Shared:
+the `BookmarkStore` (built once and read once: a second read would replace the list with the file and drop a
+change not yet flushed; its listeners return a removal each window runs when it closes), the `WindowRegistry`,
+and the new-tab page's `ipcMain` channel, registered once. A closing window closes every view it made.
+Destroying a window destroys only what is attached to it, so `TabManager.dispose()` closes the tabs' views
+first: a background tab's view and every parked view are detached, and their renderers would outlive it.
+
+**A tab's handlers read `record.host` when an event arrives**, never a host captured at wiring, so a tab that
+moves to another window keeps them (`tests/tab-events.test.ts`). Every handler `wireView()` attaches acts only
+while its view is the one the tab shows, and `repartitionView()` retires the old view only after `record.view`
+has moved on: retire it first and its `'destroyed'` calls `forgetTab()` on a tab that is not closing.
+
+**A joined pair stays whole.** A tab moved into the strip goes past a pair, not between its tabs
+(`tab-order.ts`, also for a tab given by another window); a pair moves as one from the keyboard; and when
+the tab beside a closed or departed one was in a split, `forgetTab()` lays the views out again so the
+survivor has the whole area. A page holds the window in HTML fullscreen only while its tab is the one in
+front, and a tab that closes or is left has no claim on it. `forgetTab()` takes the record out before it
+closes the view, because closing announces its own end at once and that call must find nothing to do.
+
+**[`tab-parking.ts`](tab-parking.ts): a view a tab leaves is parked, not closed.** A page's `sessionStorage` lives in its view, not its partition (measured in Electron 44), and a browser tab keeps one session-storage namespace for its life, so a fresh view would break a sign-in that keeps its state there while the provider has the tab. An app's view is parked under the app's partition, or under its origin when it runs in the shared session, and a website's view in the shared session under one key for the tab (`site:`). A local file's view, an internal page's and any view that still has an opener are closed instead: [`DESIGN.md`](DESIGN.md) says why. A returning parked view is left holding only the page it came back to (`tab-history.ts`'s `settleOuterHistory`): the pages before it are the tab's outer history, and the page the tab left for, which committed in the parked view, would otherwise load in its session.
+
+**[`tab-origin-liveness.ts`](tab-origin-liveness.ts): how many live tabs sit at each origin is
+tracked module-wide, not per `TabManager`.** Two windows' tabs on the same origin share one broker
+origin table (`../../broker/broker-contracts.ts`'s `dropOrigin`), so a per-window count would let
+one window's tab close tear down handles a tab in another window still holds. `tab-view.ts`'s
+`wireView()` calls into it from the `did-navigate` and `'destroyed'` handlers, where a document's
+count moves; both run unconditionally, ahead of the handlers' own `shown()` gate, because a
+parked or background view's navigation changes this count
+exactly as a visible one's does. `hasOpenDocument(origin)` answers whether any is counted, and it is already false when the broker is told the visit ended: the wallet reads that to tell a grant that ended with the site's last page from one the person removed.
+
+**[`tabs.ts`](tabs.ts): `TabManager`'s `ctx`.** `ctx.broker` decides the `fetch()`-routing flag
+at every `makeTabView` call (`ADR-0017`) and may be `undefined`, in which case the flag is never
+set. `ctx.loader` is threaded through and read nowhere: the discovery trigger
+([`../install/manifest-hint.ts`](../install/manifest-hint.ts)) installs through `ctx.installApp`.
+Anything that does read `ctx.loader` must treat it as possibly absent, since `loaderSubsystem` is
+not `critical`.
+
+**[`popups.ts`](popups.ts): a popup keeps its opener's session, except into an isolated app.**
+A popup that keeps `window.opener` is Chromium's own webContents, created in its opener's
+partition, and moving it would sever `opener`, which a sign-in popup needs to report back. The
+cost is an `ADR-0018` residual (A230): an open-web page an app opens this way runs in the app's
+session, and a popup of a routed page stays there after its opener is gone (`held-route.ts`). It does not keep its opener when the opener's session would send
+the address less tunnelled than the shared session would (not through the tunnel for an address that is, as a
+direct profile or an app set to off does while the whole browser is on the tunnel): a sized
+`window.open` to such an address then opens as a window of its own, and a popup that navigates
+there moves, cutting `window.opener` (`site-routes.ts`'s `sessionRoutesLike`). The other direction is never allowed: a popup into an isolated
+app from any other session opens as an ordinary tab in the app's own session, where its
+pinned bundle is served (`ADR-0007`; an app that runs as a website is served in the shared session too, through the verifier). A popup's app-tab flag follows its own URL, not its
+opener's. A window a page
+opens without the person's own click or key press is refused before any of this, by the pop-up blocker
+in [`../site-settings/`](../site-settings/) that `PopupHost.popupBlocked` asks. A window opened at an address
+another program handles (`mailto:`, `magnet:`) is never opened: `PopupHost.openExternal` puts the same
+question to the person that a click on a link to it raises, and a tab at that address would stay blank.
+
+**What pages open by themselves is bounded across the process, not only per window.**
+The window budget (20 a minute for the process, 5 a minute and a second apart for a tab) sends an
+over-budget `new-window` open to a tab of the opener's window, and a window holds `MAX_TABS`
+(`tab-limits.ts`), so a page that replicates into every window it is let open would otherwise reach
+`MAX_TABS` times the windows. `pageOpenedTabs` counts the tabs and windows pages opened and that are
+still open, in all (`MAX_PAGE_OPENED_TABS`, one window's worth) and per opener origin
+(`MAX_PAGE_OPENED_TABS_PER_ORIGIN`), and a count at either bound denies the open before any tab,
+window or question is made, as the pop-up blocker does. An open that follows the person's own click or
+key press (`PopupHost.personInput`, read before the blocker spends it) and the tab a person's answer to
+the leave question opens are never counted, nor is a tab the shell opens itself. A slot belongs to the
+tab: when the shell swaps a tab's web contents (a move to another session, sleep), `install-page-tabs.ts`
+carries the slot to the new one, so a page cannot free slots by navigating its tabs between sessions.
+
+**A popup to the opener's own origin keeps its opener only from an app's page.** `PopupOpener.appTab` is false when the opener's view was built without the app-tab flag, which is a website's page at an origin that became an app after the page loaded (a first visit's page still open in another tab after Allow). Such a page shares its origin with the popup, so it would script the popup and use its grants: `routePopup` opens the popup as a tab of its own, as it does for another origin.
+
+**The same `isApp` question is asked again on did-navigate, not only at `routePopup` time.**
+`routePopup` only ever sees the URL window.open() was given; a same-origin popup that later moves
+ITSELF (`w.location = ...`) into a different, granted or cache-served app never goes through
+`routePopup` again. `tab-view.ts`'s did-navigate handler re-asks `popupTargetIsApp` of the
+committed URL (`openerCutNeeded`), and rebuilds the view when it answers yes and the opener's own
+origin differs -- even when the partition string is not actually changing (two granted,
+network-served apps both carry `partition: undefined`, and so does an app that runs as a website), since a freshly built WebContents is the
+only thing that drops `window.opener` at all. This is also the one case `keepsOpenerSession`
+exempts: the opener link is exactly what must not survive here. The same cut applies when the popup stays on the origin it is in and its opener is a website's page of an app the shell now serves (`isWebsitePageOfApp`, the opener's view having no app-tab flag): that page shares the origin with the popup, so it would script a page that runs with the app's grants.
+
+**[`leave-page-prompt.ts`](leave-page-prompt.ts) (closing: [`closing/`](closing/README.md)) and [`frame-chrome-object.ts`](frame-chrome-object.ts) (a frame's `chrome`):** [`DESIGN.md`](DESIGN.md).
+
+**[`user-agent.ts`](user-agent.ts): the string, not the brand list.** `navigator.userAgentData`
+lists Chromium rather than Google Chrome, and Electron has no API to change it. Google's sign-in
+hosts (`accounts.google.com`, `accounts.youtube.com`) reject that, so on those two hosts alone the
+browser presents as Firefox, which has no `navigator.userAgentData` and sends no `Sec-CH-UA*`
+headers: [`sign-in-identity-headers.ts`](sign-in-identity-headers.ts) rewrites the request headers,
+[`sign-in-identity-tab.ts`](sign-in-identity-tab.ts) swaps `navigator.userAgent`, and
+`../../preload/sign-in-identity.ts` deletes `navigator.userAgentData` at document start. The
+preload runs in a tab's main frame only, so a sign-in page in another site's iframe keeps it.
+
+**[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
+`pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address
+again there, which would drop the referrer. The top frame's preload ([`../../preload/navigation-source.ts`](../../preload/navigation-source.ts))
+sends a note as each navigation begins: what started it (a link, a form or a script, with the `rel` and `referrerpolicy` of the
+element) and the `<meta name="referrer">` values the document holds. [`initiator-referrer.ts`](initiator-referrer.ts) keeps the latest
+note of each tab; [`page-referrer-policy.ts`](page-referrer-policy.ts) keeps the `Referrer-Policy` header of each document a tab loaded,
+which no DOM property shows; and `navigation-referrer.ts` combines them in the order Chromium does (`rel="noreferrer"`, the link's
+`referrerpolicy`, the document's policy) into the policy and address `loadURL` passes, which Chromium applies to the target as for any
+navigation: the fragment and credentials stripped, the origin only where the policy says so. Whatever cannot be told sends none: a
+redirect, whose redirecting response is not visible here, a frame that is not the top one, a response that was not seen (a service
+worker's), a header and a tag that disagree, a link in a closed shadow root, a value with white space around it.
+
+**[`attach-view.ts`](attach-view.ts): a view goes into a window through `attachShown`, never a bare `addChildView`.** On
+Electron 44 (X11 and Wayland alike) a `WebContentsView` that left a window and is added back stays hidden: its page
+reads `visibilityState` `hidden` and never runs `requestAnimationFrame`, though it is attached, sized and focused. It
+shows once the window's children change again, which `attachShown` does by adding a marker `View` and taking it out in
+the same turn. A pane put *below* a pane that is on screen is not helped by that: it shows when the pane above it is
+hidden and shown again in a later turn, which `attachShown` does for the views it is given in `above`. A page that
+commits a document in a split can hide the pane beside it about ten milliseconds later; `pane-host.ts` therefore asks
+each pane's page whether it is `visible` shortly after a pane goes on screen or commits, and hides and shows the
+panes beside one that is not. A tab that is not in front is taken out of the window, which is wanted: Electron then
+reports its page `visible`, and `tab-visibility.ts` (below) tells the page it is hidden instead. Playwright keeps every page it drives visible, so no spec sees this: `scripts/qa/probe-view-visibility.mjs`
+reads it with a debugger on the main process only, and `tests/attach-sites.test.ts` fails for an `addChildView` outside
+`attach-view.ts`.
+
+**[`tab-visibility.ts`](tab-visibility.ts) tells each page whether the person can see it.** A tab that is not in
+front is detached from its window ([`pane-host.ts`](pane-host.ts)), and Electron never reports a detached view
+as hidden, so its page would read `visible` and run at full rate for ever. `PaneHost` announces every change
+of what is on screen through `TabLifecycle.shownChanged` (a tab in front, or the other pane of a split, is
+shown); the module adds the window's own state (minimized, hidden) and sends the answer on
+`TAB_VISIBILITY_CHANNEL` once per change and again after each main-frame navigation commits, because a new
+document starts out visible. The page's preload turns it into `document.visibilityState`
+([`../../preload/page-visibility.ts`](../../preload/page-visibility.ts)); the decision is in the
+[decision log](../../../docs/decisions/decision-log.md). Limits: subframes are not told, and Chromium's
+own throttling is not what slows a hidden page, only the page backing off when it reads `hidden`.
+
+**A link of a scope's site to its scheme opens a tab beside, so the site's own page never loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link to the site's offer
+([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which puts the new tab in the scope as it is made, under the rules of a window the page opens
+(the pop-up blocker, and the share of `popups.ts` for an open no press led to). `loadServedAddresses` ([`served-address.ts`](served-address.ts)) asks it first; a popup asks through
+the `openTab` wrapper of [`tab-view.ts`](tab-view.ts). A link no scope serves takes the ordinary path.

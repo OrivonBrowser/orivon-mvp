@@ -1,6 +1,6 @@
 # ADR-0116: A `.og` name opens from the Linagee registry, with only the records its holder wrote
 
-- **Status:** proposed. Three parts are *provisional*, named in the Decision. Amended by [`ADR-TBD`](ADR-TBD-a-og-name-opens-through-every-contract-that-can-hold-it.md): sub-names, the OG.LIMO wrapper, forwards and og.limo's own address are read too.
+- **Status:** proposed. Three parts are *provisional*, named in the Decision. Amended by [`ADR-0291`](ADR-0291-a-og-name-opens-through-every-contract-that-can-hold-it.md): sub-names, the OG.LIMO wrapper, forwards and og.limo's own address are read too.
 - **Date:** 2026-11-27
 - **Type:** architecture / security
 - **Decided by:** owner, that `.og` names open in the browser with the functions the `.eth` names have. AI

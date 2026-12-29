@@ -1,4 +1,4 @@
-// Whether a site's high-risk rows are shown softened (ADR-TBD-four-risk-levels-and-softening-by-web3-score): the
+// Whether a site's high-risk rows are shown softened (ADR-0156-four-risk-levels-and-softening-by-web3-score): the
 // answer every consent surface asks, as the Website level `./grant-level.ts` reads (4 softens). It softens for a
 // developer override, or when the setting is on, the first Web3 Score provider rates the site Level 4 and no
 // provider warns about it. A lookup that is pending, failed or slow never softens; showing a row red for a moment

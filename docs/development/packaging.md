@@ -84,12 +84,14 @@ a published release beside them.
    builds on `ubuntu-latest`, `windows-latest` and `macos-latest`, then installs the deb and runs
    the AppImage, installs the Windows installer silently, and mounts each dmg, checking its
    signature, and launches each one with `scripts/release/smoke-packaged.mjs`. The Windows leg also installs
-   the Store package and launches it (section The Microsoft Store package).
+   the Store package and launches it (section The Microsoft Store package). The Mac leg runs on Apple silicon, where the
+   Intel package is translated and starts several times slower, so the `intel-mac` job installs and launches that package
+   on an Intel Mac too, at the ordinary limits, and times its start.
 3. When every system passes, a separate job attaches the packages to the release and writes its
    description (section Release notes). If one system fails, nothing is attached: re-run the failed
    job from the Actions tab, and the attach job follows. Re-running replaces assets of the same name.
-   After it, three jobs offer the release to the places people install from: `winget` (section winget),
-   `store` (section The Microsoft Store package) and `aur` (section The Arch User Repository). Each
+   After it, two jobs offer the release to the places people install from: `store` (section The Microsoft
+   Store package) and `aur` (section The Arch User Repository). `winget` (section winget) runs by hand only. Each
    writes a warning and succeeds while the secret it needs is empty, so a release is never red for a
    route that is not set up yet.
 4. Before any of that, the `preflight` job ([`scripts/release/release-preflight.mjs`](../../scripts/release/release-preflight.mjs))
@@ -492,7 +494,7 @@ three intervals old.
 
 ## winget
 
-Every GitHub release also offers its Windows installer to [winget-pkgs](https://github.com/microsoft/winget-pkgs), the
+A GitHub release can offer its Windows installer to [winget-pkgs](https://github.com/microsoft/winget-pkgs), the
 repository behind `winget install`. winget's default source is trusted, and winget marks an installer it downloads from it
 as coming from a trusted zone, so a winget install is not met with SmartScreen. That comes from reading winget's source,
 not from a run of Orivon's own installer (*provisional*: the first install of a merged Orivon package settles it).
@@ -502,7 +504,9 @@ not from a run of Orivon's own installer (*provisional*: the first install of a 
 | marked pre-release on GitHub | `Orivon.Browser.Preview` |
 | a full release | `Orivon.Browser` |
 
-The `winget` job of `release.yml` runs on a published release, after `publish` has attached the installer. It never
+The `winget` job of `release.yml` runs by hand, for a published release (Actions > Release > Run workflow, with its tag):
+Komac copies the licence of the version before, and the last manifest says AGPL-3.0, so a manifest with
+`License: BUSL-1.1` has to be submitted once before the job may follow every release again. It never
 checks out the repository or runs npm; the one program it downloads is [Komac](https://github.com/russellbanks/Komac),
 at the version and sha256 pinned in the workflow's `env`, and only its last step holds the token. It takes the version from
 the tag without its `v`, looks the installer up among the release's assets (`Orivon-Setup-<version>-x64.exe`) and runs

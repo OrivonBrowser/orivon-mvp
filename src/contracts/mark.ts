@@ -1,6 +1,6 @@
 // Transcribed from docs/architecture/capability-api.md's `<orivon-mark>` note.
 //
-// mark.ts - A Web3 mark a page places in its own HTML (ADR-TBD-a-web3site-places-a-web3-mark-the-browser-draws)
+// mark.ts - A Web3 mark a page places in its own HTML (ADR-0210-a-web3site-places-a-web3-mark-the-browser-draws)
 //
 // Held in its own file so capability-api.ts stays under the source-size
 // limit; `OrivonTrust.mark` in trust.ts is the only member that points here.

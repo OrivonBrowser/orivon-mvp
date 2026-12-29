@@ -1,4 +1,4 @@
-// The softening of a Level 4 site (ADR-TBD-four-risk-levels-and-softening-by-web3-score), through the developer override: an L4 site's grants carry no warnings, on every consent surface
+// The softening of a Level 4 site (ADR-0156-four-risk-levels-and-softening-by-web3-score), through the developer override: an L4 site's grants carry no warnings, on every consent surface
 // a grant summary reaches -- proven here against the REAL install-consent
 // consent question (`createInstallConsentPrompt`, drawn in the tab's panel),
 // the REAL site-info popup and the REAL Web3sites rows in Settings, driven through a
