@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { age, chosenStates, damage, STATES, table } from '../eth-canary-profile.mjs'
+import { age, chosenStates, damage, dropPageStorage, STATES, table } from '../eth-canary-profile.mjs'
 
 let profile: string
 beforeEach(() => { profile = mkdtempSync(join(tmpdir(), 'orivon-profile-rows-')) })
@@ -14,6 +14,12 @@ describe('the profile states', () => {
     expect(chosenStates(undefined)).toBe(STATES)
     expect(chosenStates('warm,aged-3-weeks').map((state: { id: string }) => state.id)).toEqual(['warm', 'aged-3-weeks'])
     expect(() => chosenStates('nothing')).toThrow('no state nothing')
+  })
+
+  it("starts every row about a node's files in the profile from the older release's, the only one that holds them there", () => {
+    const touching = (STATES as Array<{ id: string, needsOld?: boolean, prepare?: unknown }>).filter((state) => /ipfs-node|swarm-node/.test(String(state.prepare)) || /^(blocks\.db|extra-roots|identity|swarm-node)/.test(state.id))
+    expect(touching.length).toBeGreaterThan(18)
+    expect(touching.filter((state) => state.needsOld !== true).map((state) => state.id)).toEqual([])
   })
 
   it('empties, halves or fills a file with noise', () => {
@@ -28,6 +34,17 @@ describe('the profile states', () => {
     expect(statSync(file).size).toBe(0)
     damage(join(profile, 'not', 'there'), 'half')
     expect(existsSync(join(profile, 'not', 'there'))).toBe(true)
+  })
+
+  it('removes the storage of every page, and refuses a profile that has none', () => {
+    const storage = join(profile, 'Partitions', 'node', 'File System')
+    expect(() => { dropPageStorage(profile) }).toThrow('no page of this profile keeps files')
+    mkdirSync(join(storage, '000', 't'), { recursive: true })
+    writeFileSync(join(storage, '000', 't', '0'), 'x')
+    writeFileSync(join(profile, 'settings.json'), '{}')
+    dropPageStorage(profile)
+    expect(existsSync(storage)).toBe(false)
+    expect(existsSync(join(profile, 'settings.json'))).toBe(true)
   })
 
   it('moves the stored checkpoint and the file times three weeks back', () => {
