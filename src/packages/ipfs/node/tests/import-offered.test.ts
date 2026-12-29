@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import { COPY_WAITS_MS } from '../../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { KEPT_NAMES_CARRY_PATH } from '../../kept-names-file.js'
 import { EARLIER_SETTING_KEYS, NODE_SETTINGS_CARRY } from '../../node-settings-file.js'
@@ -184,22 +185,47 @@ describe('importing what the browser offers', () => {
     expect(await importOffered(second.deps({ offered, files, words: [], answers: 500 }))).toBe('failed')
     expect(await importOffered(second.deps({ offered: 404, files, words: [] }))).toBe('none')
     expect([...(await second.fs.readdir('.'))].sort(), 'the copy is the node now, with no mark of a copy under way').toEqual(['blocks.db', 'sub'])
-    expect(await importOffered(second.deps({ offered, files, words: [] })), 'and no later offer is written over it').toBe('failed')
+    expect(await importOffered(second.deps({ offered, files, words: [] })), 'and no later offer is written over it').toBe('apart')
     expect(second.kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
   })
 
-  it('never writes over the node\'s own files, and says it did not import', async () => {
+  it('never writes over the node\'s own files: the earlier ones stay with the browser, which is told so, and the node may start', async () => {
     const { backend, fs, kept, deps } = page()
     const own = await fs.open('blocks.db', 'w')
     await own.write({ position: 0, data: text('mine') })
     await own.close()
     const words: Imported[] = []
     const why: CarryFailure[] = []
-    expect(await importOffered({ ...deps({ offered, files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('failed')
+    expect(await importOffered({ ...deps({ offered, files, words }), onFailure: (reason) => { why.push(reason) } })).toBe('apart')
     expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('mine')
     expect(kept.size).toBe(0)
+    expect(words).toEqual([{ ok: false, apart: true }])
+    expect(why).toEqual([])
+  })
+
+  it('asks again for a file another program holds, and tells the browser nothing until it has it', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const given = deps({ offered, files, words })
+    const pauses: number[] = []
+    let held = 2
+    const fetch: ImportDeps['fetch'] = async (input, init) => input.startsWith(OFFER_FILE) && input.endsWith('blocks.db') && held-- > 0 ? new Response(null, { status: 404 }) : await given.fetch(input, init)
+    expect(await importOffered({ ...given, fetch, sleep: async (ms) => { pauses.push(ms); expect(words).toEqual([]) } })).toBe('imported')
+    expect(pauses).toEqual(COPY_WAITS_MS.slice(0, 2))
+    expect(new TextDecoder().decode(backend.files.get('blocks.db'))).toBe('abcdef')
+    expect(kept.get(KEY_SECRET_NAME)).toBe('c2VhbGVk')
+    expect(words).toEqual([{ ok: true, files: offered.files }])
+  })
+
+  it('gives up on a file that never comes, with nothing left behind, and says so once', async () => {
+    const { backend, kept, deps } = page()
+    const words: Imported[] = []
+    const pauses: number[] = []
+    expect(await importOffered({ ...deps({ offered, files: { 'blocks.db': files['blocks.db'] }, words }), sleep: async (ms) => { pauses.push(ms) } })).toBe('failed')
+    expect(pauses).toEqual(COPY_WAITS_MS)
+    expect(backend.files.size).toBe(0)
+    expect(kept.size).toBe(0)
     expect(words).toEqual([{ ok: false }])
-    expect(why).toEqual(['storage-not-empty'])
   })
 
   it('redoes the copy again when a quit cuts the clearing of an interrupted one short', async () => {

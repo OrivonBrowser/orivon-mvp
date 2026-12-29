@@ -7,7 +7,7 @@ import { offerFailed } from '../../../../../main/integration-host/host-offer.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
 import type { HostOffer, OfferMaker } from '../../../../../main/integration-host/host-offer.js'
 import { CARRY_FAILED_WORDS } from '../../../../../integrations/offer-wait.js'
-import { beforeNodeStarts, carryEarlierNode, importOffered } from '../../../node/import-offered.js'
+import { NO_SECRET_STORE, beforeNodeStarts, carryEarlierNode, importOffered } from '../../../node/import-offered.js'
 import { addressOfKey, keptKeyFor, sealKey } from '../../../node/keystore.js'
 import { keySecretOf } from '../../../node/secret.js'
 import type { SecretsApi } from '../../../node/secret.js'
@@ -53,8 +53,8 @@ async function earlierProfile (over: { keystore?: boolean, plain?: Uint8Array, k
   writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
 }
 
-interface Seen { says: string[], refusals: string[], held: string[], noted: string[], sealed: Uint8Array[], waits: number }
-const seenOf = (): Seen => ({ says: [], refusals: [], held: [], noted: [], sealed: [], waits: 0 })
+interface Seen { says: string[], refusals: string[], held: string[], noted: string[], sealed: Uint8Array[], waits: number, unsealed: number, apart: number }
+const seenOf = (): Seen => ({ says: [], refusals: [], held: [], noted: [], sealed: [], waits: 0, unsealed: 0, apart: 0 })
 
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
@@ -66,6 +66,8 @@ function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNode
     say: (line) => { seen.says.push(line) },
     refuse: (why) => { seen.refusals.push(why) },
     held: (why) => { seen.held.push(why) },
+    unsealed: () => { seen.unsealed += 1 },
+    apart: () => { seen.apart += 1 },
     waiting: () => { seen.waits += 1 },
     generate: () => NEW_PASSWORD,
     ...over
@@ -622,5 +624,28 @@ describe('a move the browser refused leaves the node down', () => {
     const started = await pageOver(previousNodeOffer(depsOf(seenOf())), page)
     expect(started.settled).toBe('none')
     expect(started.started).toBe(true)
+  })
+})
+
+describe('an earlier wallet that stays where it is while the node runs', () => {
+  it('waits for a secret store: the page is told so, nothing is recorded or removed, and the first start that has one moves it', async () => {
+    await earlierProfile()
+    const seen = seenOf()
+    const seal = async (): Promise<Uint8Array> => { throw Object.assign(new Error('no OS keyring is reachable'), { code: 'unavailable' }) }
+    expect(await previousNodeOffer(depsOf(seen, { seal }))()).toEqual({ failed: NO_SECRET_STORE })
+    expect([seen.unsealed, seen.refusals, seen.held]).toEqual([1, [], []])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_FOLDER, 'keys', 'swarm.key'))).toBe(true)
+    const offer = await previousNodeOffer(depsOf(seenOf()))() as HostOffer
+    expect(offer.offered.files.map(({ path }) => path)).toContain('keys/swarm.key')
+  })
+
+  it('stays beside a node that has a wallet of its own, start after start, with nothing recorded or removed', async () => {
+    await earlierProfile()
+    const seen = seenOf()
+    for (const _start of [1, 2]) await (await previousNodeOffer(depsOf(seen))() as HostOffer).imported({ ok: false, apart: true })
+    expect([seen.apart, seen.held]).toEqual([2, []])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_FOLDER, 'keys', 'swarm.key'))).toBe(true)
   })
 })

@@ -24,7 +24,7 @@ function doorOf (folder: string): () => Promise<HostOffer | undefined> {
   const maker = carryOffer({
     folder, files: files.map((carry) => carry.file), secrets: [], state: stateFileOf(files[0]?.to ?? ''),
     vault: () => { throw new Error('no vault') }, seal: unused, open: unused,
-    note: () => {}, say: () => {}, refuse: () => {}, held: () => {}, waiting: () => {}
+    note: () => {}, say: () => {}, refuse: () => {}, held: () => {}, apart: () => {}, waiting: () => {}
   })
   return async () => await maker() as HostOffer | undefined
 }

@@ -16,7 +16,7 @@ import { carriedKeysOf } from '../settings/carried-settings.js'
 import { isFileCarry, isSecretCarry, isSettingCarry } from '../shipped-bundle/packet.js'
 import type { FileCarry, PacketListing, SecretCarry, SettingCarry } from '../shipped-bundle/packet.js'
 import { createCredentialVault } from '../keyring/credential-vault.js'
-import { CARRY_AREA, HELD_WORDS, NOT_MOVED_WORDS, NotReady, WAITING_WORDS, carryOffer, isProfilePath, secretParts, stateFileOf } from './carry-offer.js'
+import { APART_WORDS, CARRY_AREA, HELD_WORDS, NOT_MOVED_WORDS, NotReady, WAITING_WORDS, carryOffer, isProfilePath, secretParts, stateFileOf } from './carry-offer.js'
 import { lendHostOffer } from './host-offer-hook.js'
 
 /** What the door reads of the browser's settings file: a key an earlier build wrote and the settings no longer hold, as the file gave it, and the way to take it out. */
@@ -100,6 +100,7 @@ export function lendCarries ({ folder, isPrivate, broker, packets = PREINSTALLED
         say: (line) => { console.log(line) },
         refuse: (why) => { noteProblem({ area: CARRY_AREA, code: why, summary: NOT_MOVED_WORDS }) },
         held: (why) => { noteProblem({ area: CARRY_AREA, code: why, summary: HELD_WORDS }) },
+        apart: () => { noteProblem({ area: CARRY_AREA, code: 'earlier-files-kept', summary: APART_WORDS }) },
         waiting: () => { noteProblem({ area: CARRY_AREA, code: 'waiting', summary: WAITING_WORDS }) }
       }))
     }

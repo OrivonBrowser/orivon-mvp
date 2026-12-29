@@ -6,12 +6,13 @@
 // copy until a start is offered no node, so a start that is offered it again copies it afresh. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
 // the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. A carry that
 // failed leaves the node down for the same reason: only an earlier node carried in, or none, lets it start (`nodeMayStart`), and the next start asks the browser again, which still
-// lends the earlier files. The node the person named is carried beside it but never decides it: when it cannot be kept, the earlier node is carried all the same, only the earlier files are
+// lends the earlier files. Two earlier nodes are left `apart`, whole, in the profile, and the node starts: one beside a wallet this page's store already holds, and one whose password no secret store
+// will seal, beside which the node runs with a key for this run alone, so a later start with a secret store carries it in. A file another program holds is asked for again for a while. The node the person named is carried beside it but never decides it: when it cannot be kept, the earlier node is carried all the same, only the earlier files are
 // said to be held, and the browser keeps the person's setting file and token and offers them again. Plain TypeScript for a Chromium page.
 
 import { OFFER_DONE, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, failedOf, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
-import { askUntilAnswered, carryFailedWords, nodeMayStart, refusedBy } from '../../../integrations/offer-wait.js'
+import { askUntilAnswered, carryFailedWords, copyPatiently, nodeMayStart, refusedBy } from '../../../integrations/offer-wait.js'
 import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'
 import { FEED_CARRY_PATH, OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../integration/declaration.js'
 import { VAULT_PATH_PREFIX } from '../publisher/page-vault.js'
@@ -19,10 +20,13 @@ import type { FeedCarry } from './feed-carry.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
 import { fromBase64, toHex } from './secret.js'
+import { KEYS_DIR } from '../node-protocol/key-files.js'
 import type { SecretsApi } from './secret.js'
 
 /** The name of the sealed password among the offered texts, which is also the name `secret.ts`'s store reads it under. */
 export const KEY_SECRET_NAME = 'key-secret'
+/** The door's code for an earlier key this computer has no secret store to seal: the node runs with a key for this run, and the earlier files wait for a start that has one. */
+export const NO_SECRET_STORE = 'seal-unavailable'
 /** Present in the store while a copy runs, so a copy a quit cut short is redone and a store the node wrote to is never written over. */
 export const IMPORTING_MARK = '.importing'
 /** The condition the page reports under while it waits for the browser, and the words the person reads. */
@@ -48,12 +52,14 @@ export interface ImportDeps {
   readonly forget: (name: string) => void
   /** Told why one attempt failed, a closed code, just before it answers `failed`. */
   readonly onFailure?: (why: CarryFailure) => void
+  /** Resolves after `ms`: what lets a copy of a file another program holds be tried again. Without it each file is tried once. */
+  readonly sleep?: (ms: number) => Promise<void>
   /** Told when the node the person named was offered and could not be kept here: the browser keeps its file and token and offers them again, and the earlier node is carried all the same. */
   readonly onOwnHeld?: () => void
 }
 
 /** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept and the browser was told, or it refused the carry itself, or it did not take the word, and then what was copied stays. `waiting`: the browser cannot offer yet. */
-export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
+export type ImportOutcome = 'none' | 'imported' | 'apart' | 'failed' | 'waiting'
 
 type Door = { readonly says: 'none' | 'not-ready' | 'offer' | 'unusable' } | { readonly says: 'refused', readonly why: string }
 
@@ -159,7 +165,7 @@ async function settleCopy (deps: ImportDeps): Promise<void> {
 
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. A store that already holds the node's own files and has no mark of an interrupted copy is never
- * written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. An attempt that fails before the browser is told leaves the
+ * written to: the answer is `apart`, the browser keeps the earlier files, and the node runs on its own. An attempt that fails before the browser is told leaves the
  * store as it found it, so the next start asks again.
  */
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
@@ -176,8 +182,8 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     return 'none'
   }
   if (door.says === 'not-ready') return 'waiting'
-  // The browser kept the earlier node and said why: nothing is written, nothing is said back, and the node stays down.
-  if (door.says === 'refused') return failed(refusedBy(door.why))
+  // The browser kept the earlier node and said why: nothing is written and nothing is said back. With no secret store the node still runs, on a key that ends with the run; for any other reason it stays down.
+  if (door.says === 'refused') return door.why === NO_SECRET_STORE ? 'apart' : failed(refusedBy(door.why))
   let offered: Offered | undefined
   try {
     offered = door.says === 'offer' ? offeredOf(await response.json()) : undefined
@@ -202,16 +208,16 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
     if (hasEarlier) {
       // The vault shares the store: what the page keeps in it (a token, the feeds) is no file of a node, and a redone copy never takes it.
       const held = (await deps.store.keys()).filter((path) => !path.startsWith(VAULT_PATH_PREFIX))
-      if (held.includes(IMPORTING_MARK)) {
-        // The mark stays through the clearing: a quit in the middle of it is one more interrupted copy.
-        for (const path of held) if (path !== IMPORTING_MARK) await deps.store.delete(path)
-      } else if (held.length > 0) {
-        await say(deps, { ok: false })
-        return failed('storage-not-empty')
+      if (!held.includes(IMPORTING_MARK) && held.some((path) => path.startsWith(`${KEYS_DIR}/`))) {
+        await say(deps, { ok: false, apart: true })
+        return 'apart'
       }
-      wrote = true
+      // What is left is an interrupted copy, or what a node with a key for one run wrote: its settings and the peers it met, never a wallet. The mark is there before the clearing and through it: a
+      // quit in the middle of it is one more interrupted copy.
       await deps.store.put(IMPORTING_MARK, new Uint8Array(0))
-      for (const file of sealed.files) await copy(deps, file)
+      for (const path of held) if (path !== IMPORTING_MARK) await deps.store.delete(path)
+      wrote = true
+      for (const file of sealed.files) await copyPatiently(async () => { await copy(deps, file) }, deps.sleep)
       for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
       why = 'key-does-not-open'
       if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')

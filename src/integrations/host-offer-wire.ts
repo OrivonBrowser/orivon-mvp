@@ -75,8 +75,8 @@ export interface Offered {
   readonly values: Readonly<Record<string, string>>
 }
 
-/** What the page says it did: the files it now holds, with their sizes, or that it did not import. */
-export type Imported = { readonly ok: true, readonly files: readonly OfferedFile[] } | { readonly ok: false }
+/** What the page says it did: the files it now holds, with their sizes, or that it did not import; `apart` when it never will, because its node has files of its own and runs on them. */
+export type Imported = { readonly ok: true, readonly files: readonly OfferedFile[] } | { readonly ok: false, readonly apart?: true }
 
 function isFileList (value: unknown): value is readonly OfferedFile[] {
   return Array.isArray(value) && value.length <= MAX_OFFERED_FILES && value.every((item: unknown) => {
@@ -87,8 +87,8 @@ function isFileList (value: unknown): value is readonly OfferedFile[] {
 
 /** The page's word as `Imported`, or undefined for a body that is not one. */
 export function importedOf (body: unknown): Imported | undefined {
-  const { ok, files } = (body ?? {}) as { ok?: unknown, files?: unknown }
-  if (ok === false) return { ok: false }
+  const { ok, files, apart } = (body ?? {}) as { ok?: unknown, files?: unknown, apart?: unknown }
+  if (ok === false) return apart === true ? { ok: false, apart } : { ok: false }
   return ok === true && isFileList(files) ? { ok: true, files } : undefined
 }
 

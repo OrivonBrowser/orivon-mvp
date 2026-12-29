@@ -21,7 +21,7 @@ import { offerFailed } from '../../../../main/integration-host/host-offer.js'
 import type { HostOffer, OfferFailed, OfferMaker } from '../../../../main/integration-host/host-offer.js'
 import type { CredentialVault } from '../../../../main/keyring/credential-vault.js'
 import { KEYSTORE_PATH } from '../../node/keystore.js'
-import { KEY_SECRET_NAME } from '../../node/import-offered.js'
+import { KEY_SECRET_NAME, NO_SECRET_STORE } from '../../node/import-offered.js'
 import { toBase64 } from '../../node/secret.js'
 import { Refused, carriedFiles, exists, removeCarried } from './previous-files.js'
 import { NotReady, earlierKey } from './previous-key.js'
@@ -38,6 +38,10 @@ export const MOVE_STATE_FILE = 'swarm-node-move.json'
 export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node stays down rather than make a wallet of its own"
 /** The words a report gives when the page could not finish its copy: the node stays down and the next start offers the earlier node again. */
 export const HELD_WORDS = "The earlier Swarm node could not be carried into the node's page, so the node stays down; the next start offers it again"
+/** The words a report gives when this computer has no secret store to seal the earlier password with: the node runs with a key for this run, and a start that has a store moves the wallet in. */
+export const NO_STORE_WORDS = "The earlier Swarm node's wallet stays where it is until this computer has a keyring to seal its password with; the node runs with a key for this run only"
+/** The words a report gives when the page's node has a wallet of its own: it runs on it, and the earlier one stays in the profile. */
+export const APART_WORDS = "An earlier Swarm node's wallet stays where it is in the profile: the node has a wallet of its own and runs on it"
 /** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier wallet is carried. */
 export const WAITING_WORDS = "Waiting to carry the earlier Swarm node into the node's page; the node starts once it is carried"
 
@@ -60,6 +64,10 @@ export interface PreviousNodeDeps {
   readonly refuse: (why: string) => void
   /** A move the page could not finish, for the report: nothing is recorded, the node stays down and the next start offers the files again. `why` is a closed code. */
   readonly held: (why: string) => void
+  /** A move this computer has no secret store for, for the report: nothing is recorded, and the node runs without the earlier wallet. */
+  readonly unsealed: () => void
+  /** The page's node has a wallet of its own, so the move will not happen, for the report: nothing is recorded and nothing is removed. */
+  readonly apart: () => void
   /** A move that waits for the browser to be able to seal, for the report: told once for each maker, however often the door asks again. */
   readonly waiting: () => void
   /** A new password, for a key that was plain; a random one by default. */
@@ -130,6 +138,13 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     return offerFailed(why)
   }
 
+  /** This computer has no secret store to seal with: nothing is recorded, the earlier files stay, and the page, told why, runs its node with a key for this run. */
+  const unsealed = (): OfferFailed => {
+    deps.say("[orivon][swarm-node] the earlier node's wallet and storage were not moved: this computer has no secret store; they stay where they are, and the node runs with a key for this run")
+    deps.unsealed()
+    return offerFailed(NO_SECRET_STORE)
+  }
+
   /** A state file nobody can read: nothing is recorded over it, and the node stays down. */
   const unreadable = (why: string): OfferFailed => {
     deps.refuse(why)
@@ -194,7 +209,8 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
       prepared = await prepare()
     } catch (error) {
       if (error instanceof NotReady) return notReadyYet()
-      return fail(reasonOf(error))
+      const why = reasonOf(error)
+      return why === NO_SECRET_STORE ? unsealed() : fail(why)
     }
     const { files, values, made, plainKeys } = prepared
     if (files.length === 0 && Object.keys(values).length === 0) {
@@ -213,6 +229,11 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
         return Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>
       },
       imported: async (said: Imported) => {
+        if (!said.ok && said.apart === true) {
+          deps.say("[orivon][swarm-node] the node has a wallet of its own and runs on it; the earlier node's files stay where they are")
+          deps.apart()
+          return
+        }
         if (!said.ok) {
           held('page-did-not-import')
           return

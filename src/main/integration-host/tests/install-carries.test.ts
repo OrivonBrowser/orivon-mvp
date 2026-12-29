@@ -341,7 +341,7 @@ describe('a word the browser cannot write down', () => {
     say: () => undefined,
     refuse: () => undefined,
     held: () => undefined,
-    waiting: () => undefined
+    apart: () => {}, waiting: () => undefined
   })
   const offerOf = async (made: Parameters<typeof carryOffer>[0]): Promise<Exclude<Awaited<ReturnType<ReturnType<typeof carryOffer>>>, undefined>> => (await carryOffer(made)())!
 

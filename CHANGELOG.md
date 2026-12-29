@@ -61,6 +61,9 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 ### Fixed
 
 - **`.eth` names open again where an antivirus or a company's proxy inspects HTTPS**: the Ethereum light client trusts what the computer trusts, as pages do.
+- **The IPFS node starts after you go back to 0.1 and return.** It stayed off for good when 0.2 was the first version on the computer. The node of 0.2 runs on its own files, and what 0.1 kept stays on the disk.
+- **Swarm sites open after an update on Linux without a keyring.** The Swarm node stayed off; it now runs with a key for each run, and your earlier wallet moves in once there is a keyring.
+- **The IPFS and Swarm nodes wait for a file a virus scanner or a backup holds** at the first start after an update, where they stayed off until the next one.
 - **An address with very many dots is read at once**, where it could keep the browser waiting.
 
 ## [0.2.1] - 2026-12-28

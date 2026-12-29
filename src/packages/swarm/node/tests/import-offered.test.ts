@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FAILED, OFFER_FAILED_STATUS, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
-import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS, nodeMayStart } from '../../../../integrations/offer-wait.js'
+import { CARRY_FAILED_WORDS, COPY_WAITS_MS, FIRST_ASK_MS, LONGEST_ASK_MS, nodeMayStart } from '../../../../integrations/offer-wait.js'
 import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { OWN_NODE_FILE, OWN_NODE_TOKEN_SECRET } from '../../integration/declaration.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import type { PageStore } from '../../integration/page-store.js'
-import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
+import { IMPORTING_MARK, KEY_SECRET_NAME, NO_SECRET_STORE, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
 import type { ImportDeps } from '../import-offered.js'
 import { addressOfKey, ensureKeystore, sealKey } from '../keystore.js'
 import type { SecretsApi } from '../secret.js'
@@ -58,6 +58,7 @@ function page (): Page {
 }
 
 async function keystoreFile (): Promise<Uint8Array> { return text(await sealKey(KEY, PASSWORD)) }
+const keystoreOf = async (lent: Lent): Promise<Uint8Array | undefined> => lent.files['keys/swarm.key']
 async function lentWithKey (): Promise<Lent> {
   const keystore = await keystoreFile()
   return {
@@ -190,7 +191,7 @@ describe('importing what the browser offers', () => {
     expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
     delete lent.answers
     await store.put('postage/b.bin', text('newer'))
-    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(await importOffered(deps(lent))).toBe('apart')
     expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('newer')
   })
 
@@ -207,16 +208,47 @@ describe('importing what the browser offers', () => {
     expect(await importOffered(second.deps({ offered: 500, files: {}, words: [] }))).toBe('failed')
   })
 
-  it('never writes to a store that holds the node\'s own files, and says so', async () => {
+  it('never writes to a store that holds a wallet: the earlier one stays with the browser, which is told so, and the node may start', async () => {
     const { store, kept, deps } = page()
     await store.put('keys/swarm.key', text('the page\'s own wallet'))
     const lent = await lentWithKey()
     const why: CarryFailure[] = []
-    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
-    expect(why).toEqual(['storage-not-empty'])
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('apart')
+    expect(why).toEqual([])
     expect(new TextDecoder().decode(await store.get('keys/swarm.key'))).toBe('the page\'s own wallet')
     expect(kept.size).toBe(0)
-    expect(lent.words).toEqual([{ ok: false }])
+    expect(lent.words).toEqual([{ ok: false, apart: true }])
+  })
+
+  it('takes the earlier wallet into a store that holds only what runs with a key of their own left there', async () => {
+    const { store, deps } = page()
+    for (const path of ['swarm-node.yaml', 'peers.json']) await store.put(path, text('left by a run'))
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent))).toBe('imported')
+    expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    expect(lent.words).toHaveLength(1)
+    expect(lent.words[0]).toMatchObject({ ok: true })
+  })
+
+  it('leaves the earlier node with the browser and lets this one start when no secret store can seal its password, and stays down for any other refusal', async () => {
+    const { store, kept, deps } = page()
+    const lent = (why: string): Lent => ({ offered: `failed:${why}`, files: {}, words: [] })
+    const unsealed = lent(NO_SECRET_STORE)
+    expect(await importOffered(deps(unsealed))).toBe('apart')
+    expect(await importOffered(deps(lent('key-not-opened')))).toBe('failed')
+    expect([await store.keys(), kept.size, unsealed.words]).toEqual([[], 0, []])
+  })
+
+  it('asks again for a file another program holds, and tells the browser nothing until it has it', async () => {
+    const { store, deps } = page()
+    const lent = await lentWithKey()
+    const given = deps(lent)
+    const pauses: number[] = []
+    let held = 2
+    const fetch: ImportDeps['fetch'] = async (input, init) => input.startsWith(OFFER_FILE) && held-- > 0 ? new Response(null, { status: 404 }) : await given.fetch(input, init)
+    expect(await importOffered({ ...given, fetch, sleep: async (ms) => { pauses.push(ms); expect(lent.words).toEqual([]) } })).toBe('imported')
+    expect(pauses).toEqual(COPY_WAITS_MS.slice(0, 2))
+    expect(await store.get('keys/swarm.key')).toEqual(await keystoreOf(lent))
   })
 
   it('never takes away what is in a store it could not look at: nothing there is this attempt\'s', async () => {
