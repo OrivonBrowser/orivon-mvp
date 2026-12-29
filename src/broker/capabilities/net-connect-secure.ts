@@ -54,7 +54,8 @@ export interface ConnectSecureOptions extends HeldTcpPorts {
 /**
  * Whether the handshake `options` ask for, on its own, binds `host` -- the
  * checked, normalised name -- to whoever answers: default verification,
- * against the runtime's built-in roots, of a certificate for `host` itself.
+ * against the runtime's built-in roots (this computer's own too, for a peer on
+ * the internet: `trustingComputer`), of a certificate for `host` itself.
  *
  * NOT when verification is off, NOT when the app supplies its own `ca` (a
  * root it chose can vouch for any name), and NOT when `servername` makes the
@@ -144,6 +145,15 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   }
 
   /**
+   * `target` with the roots this computer's own store adds counted (`SecureDialTarget.computerRoots`) when every address it dials is one of the internet. The name alone may have let the dial
+   * through, so an address of this computer or its network is held to the runtime's roots: a company's inner server, whose certificate only this computer trusts, is not reached by a wide grant.
+   */
+  function trustingComputer (target: SecureDialTarget): SecureDialTarget {
+    const onInternet = (target.addresses ?? [target.host]).every((address) => isPublicUnicast(address) && !near(address))
+    return onInternet && target.runtimeRootsOnly !== true ? { ...target, computerRoots: true } : target
+  }
+
+  /**
    * `target` for a call with a `pfx`, whose certificates the runtime adds to what it trusts: an address that passes the
    * check is dialled as with the app's own `ca`; otherwise the name binds it only under the runtime's own roots.
    */
@@ -214,7 +224,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           held = held || reachesOwnLoopbackPort(['127.0.0.1'], standPort, deps.ownLoopbackPort, key)
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await dialSecureOrClosed({ host, port: standIn, addresses: ['127.0.0.1'] }, held, async (target) => await deps.dialSecure(target, options, signal), () => holds([host], port) || reachesOwnLoopbackPort(['127.0.0.1'], standPort, deps.ownLoopbackPort, key))
+          dialed = await dialSecureOrClosed({ host, port: standIn, addresses: ['127.0.0.1'], ...(isInternetHost(host) ? { computerRoots: true } : {}) }, held, async (target) => await deps.dialSecure(target, options, signal), () => holds([host], port) || reachesOwnLoopbackPort(['127.0.0.1'], standPort, deps.ownLoopbackPort, key))
         } else if (viaRoute) {
           // A routed app: no T20 (the route is its proxy), and a name is never
           // resolved here. A literal the handshake does not bind to the name
@@ -247,7 +257,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             assertSameWay(stillRouted)
             const checked = async (): Promise<SecureDialTarget> => await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
             const named = async (): Promise<SecureDialTarget> => await nameBoundTarget(host, port, leg?.resolve)
-            const target = !nameBound ? await checked() : options.pfx === undefined ? await named() : await heldToRuntimeRoots(checked, named)
+            const target = trustingComputer(!nameBound ? await checked() : options.pfx === undefined ? await named() : await heldToRuntimeRoots(checked, named))
             // The name alone let this be dialled. Where it leads to this computer or its network, a failure is told
             // as for a missing name: its reason would say which ports there are open, and what answers on them.
             const inward = nameBound && !isLoopbackTarget(host) && (target.addresses ?? []).some((address) => !isPublicUnicast(address) || near(address))
@@ -275,8 +285,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // One that names a port to leave from is not: no proxy keeps it, and `leg.dialSecure` refuses it.
           const byName = leg !== undefined && localPort === undefined && bound && !held && isInternetHost(host) && !isLiteral(host) && namesHostItself(current.patterns, host, port)
           if (byName) assertSocketRoom(handleTable, key, socketAllowance(key))
-          // No address is known here to check, so a `pfx` vouches for nobody: the server's chain ends in the runtime's own roots.
-          const through = byName ? await leg.dialSecureByName({ host, port, ...(options.pfx === undefined ? {} : { runtimeRootsOnly: true }) }, options, signal) : undefined
+          // No address is known here to check, so a `pfx` vouches for nobody: the server's chain ends in the runtime's own roots. This computer's do count: the grant writes this very name out.
+          const through = byName ? await leg.dialSecureByName({ host, port, ...(options.pfx === undefined ? { computerRoots: true } : { runtimeRootsOnly: true }) }, options, signal) : undefined
           carriedByName = through !== undefined
           dialed = through ?? await dialAddresses()
         }

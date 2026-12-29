@@ -102,7 +102,7 @@ it('once, on a fresh profile: shows over the whole window, stays on top of a new
       await image.decode()
       return image.naturalWidth
     })
-    expect(decoded).toBe(2398)
+    expect(decoded).toBe(1672)
 
     const seenFile = join(await userDataDir(app), 'intro.json')
     expect(await waitFor(() => existsSync(seenFile))).toBe(true)

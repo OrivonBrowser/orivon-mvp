@@ -41,6 +41,9 @@ that is mostly sideways, a trackpad swipe, stays the browser's, which scrolls th
 calls `preventDefault`. The shelf snaps on a card, which would put every notch of the wheel back, so it stops snapping while the wheel turns (`pwo-wheeling`) and snaps on the nearest
 card once the wheel rests.
 
+**A change that no card shows leaves the shelf as it stands.** Main announces changes while the browser starts (a route, a node's health), and the index is drawn again for each. The
+shelf may be moving under the wheel then, so `views/index-view.ts` draws only the tiles when the cards are the ones the shelf shows (`PackagesFeed.version`).
+
 **A description and a homepage are text and a plain link.** The description is the site's own words: it is split into paragraphs and set as text, never read as markup.
 The homepage and the origin are links only when they are plain `https` addresses with no credentials; anything else is shown as text.
 
@@ -220,7 +223,7 @@ once in the index however many keys it answers, and moves a row only among the r
 
 **The page is drawn from one read of the registry.** The index, the view and the dot on Settings' line are drawn together from the same
 snapshot, and a change main announces fetches it again. A redraw replaces the nodes, so two things keep it from taking
-something from the person: a press on a grip holds the redraws that arrive until the release (`redraw-gate.ts`), and every control
+something from the person: a press holds the redraws that arrive until the release (`../shared/press-hold.ts`), and every control
 carries a `data-focus` key, so the keyboard comes back to it. The armed state of a removal or a way back lives in
 `views/two-press.ts`, not in a view, and a redraw that lands while it waits draws it still armed. The Dashboard choice keeps the row
 the person picked, and a Use pressed that main has not answered, the same way (`views/dashboard.ts`): a draw shows that pick again

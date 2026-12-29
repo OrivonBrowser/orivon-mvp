@@ -71,7 +71,7 @@ describe('a server the person named as remote', () => {
     await instance.connectSecure(APP, { host: 'rpc.example', port: 443 })
 
     expect(resolve).toHaveBeenCalledTimes(1)
-    expect(dialed).toEqual([{ host: 'rpc.example', port: 443, addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'] }])
+    expect(dialed).toEqual([{ host: 'rpc.example', port: 443, addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'], computerRoots: true }])
   })
 
   it('resolves the name at every dial, so one that answered a public address and is then pointed at this computer is refused at the next dial, and only the first reached a socket', async () => {
@@ -83,7 +83,7 @@ describe('a server the person named as remote', () => {
     for (let again = 0; again < 2; again += 1) expect(await rejection(instance.connectSecure(APP, { host: 'moves.example', port: 443 }))).toMatchObject(MISSING)
 
     expect(resolve).toHaveBeenCalledTimes(3)
-    expect(dialed).toEqual([{ host: 'moves.example', port: 443, addresses: ['93.184.216.34'] }])
+    expect(dialed).toEqual([{ host: 'moves.example', port: 443, addresses: ['93.184.216.34'], computerRoots: true }])
   })
 
   it('is refused when the name answers nothing', async () => {
@@ -129,7 +129,7 @@ describe('a place the grant names', () => {
     await instance.connectSecure(APP, { host: '93.184.216.34', port: 443 })
 
     expect(resolve).not.toHaveBeenCalled()
-    expect(dialed).toEqual([{ host: '93.184.216.34', port: 443 }])
+    expect(dialed).toEqual([{ host: '93.184.216.34', port: 443, computerRoots: true }])
   })
 })
 

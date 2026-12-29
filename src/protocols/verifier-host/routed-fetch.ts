@@ -10,9 +10,9 @@ import { Agent as HttpsAgent, request as httpsRequest } from 'node:https'
 import type { RequestOptions } from 'node:https'
 import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
-import { connect as tlsConnect } from 'node:tls'
 import type { Duplex } from 'node:stream'
-import { collectHeaders, sendNodeRequest } from './direct-fetch.js'
+import { secureOver } from '../../broker/route/secured-stream.js'
+import { carriedNothing, collectHeaders, sendNodeRequest } from './direct-fetch.js'
 import { createSlots } from './slots.js'
 import { TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
 import type { WebFetch } from './egress.js'
@@ -118,22 +118,35 @@ interface AgentSettings {
   readonly ca: string | Buffer | undefined
 }
 
+const LABEL = 'routed fetch'
+
+/**
+ * Whose signal ends a handshake: the request the stream is made for. Node's agent gives a queued request the options of the
+ * request before it, whose signal says nothing of this one, so the first stream made for it takes the signal.
+ */
+interface Caller { signal: AbortSignal | undefined }
+type CallersOptions = RequestOptions & { readonly caller?: Caller }
+
 function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
   const dial = (args: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): undefined => {
     const host = String(args.hostname ?? args.host ?? '')
     const port = Number(args.port ?? (secure ? 443 : 80))
     const front = options.front()
+    const { caller } = args as CallersOptions
+    const signal = caller?.signal
+    if (caller !== undefined) caller.signal = undefined
     const done = callback ?? (() => {})
     if (front === undefined) { done(new TunnelUnavailable('there is no tunnel to send this through'), undefined as unknown as Duplex); return undefined }
-    connectThroughFront(front, host, port, options.connectTimeoutMs).then(
-      (carrier) => {
-        // Node's agent sets no timer on a socket made here when the request asks for the agent's own, so the stream is given it.
-        // The stream arrives paused: a TLS layer takes it over, and a plain request reads it from here on.
-        if (!secure) { carrier.setTimeout(options.idleTimeoutMs); carrier.resume(); done(null, carrier); return }
-        const tls = tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ca: options.ca })
-        tls.setTimeout(options.idleTimeoutMs)
-        done(null, tls)
-      },
+    const { idleTimeoutMs, ca } = options
+    const idle = { ms: idleTimeoutMs, error: () => carriedNothing(LABEL, isIP(host) === 6 ? `[${host}]` : host, idleTimeoutMs) }
+    connectThroughFront(front, host, port, options.connectTimeoutMs).then(async (carrier): Promise<Duplex> => {
+      if (secure) return await secureOver(carrier, { host, ...(isIP(host) === 0 ? { servername: host } : {}), ca }, { signal, idle })
+      // Node's agent sets no timer on a socket made here when the request asks for the agent's own, so the stream is given it.
+      // The stream arrives paused: a plain request reads it from here on.
+      carrier.setTimeout(idleTimeoutMs)
+      return carrier.resume()
+    }).then(
+      (stream) => { done(null, stream) },
       (error: unknown) => { done(error instanceof Error ? error : new Error(String(error)), undefined as unknown as Duplex) }
     )
     return undefined
@@ -194,7 +207,7 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
     const body = method === 'POST' ? bodyOf(init?.body) : undefined
     const headers = collectHeaders(init)
     if (body !== undefined) headers['content-length'] = String(typeof body === 'string' ? Buffer.byteLength(body) : body.byteLength)
-    const requestOptions: RequestOptions = {
+    const requestOptions: CallersOptions = {
       method,
       hostname: parsed.hostname.replace(/^\[|\]$/g, ''),
       port: parsed.port !== '' ? parsed.port : secure ? 443 : 80,
@@ -202,6 +215,7 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
       headers,
       agent: secure ? secureAgent : plainAgent,
       signal: init?.signal ?? undefined,
+      caller: { signal: init?.signal ?? undefined },
       timeout: idleTimeoutMs
     }
     const release = await slot(parsed.origin, init?.signal ?? undefined)
@@ -209,7 +223,7 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
     const counted = ((...args: Parameters<typeof httpsRequest>) => send(...args).once('close', release)) as typeof httpsRequest
     makeRoom((secure ? secureAgent : plainAgent)!, requestOptions)
     try {
-      return await sendNodeRequest({ request: counted, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: 'routed fetch' })
+      return await sendNodeRequest({ request: counted, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: LABEL })
     } catch (error) {
       release()
       throw error

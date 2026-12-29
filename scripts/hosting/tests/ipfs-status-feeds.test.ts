@@ -49,6 +49,14 @@ describe.skipIf(!available)('ipfs-status.sh and the Universal Resolver', () => {
     expect(bash('echo "$ENS_UNIVERSAL_RESOLVER"')).toBe(`${UR}\n`)
   })
 
+  it('hashes a name as ENS does, over the bytes of each hash', () => {
+    // openssl has keccak-256 only from 3.2 on, so the hash is the repository's own; the bytes it is given are the script's.
+    const keccak = `keccak () { node --input-type=module -e "import { keccak_256 } from '@noble/hashes/sha3.js'; import { readFileSync } from 'node:fs'; console.log(Buffer.from(keccak_256(readFileSync(0))).toString('hex'))"; }`
+    const namehash = (name: string): string => bash(`eval "$(sed -n '/^bytes_of ()/p;/^namehash ()/,/^}/p' "$SCRIPT")"\n${keccak}\nnamehash ${name}`)
+    expect(namehash('foo.eth')).toBe(`${FOO_NODE}\n`)
+    expect(namehash('superproductivity.orivonstack.eth')).toBe(`${SUPERPRODUCTIVITY_NODE}\n`)
+  })
+
   const lookup = (answer: string): string => bash(
     `eth_call () { echo '${answer}'; }\nens_check x.eth ipns://k51key ''; echo "$ENS_STATE\${ENS_DETAIL:+ ($ENS_DETAIL)}"`
   ).trim()

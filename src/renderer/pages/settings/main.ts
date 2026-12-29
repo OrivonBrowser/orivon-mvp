@@ -5,6 +5,8 @@
 import { gearIcon, searchGlassIcon } from '../shared/icons.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
+import { holdWhilePressed } from '../shared/press-hold.js'
+import { RedrawGate } from '../shared/redraw-gate.js'
 import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
 import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
@@ -246,10 +248,14 @@ async function start (): Promise<void> {
     return content.querySelector('.armed:not([data-arm-in-part])') !== null
   }
   let renderPending = false
+  const gate = new RedrawGate()
+  holdWhilePressed(gate)
   function renderUnlessBusy (): void {
-    if (!renderPending || midInteraction()) return
-    renderPending = false
-    render()
+    gate.request(() => {
+      if (!renderPending || midInteraction()) return
+      renderPending = false
+      render()
+    })
   }
   state.onChange(() => {
     renderPending = true

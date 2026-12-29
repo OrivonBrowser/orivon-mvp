@@ -239,7 +239,7 @@ describe('connect, connectSecure and lookup check the granted patterns for an in
     })
     await broker.grant(PRINCIPAL, 'https.connect', ['example.com:443'])
     await broker.net.connectSecure(PRINCIPAL, { host: 'example.com', port: 443 })
-    expect(dialed).toEqual([{ host: 'example.com', port: 41000, addresses: ['127.0.0.1'] }])
+    expect(dialed).toEqual([{ host: 'example.com', port: 41000, addresses: ['127.0.0.1'], computerRoots: true }])
 
     expect((await rejection(broker.net.connectSecure(SIBLING, { host: 'example.com', port: 443 }))).code).toBe('denied')
     await broker.grant(SIBLING, 'https.connect', ['other.example:443'])

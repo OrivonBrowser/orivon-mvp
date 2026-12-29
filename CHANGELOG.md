@@ -10,10 +10,18 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
+
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first four are new.
 
+- **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
+- **`listener-takes-a-burst`**: new. A listener holds 511 connections the app has not read yet, where it held 64, and all of a site's listeners together no more than 512 less its open sockets; the rest are reset. Apps change nothing. Recheck: apps that serve many clients.
+- **`listening-app-tab-goes-on-to-loopback-pages`**: new. A tab that shows an app with a `tcp.listen` grant can go on to any other page on this computer. What the app's page may load from this computer's ports stays the same. Recheck: none.
+- **`routed-app-loads-from-a-server-that-answers-at-once`**: new. A file a page loads from a granted `https` host over a tunnel or a proxy no longer fails when the server answers very fast. Such a request ends after five minutes in which the server sends nothing, as one without a tunnel does. Recheck: apps that hold a silent request open over a tunnel.
 - **`orivon-shim`** 0.14.1, programs with threads: they no longer end by themselves on ARM computers, Macs with Apple's processors among them. An app that ships its own copy of the shim is built again to have it. Recheck: ports whose programs start threads.
 - **`orivon-shim`** 0.14.0, stricter answers: a path that ends in `/` is `ENOTDIR` for a file, two picks of one folder are one place, a socket's `blockList` is honoured, malformed HTTP and TLS answers end in an error, and a page of another site sends and sets `SameSite=None` cookies alone. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.14.0, `inPage.sockets`, `inPage.devices` and `inPage.files` with a `size`: a page can serve a program's Unix sockets, feed its input devices and hand it files when it opens them. Apps change nothing. Recheck: none.
@@ -57,9 +65,22 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 
 - **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
 
+### Changed
+
+- The new tab's default picture is new: a voxel valley under a floating crystal. A picture you chose yourself, or none, stays as it is.
+
 ### Fixed
 
+- **`.eth` names open again where an antivirus or a company's proxy inspects HTTPS**: the Ethereum light client trusts what the computer trusts, as pages do.
+- **The IPFS node starts after you go back to 0.1 and return.** It stayed off for good when 0.2 was the first version on the computer. The node of 0.2 runs on its own files, and what 0.1 kept stays on the disk.
+- **Swarm sites open after an update on Linux without a keyring.** The Swarm node stayed off; it now runs with a key for each run, and your earlier wallet moves in once there is a keyring.
+- **The IPFS and Swarm nodes wait for a file a virus scanner or a backup holds** at the first start after an update, where they stayed off until the next one.
+- **Programs with threads no longer stop by themselves on Macs with Apple's processors** and on other ARM computers. It could happen to any app that runs such a program.
 - **An address with very many dots is read at once**, where it could keep the browser waiting.
+- **A tab that showed a program listening on this computer opens other pages again.** Another page on this computer was refused in that tab, however you went to it.
+- **An app that serves others takes 511 waiting connections**, as many as Node.js asks for. It took 64, and a burst of visitors past that was turned away.
+- **A click on Orivon's own pages is no longer lost.** Settings, Bookmarks, Profiles and Integrations could redraw while the button was down, and nothing happened.
+- **A request over a tunnel or a proxy no longer ends in "socket hang up"** when the server answers at once.
 
 ## [0.2.1] - 2026-12-28
 

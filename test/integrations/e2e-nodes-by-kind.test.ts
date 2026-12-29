@@ -81,7 +81,8 @@ it('draws the code the address names with what it serves and the path of a reque
     expect(await waitFor(async () => (await chosen()).join() === 'ETH_PRICE_0_1')).toBe(true)
     expect(page.url()).toContain('code=ETH_PRICE_0_1')
     expect(await page.locator('.nodes > .path-strip').getAttribute('aria-label')).toBe('Path of a request: A site asks for ETH_PRICE_0_1, answered by Chainlink prices.')
-    expect(await codeLine(page, 'ETH_PRICE_0_1').evaluate((line) => line === document.activeElement)).toBe(true)
+    // A redraw between finding the line and reading it replaces the line, and the keyboard goes to the new one.
+    expect(await waitFor(async () => await codeLine(page, 'ETH_PRICE_0_1').evaluate((line) => line === document.activeElement)), 'the keyboard is on the line').toBe(true)
     expect(await namesUnder(page, 'ETH_PRICE_0_1')).toEqual(['Chainlink prices'])
 
     await page.evaluate(() => { history.back() })

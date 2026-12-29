@@ -23,17 +23,20 @@ import { needsKeyDerivation, probeCredentials } from './credential-probe.js'
 import { errnoOf, fail } from '../errors.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
 import { chainsToRoot, runtimeRoots } from './tls-anchor.js'
+import { computerTrust } from './computer-roots.js'
+import type { ComputerRoots } from './computer-roots.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
 
 /**
- * The roots a dial trusts when the call supplies no `ca` of its own.
+ * The roots a dial trusts when the call supplies no `ca` of its own, in place of the runtime's and the computer's.
  * **Supplying either REPLACES the runtime's built-in root store; it does not
  * add to it** -- measured, not assumed: a real public host that handshakes
  * fine with no `ca` fails with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` the moment
  * an unrelated CA is passed.
  *
  * A TESTING SEAM ONLY. The production `dialTls` below passes none, so it
- * trusts the runtime's own store unless an app's call names its own `ca`
+ * trusts the runtime's own store, and for a peer on the internet the roots this
+ * computer's store adds (./computer-roots.ts), unless an app's call names its own `ca`
  * (`SecureDialOptions`, which ../capabilities/net-connect-secure.ts treats as removing
  * the certificate's binding of the granted name). Only a test constructing
  * its own dialer can set this, to exercise the default path against a
@@ -47,6 +50,8 @@ export interface DialTlsOptions {
   readonly ca?: string | Buffer | Array<string | Buffer>
   /** What `target.runtimeRootsOnly` measures a chain against, in place of the runtime's own. */
   readonly roots?: readonly string[]
+  /** The roots this computer's own store adds; the process's one reading of it when absent. */
+  readonly computerRoots?: ComputerRoots
   /** The deadline for opening a bundle or an encrypted key on the worker (./credential-probe.ts). */
   readonly credentialMs?: number
 }
@@ -237,10 +242,12 @@ export async function refuseUnopenableCredentials (options: SecureDialOptions, c
 export function createDialTls (base: DialTlsOptions = {}): DialSecure {
   return async (target, options, signal) => {
     await refuseUnopenableCredentials(options, base.credentialMs)
-    const context = contextFor(options, base)
+    const trust = base.ca === undefined ? await computerTrust(target, options, base.computerRoots) : {}
+    const trusting: DialTlsOptions = trust.ca === undefined ? base : { ...base, ca: trust.ca }
+    const context = contextFor(options, trusting) ?? trust.context
     return await raceAddresses(
       target.addresses ?? [target.host],
-      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base, context), attemptSignal, target.localPort),
+      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, trusting, context), attemptSignal, target.localPort),
       {
         signal,
         deadlineMs: DIAL_TIMEOUT_MS,
@@ -257,7 +264,8 @@ export function createDialTls (base: DialTlsOptions = {}): DialSecure {
 
 /**
  * The production `DialSecure` -- exactly `createDialTls()` with no argument,
- * trusting the runtime's own default certificate store unless a call names
+ * trusting the runtime's own default certificate store, and for a peer on the
+ * internet this computer's too, unless a call names
  * its own `ca` (ADR-0017: no new dependency). Wired into
  * `CreateBrokerOptions.dialSecure` by ../transport/ipc-subsystem.ts's
  * `brokerIpcSubsystem`.

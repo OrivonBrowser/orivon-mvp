@@ -25,6 +25,8 @@ export class PackagesFeed {
   available = false
   /** Whether the last read that changed anything changed only the Web3 marks of the cards: a page that draws them shows the new marks where they stand. */
   marksOnly = false
+  /** Counts the reads that changed what the page draws from the cards. */
+  version = 0
   private known = false
   private stale = true
   private reading: Promise<boolean> | undefined
@@ -101,6 +103,7 @@ export class PackagesFeed {
     const changed = !this.known || signature !== this.signature
     this.marksOnly = changed && this.known && layout === this.layout
     this.known = true
+    if (changed) this.version += 1
     this.signature = signature
     this.layout = layout
     this.available = listed

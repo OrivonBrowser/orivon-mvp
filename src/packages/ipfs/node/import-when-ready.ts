@@ -1,7 +1,7 @@
 // The page's wait for an earlier node the browser cannot lend yet (`import-offered.ts` answers `waiting`). The node starts on this storage only when the import has an
-// answer that leaves no earlier node owed: the earlier node was carried (`imported`) or there is none (`none`). While the browser says "not ready" the page asks again
+// answer that leaves no earlier node owed: it was carried (`imported`), there is none (`none`) or it stays in the profile (`apart`). While the browser says "not ready" the page asks again
 // (`askUntilAnswered`: slowly, for as long as it runs), and says on the integration's condition that it waits. A carry that `failed` (the copy did not finish, the browser
-// could not be told, the storage held something else) leaves the node down, with the condition saying so and why: a node started over the empty storage would make an
+// could not be told) leaves the node down, with the condition saying so and why: a node started over the empty storage would make an
 // identity of its own, and the earlier one, its pins with it, could then never be carried in. The next start asks the browser again, which still lends the earlier files.
 import { askUntilAnswered, carryFailedWords } from '../../../integrations/offer-wait.js'
 import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'

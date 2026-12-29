@@ -28,6 +28,8 @@ import type {
 } from '../broker-contracts.js'
 import { assertSameWay, sameWay } from './net-reroute.js'
 import type { CallWay } from '../route/provider.js'
+import type { WaitingConnections } from '../listen-contracts.js'
+import { createWaitingRoom } from './waiting-room.js'
 
 export interface ListenOptions {
   readonly deps: CreateBrokerOptions
@@ -53,6 +55,7 @@ interface OpenedListener<S extends DialedSocket> {
   readonly localPort: number
   accept: () => Promise<S | null>
   readonly destroy: DestroyResource
+  readonly waiting?: WaitingConnections
 }
 
 const NO_PORTS: ReadonlySet<number> = new Set()
@@ -68,6 +71,8 @@ export interface Listeners {
 }
 
 export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, packagePorts, toFailableSocket, ways }: ListenOptions): Listeners {
+  const waitingRoom = createWaitingRoom(handleTable)
+
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
@@ -199,6 +204,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         stillCovered: (patterns) => checkBind(patterns, port).allowed,
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
+      if (listened.waiting !== undefined) forgets.push(waitingRoom.add(key, listened.waiting))
       // Before the listener is announced: who reads the port on that announcement finds where it went.
       if (movedFrom !== undefined) {
         forgets.push(packagePorts.record(key, movedFrom, listened.localPort))

@@ -43,8 +43,7 @@ body {
   min-height: 100%;
 }
 
-/* Behind the page: the Orivon picture (the welcome screen's scene in evening light, its own file because the welcome
-   screen dims its copy with a scrim and this page lays nothing over it), the person's own, or the plain base colour, chosen by the
+/* Behind the page: the Orivon picture (a voxel valley under a floating crystal), the person's own, or the plain base colour, chosen by the
    data-background attribute that main.ts sets from the Settings choice. Until it is set the page shows the base
    colour the shell backs the view with (main's theme-colors.ts, DASHBOARD_BACKGROUND). A picture is drawn as it is,
    in its own colours, with nothing laid over it: only the search box and tiles follow the OS scheme, so whatever sits

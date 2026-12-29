@@ -202,4 +202,27 @@ describe('the shelf of the index', () => {
     await Promise.resolve()
     expect(second.repaint).not.toHaveBeenCalled()
   })
+
+  it('keeps the shelf for a change main announced that no card shows, draws the tiles again, and draws the shelf again once a card changed', async () => {
+    let cards = CARDS
+    const feed = new PackagesFeed(async () => ({ ok: true, packages: cards }))
+    await feed.refresh()
+    const { root } = draw(snapshot, feed)
+    const announced = (shown: Snapshot): void => {
+      PAGE_VIEWS.index.render(root as unknown as HTMLElement, { view: 'index' }, { snapshot: shown, navigate: vi.fn(), repaint: vi.fn(), packages: feed, keepRows: true } as unknown as PageContext)
+    }
+    const nodes = (): string | undefined => root.all('index-row').find((link) => labelOf(link) === 'Nodes')?.all('index-count')[0]?.textContent
+    const [shelf] = root.all('pwo-shelf')
+    expect(nodes()).toBe('2')
+    announced({ ...snapshot, rows: snapshot.rows.slice(1) })
+    expect(root.all('pwo-shelf')).toEqual([shelf])
+    expect(root.all('pwo-shelf')[0]).toBe(shelf)
+    expect(nodes()).toBe('1')
+    cards = CARDS.slice(1)
+    feed.invalidate()
+    await feed.refresh()
+    announced(snapshot)
+    expect(root.all('pwo-shelf')[0]).not.toBe(shelf)
+    expect(root.all('pwo-cap')).toHaveLength(1)
+  })
 })

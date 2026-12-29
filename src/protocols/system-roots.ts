@@ -45,7 +45,7 @@ export interface SystemRoots {
 export function createSystemRoots (read: () => Promise<readonly string[]> = readStore, waitMs: number = ROOTS_WAIT_MS): SystemRoots {
   let reading: Promise<readonly string[]> | undefined
   let trusted: Promise<readonly string[]> | undefined
-  let context: SecureContext | undefined
+  let context: { readonly of: readonly string[], readonly made: SecureContext } | undefined
   let found: number | null = null
   const all = async (): Promise<readonly string[]> => {
     reading ??= read().catch((error: unknown) => {
@@ -82,8 +82,11 @@ export function createSystemRoots (read: () => Promise<readonly string[]> = read
     },
     context: async () => {
       const extra = await inTime(all())
-      if (extra.length > 0) context ??= createSecureContext({ ca: withBundled(extra) })
-      return context
+      if (extra.length === 0) return undefined
+      // The runtime hands out one list until its default is set again: a context made from an earlier one trusts what is no longer trusted.
+      const bundled = getCACertificates('default')
+      if (context?.of !== bundled) context = { of: bundled, made: createSecureContext({ ca: withBundled(extra) }) }
+      return context.made
     }
   }
 }

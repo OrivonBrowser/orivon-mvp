@@ -91,6 +91,8 @@ it passes: `rows`, `idOf`, `grab`, `drop`, and optionally a `handle` selector (a
 folder tree). `pages/shared/drop-target.ts` is the pure part: where the pointer lands (`dropAt`) and where
 Alt+Up or Alt+Down sends the chosen rows (`nudgeIndex`). The bookmarks page is built on it.
 
+`pages/shared/press-hold.ts` holds a page's redraws during a press, so no click is lost to one.
+
 **The zoom chip sits at the right of the address pill, and is absent at the default level.** `main.ts` shows
 `state.zoomPercent` when main sends one (`src/main/shell/window.ts`), and clicking it asks main to run the
 `zoom.reset` command, so the chip and the keyboard reset one way.

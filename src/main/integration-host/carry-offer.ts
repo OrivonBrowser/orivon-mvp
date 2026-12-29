@@ -25,6 +25,8 @@ import type { HostOffer, OfferFailed, OfferMaker } from './host-offer.js'
 export const NOT_MOVED_WORDS = "A file this browser carries into an integration's page was left where it is, and the page's node stays down rather than start empty"
 /** The words a report gives when the page could not finish its copy: the page's node stays down and the next start offers the same again. */
 export const HELD_WORDS = "What this browser carries into an integration's page could not be taken in, so its node stays down; the next start offers it again"
+/** The words a report gives when the page's node has files of its own: it runs on them, and what an earlier version kept stays in the profile. */
+export const APART_WORDS = 'What an earlier version kept stays where it is: the node of the page it was meant for has files of its own and runs on them'
 /** The words a report gives while the move waits for the browser to be able to seal: the page does not start until what it is owed is carried. */
 export const WAITING_WORDS = "Waiting to carry what an integration's page is owed into it; its node starts once it is carried"
 
@@ -93,6 +95,8 @@ export interface CarryDeps {
   readonly refuse: (why: string) => void
   /** A move the page could not finish, for the report: nothing is recorded, the node stays down and the next start offers the same again. `why` is a closed code. */
   readonly held: (why: string) => void
+  /** The page's node runs on files of its own, so the move will not happen, for the report: nothing is recorded and nothing is removed. */
+  readonly apart: () => void
   /** A move that waits for the browser to be able to seal, for the report: told once for each maker, however often the door asks again. */
   readonly waiting: () => void
 }
@@ -325,6 +329,11 @@ export function carryOffer (deps: CarryDeps): OfferMaker {
       imported: async (said: Imported) => {
         // A page that took none of what this offer lent took nothing of it: the word of the whole is "no", or its list holds none of this offer's files (a page that left this part to the next start and
         // carried another part lent beside it). Nothing is recorded and the next start offers it again; a list of some of its files and not all is the page holding other files than were offered.
+        if (!said.ok && said.apart === true) {
+          deps.say("[orivon][carry] the page's node has files of its own and runs on them; what an earlier version kept stays where it is")
+          deps.apart()
+          return
+        }
         if (!said.ok || (listed.length > 0 && said.files.length === 0)) {
           held('page-did-not-import')
           return

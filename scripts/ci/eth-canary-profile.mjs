@@ -28,8 +28,10 @@ const SWARM_SITE = OTHER_SITES.find((site) => site.name === 'swarm.eth')
 const MARKER = 'privacy.globalPrivacyControl'
 
 const sleep = async (ms) => await new Promise((done) => setTimeout(done, ms))
-/** What an older release kept of its nodes in the profile. Today's nodes keep their files in their own page's storage and take these over once, so a row that damages or holds one starts from the older release's profile. The Swarm node's are taken over only where the system has a secret store, which a Linux runner has not: those rows run elsewhere. */
+/** What an older release kept of its nodes in the profile. Today's nodes keep their files in their own page's storage and take these over once, so a row that damages or holds one starts from the older release's profile. The Swarm node's wallet is taken over only where the system has a secret store, which a Linux runner has not: there the rows show the node running without it. */
 const NODE_FILES = ['ipfs-node/blocks.db', 'ipfs-node/blocks.db-journal', 'ipfs-node/blocks.db-wal', 'ipfs-node/extra-roots.pem', 'swarm-node/identity.json', 'swarm-node/swarm-node.password']
+/** What an older release that ran on today's profile leaves in it: its nodes' folders and the files that hold their passwords. */
+const OLDER_FILES = ['ipfs-node', 'ipfs-node-key.json', 'swarm-node', 'swarm-node-key.json']
 const VERIFIER_FILES = ['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'verifier/ipns-sequences.json', 'verifier/swarm-feed-indexes.json', 'verifier/name-schemes.json']
 const HOWS = ['empty', 'half', 'noise']
 
@@ -123,11 +125,13 @@ const linux = () => process.platform === 'linux'
 /** One row: `prepare(profile)` puts the copy in its state and may return another folder to start on and an undo. */
 export const STATES = [
   { id: 'warm' },
+  { id: 'older-ran-since', needsOld: true, beside: OLDER_FILES },
+  { id: 'older-ran-since-swarm', needsOld: true, beside: OLDER_FILES, site: SWARM_SITE },
   { id: 'aged-3-weeks', prepare: (profile) => { age(profile) } },
   { id: 'update-from-old', needsOld: true },
   { id: 'update-from-old-aged-3-weeks', needsOld: true, prepare: (profile) => { age(profile) } },
   ...HOWS.map((how) => ({ id: `verifier-files-${how}`, prepare: (profile) => { for (const file of VERIFIER_FILES) damage(join(profile, file), how) } })),
-  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, needsOld: true, ...(file.startsWith('swarm-node') ? { site: SWARM_SITE, when: () => !linux() } : {}), prepare: (profile) => { damage(join(profile, file), how) } }))),
+  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, needsOld: true, ...(file.startsWith('swarm-node') ? { site: SWARM_SITE } : {}), prepare: (profile) => { damage(join(profile, file), how) } }))),
   ...HOWS.map((how) => ({ id: `settings-${how}`, loses: MARKER, prepare: (profile) => { damage(join(profile, 'settings.json'), how) } })),
   ...HOWS.map((how) => ({ id: `site-settings-${how}`, prepare: (profile) => { damage(join(profile, 'site-settings.json'), how) } })),
   { id: 'node-lock-left', needsOld: true, prepare: (profile) => { mkdirSync(join(profile, 'ipfs-node', 'blocks.db.lock'), { recursive: true }) } },
@@ -207,10 +211,11 @@ function markerKept (profile) {
   try { return JSON.parse(readFileSync(join(profile, 'settings.json'), 'utf8')).values?.[MARKER] === true } catch { return false }
 }
 
-async function row (state, from, out) {
+async function row (state, from, older) {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-state-'))
   let profile = join(folder, 'profile')
   copyProfile(from, profile)
+  for (const name of state.beside ?? []) if (existsSync(join(older, name))) cpSync(join(older, name), join(profile, name), { recursive: true })
   const site = state.site ?? SITES[0]
   const app = sourceApp()
   let undo = () => {}
@@ -271,7 +276,7 @@ if (isInvokedDirectly(import.meta.url)) {
   const rows = []
   for (const state of states) {
     const skipped = state.needsOld === true && old === undefined ? 'no older release was given' : state.when?.() === false ? 'not on this system' : undefined
-    const result = skipped !== undefined ? { id: state.id, skipped, opened: true, ms: 0 } : await row(state, state.needsOld === true ? older : warmed, out)
+    const result = skipped !== undefined ? { id: state.id, skipped, opened: true, ms: 0 } : await row(state, state.needsOld === true && state.beside === undefined ? older : warmed, older)
     console.log(`[eth-canary-profile] ${JSON.stringify(result)}`)
     rows.push(result)
     writeFileSync(join(out, 'rows.json'), JSON.stringify(rows, null, 1))
