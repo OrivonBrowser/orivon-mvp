@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed
+
+- The tunnel button's list shows an "Open GUI" pill beside the switch of each tunnel that has a page of its own, where it had a small "Open" link.
+
 ## [0.2.2] - 2026-12-29
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
