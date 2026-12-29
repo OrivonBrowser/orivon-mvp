@@ -47,7 +47,9 @@ describe('firstWindowOptions', () => {
     const previous = sessionOf([savedWindow(['https://example.org/'])])
     const options = firstWindowOptions({ services: services({ previous }), isPrivate: false, argv: ['orivon'], displays: [display], restoreSession: true })
     expect(options.sessionRestored).toBe(true)
-    expect(opened(options.first)).toEqual([['https://example.org/', true]])
+    const fake = fakeTabs()
+    options.first?.(fake.tabs)
+    expect(fake.calls).toEqual(['create https://example.org/ back', 'activate t1'])
     expect(firstWindowOptions({ services: services({ previous }), isPrivate: false, argv: ['orivon'], displays: [display] }).sessionRestored).toBeUndefined()
   })
 

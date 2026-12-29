@@ -160,15 +160,17 @@ describe.runIf(runs)('the .deb\'s update helper', () => {
     beforeAll(async () => {
       all = setUp()
       const copy = join(all.app, 'orivon')
-      copyFileSync(spawnSync('sh', ['-c', 'readlink -f "$(command -v sleep)"'], { encoding: 'utf8' }).stdout.trim(), copy)
+      // bash, waiting for a line that never comes: a coreutils program may go by its name, which this copy does not keep.
+      copyFileSync('/bin/bash', copy)
       chmodSync(copy, 0o755)
-      program = spawn(copy, ['60'], { stdio: 'ignore' })
+      program = spawn(copy, ['-c', 'read -r line'], { stdio: ['pipe', 'ignore', 'ignore'] })
       await new Promise((resolve) => program.once('spawn', resolve))
     })
     afterAll(() => { program.kill('SIGKILL') })
 
     it('waits, then gives up without installing', () => {
       const { code, apt } = all.run()
+      expect(program.exitCode).toBeNull()
       expect(code).toBe(16)
       expect(apt).toBeUndefined()
     })
