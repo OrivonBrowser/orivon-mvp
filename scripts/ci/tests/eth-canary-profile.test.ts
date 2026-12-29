@@ -16,6 +16,12 @@ describe('the profile states', () => {
     expect(() => chosenStates('nothing')).toThrow('no state nothing')
   })
 
+  it("starts every row about a node's files in the profile from the older release's, the only one that holds them there", () => {
+    const touching = (STATES as Array<{ id: string, needsOld?: boolean, prepare?: unknown }>).filter((state) => /ipfs-node|swarm-node/.test(String(state.prepare)) || /^(blocks\.db|extra-roots|identity|swarm-node)/.test(state.id))
+    expect(touching.length).toBeGreaterThan(18)
+    expect(touching.filter((state) => state.needsOld !== true).map((state) => state.id)).toEqual([])
+  })
+
   it('empties, halves or fills a file with noise', () => {
     const file = join(profile, 'file')
     writeFileSync(file, 'x'.repeat(200))

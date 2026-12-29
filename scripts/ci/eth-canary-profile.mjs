@@ -28,6 +28,7 @@ const SWARM_SITE = OTHER_SITES.find((site) => site.name === 'swarm.eth')
 const MARKER = 'privacy.globalPrivacyControl'
 
 const sleep = async (ms) => await new Promise((done) => setTimeout(done, ms))
+/** What an older release kept of its nodes in the profile. Today's nodes keep their files in their own page's storage and take these over once, so a row that damages, holds or removes one starts from the older release's profile. */
 const NODE_FILES = ['ipfs-node/blocks.db', 'ipfs-node/blocks.db-journal', 'ipfs-node/blocks.db-wal', 'ipfs-node/extra-roots.pem', 'swarm-node/identity.json', 'swarm-node/swarm-node.password']
 const VERIFIER_FILES = ['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'verifier/ipns-sequences.json', 'verifier/swarm-feed-indexes.json', 'verifier/name-schemes.json']
 const HOWS = ['empty', 'half', 'noise']
@@ -119,16 +120,16 @@ export const STATES = [
   { id: 'update-from-old', needsOld: true },
   { id: 'update-from-old-aged-3-weeks', needsOld: true, prepare: (profile) => { age(profile) } },
   ...HOWS.map((how) => ({ id: `verifier-files-${how}`, prepare: (profile) => { for (const file of VERIFIER_FILES) damage(join(profile, file), how) } })),
-  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, ...(file.startsWith('swarm-node') ? { site: SWARM_SITE } : {}), prepare: (profile) => { damage(join(profile, file), how) } }))),
+  ...NODE_FILES.flatMap((file) => HOWS.map((how) => ({ id: `${basename(file)}-${how}`, needsOld: true, ...(file.startsWith('swarm-node') ? { site: SWARM_SITE } : {}), prepare: (profile) => { damage(join(profile, file), how) } }))),
   ...HOWS.map((how) => ({ id: `settings-${how}`, loses: MARKER, prepare: (profile) => { damage(join(profile, 'settings.json'), how) } })),
   ...HOWS.map((how) => ({ id: `site-settings-${how}`, prepare: (profile) => { damage(join(profile, 'site-settings.json'), how) } })),
-  { id: 'node-lock-left', prepare: (profile) => { mkdirSync(join(profile, 'ipfs-node', 'blocks.db.lock'), { recursive: true }) } },
-  { id: 'verifier-and-nodes-read-only', when: posix, prepare: (profile) => ({ undo: readOnly(['verifier', 'ipfs-node', 'swarm-node'].map((name) => join(profile, name))) }) },
+  { id: 'node-lock-left', needsOld: true, prepare: (profile) => { mkdirSync(join(profile, 'ipfs-node', 'blocks.db.lock'), { recursive: true }) } },
+  { id: 'verifier-and-nodes-read-only', needsOld: true, when: posix, prepare: (profile) => ({ undo: readOnly(['verifier', 'ipfs-node', 'swarm-node'].map((name) => join(profile, name))) }) },
   { id: 'settings-read-only', when: posix, prepare: (profile) => ({ undo: readOnly([join(profile, 'settings.json')]) }) },
   { id: 'profile-read-only', when: posix, message: 'cannot write to the profile folder', prepare: (profile) => ({ undo: readOnly([profile]) }) },
-  { id: 'files-held-20-s', when: () => !posix(), prepare: async (profile) => ({ undo: await hold(['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'ipfs-node/blocks.db', 'settings.json', 'swarm-node/identity.json'].map((name) => join(profile, name)), 20) }) },
+  { id: 'files-held-20-s', needsOld: true, when: () => !posix(), prepare: async (profile) => ({ undo: await hold(['verifier/checkpoint.json', 'verifier/ipfs-node-partition-salt.json', 'ipfs-node/blocks.db', 'settings.json', 'swarm-node/identity.json'].map((name) => join(profile, name)), 20) }) },
   { id: 'disk-full-at-start', when: linux, prepare: (profile) => onSmallDisk(profile, 0) },
-  { id: 'disk-full-no-database', when: linux, prepare: (profile) => { rmSync(join(profile, 'ipfs-node'), { recursive: true, force: true }); return onSmallDisk(profile, 0) } },
+  { id: 'disk-full-no-database', needsOld: true, when: linux, prepare: (profile) => { rmSync(join(profile, 'ipfs-node'), { recursive: true, force: true }); return onSmallDisk(profile, 0) } },
   { id: 'disk-fills-during-load', when: linux, prepare: (profile) => onSmallDisk(profile, 2) },
   { id: 'second-start', running: true },
   { id: 'start-after-kill', killed: true }
@@ -144,7 +145,7 @@ export function chosenStates (list) {
 }
 
 /** Lines of a run that say what Orivon made of the profile it was given. */
-const SAID = /cannot be read|could not|failed|damaged|unreadable|store|full|read-only|ENOSPC|EACCES|EROFS|EPERM|EBUSY|\[ipfs-node\]|\[swarm-node\]/i
+const SAID = /cannot be read|could not|failed|damaged|unreadable|store|full|read-only|ENOSPC|EACCES|EROFS|EPERM|EBUSY|\[ipfs-node\]|\[swarm-node\]|\[carry\]/i
 
 function said (output, profile) {
   const logFile = join(profile, 'diagnostics', 'logs', 'current.log')
