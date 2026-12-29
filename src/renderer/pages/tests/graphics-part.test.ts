@@ -31,16 +31,18 @@ describe('the graphics Settings part', () => {
   })
 
   it('asks once for the offer and the last revert', async () => {
-    const { part: p, request } = part([{ offered: true, revert: REVERT }])
+    const { part: p, request } = part([{ offered: true, revert: REVERT }, { offered: true, revert: null }])
     expect(p.offered).toBe(false)
     await p.load()
     expect(p.offered).toBe(true)
     expect(p.revert).toEqual(REVERT)
+    expect(p.twoCards).toEqual({ offered: true, revert: null })
     expect(request).toHaveBeenCalledWith('graphics', { type: 'x11Vulkan' })
+    expect(request).toHaveBeenCalledWith('graphics', { type: 'twoCards' })
   })
 
   it('reads the answer again and redraws when main says it changed, taking that event and no other', async () => {
-    const { part: p, redraws } = part([{ offered: true, revert: null }, { offered: true, revert: REVERT }])
+    const { part: p, redraws } = part([{ offered: true, revert: null }, null, { offered: true, revert: REVERT }, null])
     await p.load()
     expect(p.handle('settings.changed')).toBe(false)
     expect(p.handle('graphics.changed')).toBe(true)

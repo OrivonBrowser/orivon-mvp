@@ -96,7 +96,9 @@ import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
 import { setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
-import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { graphicsWindowPainted, graphicsWindowShown } from './graphics/guarded-run.js'
+import { attachWaylandHybrid, startWaylandHybrid } from './graphics/wayland-hybrid-runner.js'
+import { attachX11Vulkan, startX11Vulkan } from './graphics/x11-vulkan-runner.js'
 import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { recordFatal } from './startup/record-fatal.js'
@@ -185,6 +187,8 @@ export function boot (runtime: Runtime): void {
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
   // The same, for the opt-in that gives an X11 session WebGPU (graphics/README.md).
   startX11Vulkan(runtime.dir)
+  // And for two graphics cards under Wayland, before the graphics process is started (graphics/README.md).
+  startWaylandHybrid(runtime.dir)
   const beforeReadyFailures = runBeforeReady(subsystems, noteStartupHook)
   markStartup('beforeReadyDone')
   report(beforeReadyFailures)
@@ -357,7 +361,9 @@ export function boot (runtime: Runtime): void {
     afterWindow.add('internal pages', internalPages.buildDomains)
     // The extensions installed before this start have their rows in the registry from here.
     afterWindow.add('extension rows', async () => { await restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []) })
-    attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
+    const graphicsChanged = (): void => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) }
+    attachX11Vulkan(shell.settings, graphicsChanged)
+    attachWaylandHybrid(shell.settings, graphicsChanged, session.fromPartition(SHELL_PARTITION))
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
     const registeredAt = ctx.broker?.app
@@ -400,7 +406,7 @@ export function boot (runtime: Runtime): void {
       markStartup('firstWindowStart')
       // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
       // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: x11VulkanWindowPainted })
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { graphicsWindowShown(); afterWindow.start() }, painted: graphicsWindowPainted })
       // A window closed before it showed still has its wiring.
       window.once('closed', () => { afterWindow.start() })
       markStartup('firstWindowCreated')

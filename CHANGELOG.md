@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux, Wayland, a computer with Intel and NVIDIA graphics: pages get working WebGPU on the card that draws the screen. Settings, Performance, Graphics turns this off.
+
 ### Changed for apps
 
 What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.

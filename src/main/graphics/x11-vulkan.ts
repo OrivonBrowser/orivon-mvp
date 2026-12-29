@@ -85,13 +85,13 @@ export interface StartPlan {
 }
 
 /**
- * What a start does. Off an X11 session the setting means nothing and the record is left as it was. A setting that reads
+ * What a start of a guarded graphics setting does. Where the setting does not apply it means nothing and the record is left as it was. A setting that reads
  * on beside a revert in the record is a turn-off the settings store did not save in time (it saves after a delay):
  * the switches stay off, the setting is turned off again and the record stays. Turning the setting on from Settings
  * clears the record at once (`turnedOn`), so a revert still there means that was not the case.
  */
-export function planStart ({ onX11, setting, record, now }: { readonly onX11: boolean, readonly setting: boolean, readonly record: GuardRecord, readonly now: Date }): StartPlan {
-  if (!onX11) return { applySwitches: false, turnOff: false, record }
+export function planStart ({ applies, setting, record, now }: { readonly applies: boolean, readonly setting: boolean, readonly record: GuardRecord, readonly now: Date }): StartPlan {
+  if (!applies) return { applySwitches: false, turnOff: false, record }
   if (!setting) return { applySwitches: false, turnOff: false, record: { ...record, pendingWindow: false } }
   if (record.revert !== null) return { applySwitches: false, turnOff: true, record: { pendingWindow: false, revert: record.revert } }
   if (record.pendingWindow) return { applySwitches: false, turnOff: true, record: { pendingWindow: false, revert: { at: now.toISOString(), why: 'no-window' } } }

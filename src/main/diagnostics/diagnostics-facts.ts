@@ -3,6 +3,7 @@
 // words Orivon itself showed for a failure it noted (problem-notes.ts) and the status word of each node it runs, and the
 // notice lists the groups (docs/privacy/notice.md, "Bug reports you send"). Pure, so the shape is tested.
 import type { X11Reading } from '../graphics/x11-vulkan.js'
+import type { HybridReading } from '../graphics/wayland-hybrid.js'
 import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
 import { tunnelWord } from './tunnel-hook.js'
@@ -236,6 +237,8 @@ export interface DiagnosticsFacts {
   readonly gpuStatus: unknown
   /** What the setting that gives an X11 session WebGPU did in this run. */
   readonly x11Vulkan: X11Reading
+  /** Which graphics card was chosen on a Wayland session with an Intel and an NVIDIA one, and why. */
+  readonly twoCards: HybridReading & { readonly revert: X11Reading['revert'] }
   /** The WebGPU question: the default and the number of sites allowed and blocked. */
   readonly webgpuSites: WebGpuSitesReading
   /** `app.getGPUInfo('basic')`, or undefined when it rejected. */
@@ -323,6 +326,8 @@ export interface Diagnostics {
     readonly webgpu: { readonly state: WebGpuStateName, readonly reason: WebGpuReason }
     /** The X11 setting for WebGPU: whether this run drew through Vulkan because it was on at the start, and the last time Orivon turned it off by itself (a fixed word for why). */
     readonly x11Vulkan: X11Reading
+    /** Which card's Vulkan driver the graphics process was given on a Wayland session with an Intel and an NVIDIA card, why (fixed words), and whether it was. */
+    readonly twoCards: DiagnosticsFacts['twoCards']
     /** The question a website is asked before it gets WebGPU: what it defaults to, and how many sites are allowed and blocked (numbers, never which). */
     readonly webgpuSites: WebGpuSitesReading
   }
@@ -418,6 +423,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
       devices: (devices ?? []).map(({ vendorId, deviceId, driverVersion, active }) => ({ vendorId: vendorId ?? 0, deviceId: deviceId ?? 0, driverVersion, active })),
       webgpu: { state: webgpu.state, reason: webgpu.reason },
       x11Vulkan,
+      twoCards: facts.twoCards,
       webgpuSites: facts.webgpuSites
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),

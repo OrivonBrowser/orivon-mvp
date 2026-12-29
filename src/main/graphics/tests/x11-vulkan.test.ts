@@ -97,34 +97,34 @@ describe('planStart', () => {
 
   it('does nothing off an X11 session, and leaves the record as it was', () => {
     for (const record of [NO_GUARD_RECORD, pending, reverted]) {
-      expect(planStart({ onX11: false, setting: true, record, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record })
+      expect(planStart({ applies: false, setting: true, record, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record })
     }
   })
 
   it('sets no switches while the setting is off, and clears a marker an earlier run left', () => {
-    expect(planStart({ onX11: true, setting: false, record: NO_GUARD_RECORD, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record: NO_GUARD_RECORD })
-    expect(planStart({ onX11: true, setting: false, record: pending, now: NOW }).record).toEqual(NO_GUARD_RECORD)
+    expect(planStart({ applies: true, setting: false, record: NO_GUARD_RECORD, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record: NO_GUARD_RECORD })
+    expect(planStart({ applies: true, setting: false, record: pending, now: NOW }).record).toEqual(NO_GUARD_RECORD)
   })
 
   it('keeps the revert while the setting stays off', () => {
-    expect(planStart({ onX11: true, setting: false, record: reverted, now: NOW }).record).toEqual(reverted)
+    expect(planStart({ applies: true, setting: false, record: reverted, now: NOW }).record).toEqual(reverted)
   })
 
   it('sets the switches and writes the marker when the setting is on and the last run left none', () => {
-    expect(planStart({ onX11: true, setting: true, record: NO_GUARD_RECORD, now: NOW })).toEqual({ applySwitches: true, turnOff: false, record: pending })
+    expect(planStart({ applies: true, setting: true, record: NO_GUARD_RECORD, now: NOW })).toEqual({ applySwitches: true, turnOff: false, record: pending })
   })
 
   it('treats a setting that is on beside a revert as turned off, because the save of the turn-off was lost: no switches, off again, the record kept', () => {
-    expect(planStart({ onX11: true, setting: true, record: reverted, now: NOW })).toEqual({ applySwitches: false, turnOff: true, record: reverted })
+    expect(planStart({ applies: true, setting: true, record: reverted, now: NOW })).toEqual({ applySwitches: false, turnOff: true, record: reverted })
   })
 
   it('keeps the revert that explains a run when that run also left its marker, and does not add a second one', () => {
     const both: GuardRecord = { pendingWindow: true, revert: REVERT }
-    expect(planStart({ onX11: true, setting: true, record: both, now: NOW })).toEqual({ applySwitches: false, turnOff: true, record: reverted })
+    expect(planStart({ applies: true, setting: true, record: both, now: NOW })).toEqual({ applySwitches: false, turnOff: true, record: reverted })
   })
 
   it('reverts, with the time, when the last run set the switches and never showed its window', () => {
-    expect(planStart({ onX11: true, setting: true, record: pending, now: NOW })).toEqual({
+    expect(planStart({ applies: true, setting: true, record: pending, now: NOW })).toEqual({
       applySwitches: false,
       turnOff: true,
       record: { pendingWindow: false, revert: { at: NOW.toISOString(), why: 'no-window' } }
@@ -132,8 +132,8 @@ describe('planStart', () => {
   })
 
   it('a start after that revert finds the setting off and the record kept', () => {
-    const first = planStart({ onX11: true, setting: true, record: pending, now: NOW })
-    expect(planStart({ onX11: true, setting: false, record: first.record, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record: first.record })
+    const first = planStart({ applies: true, setting: true, record: pending, now: NOW })
+    expect(planStart({ applies: true, setting: false, record: first.record, now: NOW })).toEqual({ applySwitches: false, turnOff: false, record: first.record })
   })
 })
 
