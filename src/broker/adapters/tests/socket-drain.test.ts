@@ -13,28 +13,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOSE_DRAIN_TIMEOUT_MS, destroySocket } from '../node-adapters.js'
 
 /** A Socket-shaped double whose `end` callback never fires -- the peer that never drains. */
-function stuckSocket (): { socket: Socket, destroyed: () => boolean } {
+function stuckSocket (): { socket: Socket, destroyed: () => boolean, wasReset: () => boolean } {
   let destroyed = false
+  let wasReset = false
   const socket = {
     end: (_cb?: () => void) => socket,
     destroy: () => { destroyed = true; return socket },
-    resetAndDestroy: () => { destroyed = true; return socket }
+    resetAndDestroy: () => { destroyed = true; wasReset = true; return socket }
   } as unknown as Socket
-  return { socket, destroyed: () => destroyed }
+  return { socket, destroyed: () => destroyed, wasReset: () => wasReset }
 }
 
 describe('destroySocket -- the drain deadline', () => {
   afterEach(() => { vi.useRealTimers() })
 
-  it('settles and destroys the socket when the peer never drains', async () => {
+  it('settles and resets the socket when the peer never drains, so that a cut stream is not taken for a whole one', async () => {
     vi.useFakeTimers()
-    const { socket, destroyed } = stuckSocket()
+    const { socket, wasReset } = stuckSocket()
 
     const settled = destroySocket(socket, 'closed')
     await vi.advanceTimersByTimeAsync(CLOSE_DRAIN_TIMEOUT_MS)
     await settled
 
-    expect(destroyed()).toBe(true)
+    expect(wasReset()).toBe(true)
   })
 
   it('does not wait for the deadline when the peer does drain', async () => {

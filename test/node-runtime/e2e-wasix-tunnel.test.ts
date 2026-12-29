@@ -65,7 +65,7 @@ const reach = async (port: number, host: string): Promise<string> => await new P
 type G = { grants: GrantsApi }
 
 describe('a WASIX program of an app set to a tunnel', () => {
-  it('reaches a peer only through the tunnel, from a thread, a fork and a spawned program too', async () => {
+  it('[app:wasix-program-through-the-tunnel] reaches a peer only through the tunnel, from a thread, a fork and a spawned program too', async () => {
     const connect = [`${String(HERE)}:${String(direct.port)}`, `localhost:${String(loopback.port)}`, `peer.tunnel.test:${String(direct.port)}`]
     const send = [`${String(HERE)}:${String(directUdp.port)}`]
     const ports = ['1024-65535']

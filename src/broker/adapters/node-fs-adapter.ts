@@ -40,13 +40,16 @@ import { LIMITS } from '../../contracts/index.js'
 /** A file up to this size is read in one call, where it still has the size it had when it was opened. */
 const SMALL_FILE = 64 * 1024
 
-/** The whole of a small file; undefined, with the handle's position where it was, for a larger one or one that grew. */
+/**
+ * The whole of a small file; undefined, with the handle's position where it was, for a larger one and for any answer of another
+ * length than the file had: it grew, or the system (a network drive, for one) gave part of it, which must not pass for the whole.
+ */
 async function readSmall (handle: FileHandle, size: number): Promise<Buffer | undefined> {
   if (size > SMALL_FILE) return undefined
   // One byte more than it had says whether it grew.
   const buffer = Buffer.alloc(size + 1)
   const { bytesRead } = await handle.read({ buffer, position: 0, length: size + 1 })
-  return bytesRead > size ? undefined : buffer.subarray(0, bytesRead)
+  return bytesRead === size ? buffer.subarray(0, size) : undefined
 }
 
 function toRawEntry (entry: Dirent): RawDirEntry {

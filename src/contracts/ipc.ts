@@ -28,10 +28,10 @@
 //   2. EVERY REPLY-CARRYING MESSAGE NEEDS AN EXPLICIT TIMEOUT, because this
 //      transport's failure mode is SILENCE, not an error. A promise awaiting a
 //      reply with no timeout hangs forever on exactly this failure -- the
-//      first spike run did. `timeoutMs` below is therefore a required field:
-//      the type system enforces it, not a review. Where it says there is no
-//      limit (a file call waits for its disk), the page asks which calls the
-//      browser still has, and one it has not got is lost.
+//      first spike run did. `timeoutMs` below is therefore required, so the
+//      type system enforces it. Where it says that there is no limit (a file
+//      call waits for its disk, however long), the page asks for a sign of
+//      life instead: one the browser no longer has is lost.
 
 import type { OrivonErrorCode } from './errors.js'
 import type { AcceptedHandshake } from './secure-listen.js'
@@ -445,10 +445,10 @@ export const CREDIT_COALESCE_BYTES = 64 * 1024
 export const WRITE_HEARTBEAT_MS = 5_000
 
 /**
- * How long the renderer waits for a WriteAckMessage/WriteFailedMessage
- * covering an outstanding write before treating the WRITE DIRECTION as
- * dead: both streams error, `closed` rejects with 'timeout', and the
- * handle is closed.
+ * How long the renderer waits for a WriteAckMessage/WriteFailedMessage covering
+ * an outstanding write before it asks the browser for a sign of life. Once the
+ * browser has answered twice, this far apart, with nothing on the port, it is
+ * dead: both streams error, `closed` rejects with 'timeout', the handle closes.
  *
  * SCOPE, READ CAREFULLY: this timer runs ONLY WHILE AT LEAST ONE WRITE IS
  * OUTSTANDING -- posted via WriteMessage and not yet resolved by a
@@ -495,6 +495,6 @@ export const DATAGRAM_CREDIT_COALESCE = 32
  * wait before it leaves, for a name to resolve or a tunnel to start, so while
  * any is outstanding the broker sends a SendAckMessage with
  * `datagramsAccepted: 0` every WRITE_HEARTBEAT_MS, and
- * `WRITE_SILENCE_TIMEOUT_MS` without one is a dead transport.
+ * `WRITE_SILENCE_TIMEOUT_MS` without one has the browser asked, as above.
  */
 export const DROP_REPORT_MS = 1_000

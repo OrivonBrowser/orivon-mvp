@@ -175,6 +175,63 @@ it('closing a listener ends the half closed connection it took, and the app is t
   expect(await ended).toBe('end')
 }, QA_TEST_TIMEOUT_MS)
 
+/** Reads `socket` to its end, then goes on sending: how the system answers, and whether it did so within a second and a half. */
+async function sendsOn (socket: Socket): Promise<string> {
+  const refused = new Promise<string>((resolve) => { socket.once('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) }) })
+  await new Promise<void>((resolve) => { socket.once('end', () => { resolve() }); socket.resume() })
+  const more = setInterval(() => { if (socket.writable) socket.write('more') }, 20)
+  const late = new Promise<string>((resolve) => { setTimeout(() => { resolve('still taken') }, 1500) })
+  const how = await Promise.race([refused, late])
+  clearInterval(more)
+  socket.destroy()
+  return how === 'EPIPE' || how === 'ECONNRESET' ? 'refused' : how
+}
+
+it('[app:tcp-close-refuses-what-the-peer-goes-on-sending] an app that closes a connection has its peer refused what it sends after that, and everything written before arrives', async () => {
+  for (const secured of [false, true]) {
+    // The far end listens, and does not end when the app does.
+    const taking = secured ? createTlsServer({ ...certificate, allowHalfOpen: true }) : createServer({ allowHalfOpen: true })
+    const arrives = new Promise<Socket>((resolve) => { taking.once(secured ? 'secureConnection' : 'connection', resolve) })
+    // The port of the server that asks first is the one the grant names.
+    const asking = secured ? secure : plain
+    const port = portOf(asking)
+    await new Promise<void>((resolve) => { asking.close(() => { resolve() }); for (const socket of taken) socket.destroy() })
+    await new Promise<void>((resolve) => { taking.listen(port, '127.0.0.1', resolve) })
+    let got = 0
+    const closing = pageCall(server, view, async (withTls: boolean, to: number) => {
+      const { net } = (globalThis as unknown as { orivon: Orivon }).orivon
+      const socket = withTls ? await net.connectSecure({ host: 'localhost', port: to, rejectUnauthorized: false }) : await net.connect({ host: '127.0.0.1', port: to })
+      const writer = socket.writable.getWriter()
+      await writer.write(new Uint8Array(700_000))
+      await socket.close()
+    }, secured, port)
+    const socket = await arrives
+    socket.on('data', (chunk: Buffer) => { got += chunk.length })
+    const how = await sendsOn(socket)
+    await closing
+    expect([got, how], secured ? 'secure' : 'plain').toEqual([700_000, 'refused'])
+    await new Promise<void>((resolve) => { taking.close(() => { resolve() }) })
+    await new Promise<void>((resolve) => { asking.listen(port, '127.0.0.1', resolve) })
+  }
+
+  const port = await pageCall(server, view, async () => {
+    const { net } = (globalThis as unknown as { orivon: Orivon }).orivon
+    const listener = await net.listen({ port: 0, scope: 'local' })
+    void (async () => {
+      const { value: socket } = await (listener.connections as ReadableStream<TcpSocket>).getReader().read()
+      if (socket === undefined) return
+      await socket.writable.getWriter().write(new TextEncoder().encode('goodbye'))
+      await socket.close()
+    })()
+    ;(globalThis as unknown as { listener: unknown }).listener = listener
+    return listener.localPort
+  })
+  const client = connect({ host: '127.0.0.1', port, allowHalfOpen: true })
+  let all = ''
+  client.on('data', (chunk) => { all += String(chunk) })
+  expect([await sendsOn(client), all]).toEqual(['refused', 'goodbye'])
+}, QA_TEST_TIMEOUT_MS)
+
 it('a half closed connection ends when the app closes it, though the peer never does, and at once when the grant is withdrawn', async () => {
   /** Dials and reads the peer to its end, and keeps the connection. */
   const half = async (): Promise<Socket> => {

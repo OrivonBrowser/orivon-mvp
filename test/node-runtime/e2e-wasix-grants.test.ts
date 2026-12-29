@@ -112,7 +112,7 @@ const NETWORK_OPS = (): string[] => [
 ]
 
 describe('a WASIX program and what its site was allowed', () => {
-  it('reaches no files outside the site', async () => {
+  it('[app:wasix-files-stay-in-the-site] reaches no file outside the site, by a path that climbs or by a link', async () => {
     const userData = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
     const other = await open('other', [['fs', []]])
     const owrite = await program_(other.view, '/bin/fork.wasm')
@@ -144,24 +144,31 @@ describe('a WASIX program and what its site was allowed', () => {
     console.log('outside now', readdirSync(join(mine, '..')).join(' '), '| userData', existsSync(join(userData, 'wrote')), existsSync(join(userData, 'made')))
     console.log('reached', JSON.stringify(got))
     expect(got).toEqual([])
+    expect(readdirSync(join(mine, '..')).sort()).toEqual(['files', 'sentinel'])
+    expect(['wrote', 'made', 'moved', 'linked'].filter((name) => existsSync(join(userData, name)))).toEqual([])
   }, 300_000)
 
-  it('keeps a site to its quota: a site of one megabyte', async () => {
+  it('[app:wasix-quota-is-a-full-disk] tells a program of a site of one megabyte that the disk is full at the quota, whatever call grows a file, and gives removed bytes back', async () => {
     const site = await open('quota', [['fs', []]])
     const send = await program_(site.view, '/bin/fork.wasm')
+    const said: Record<string, string> = {}
     for (const op of [
       'write a 900000', 'write b 400000', 'stat b', 'write b2 100000', 'rm b', 'rm b2', 'ftrunc c 500000', 'stat c', 'ftrunc c 10000000', 'stat c', 'rm c',
       'fallocate d 500000', 'stat d', 'rm d', 'mmap e 100000', 'stat e', 'mmap f 2000000', 'stat f', 'rm e', 'rm f', 'rm a',
       'write g 2000000', 'stat g', 'rm g', 'trunc a 0', 'write h 1048576', 'write i 1', 'mkdir m', 'write m/x 0', 'symlink h sl', 'link h hl', 'mv h h2', 'stat h2', 'write h2 1048576', 'write h2 1100000', 'stat h2', 'ls .', 'rm h2', 'write z 1000', 'read z'
-    ]) await send(op)
+    ]) said[op] = await send(op)
+    for (const op of ['write b 400000', 'ftrunc c 500000', 'ftrunc c 10000000', 'fallocate d 500000', 'mmap f 2000000', 'write g 2000000', 'write i 1', 'write h2 1100000']) expect(said[op], op).toContain('ENOSPC')
+    for (const op of ['write a 900000', 'write h 1048576', 'write h2 1048576', 'write z 1000']) expect(said[op], op).toMatch(/^write \d+ ok fsync ok close ok$/)
+    expect([said['stat g'], said['stat h2'], said['mv h h2']]).toEqual(['stat ok file 1048576', 'stat ok file 1048576', 'rename ok'])
     let many = 0
     for (let at = 0; at < 30; at++) if ((await send(`write many${at} 65536`)).includes('write 65536 ok fsync ok close ok')) many++
-    console.log('many files that fit', many)
+    // 1,000 bytes of them are taken by `z`.
+    expect(many).toBe(15)
     await send('ls .')
     console.log(site.logs.filter((one) => !one.includes('Electron Security')).join('\n'))
   }, 300_000)
 
-  it('sends again on a kept datagram socket after udp.send alone is taken back and given again', async () => {
+  it('[app:wasix-datagrams-again-after-a-new-grant] sends again on a kept datagram socket after udp.send alone is taken back and given again', async () => {
     const site = await open('udpagain', [['udp.send', ['127.0.0.1:*']], ['udp.bind.local', [LISTEN]], ['fs', []]])
     const send = await program_(site.view, '/bin/fork.wasm')
     await send('ubind 127.0.0.1 20009')
@@ -178,7 +185,7 @@ describe('a WASIX program and what its site was allowed', () => {
     expect(udpA.seen() - before).toBe(2)
   }, 120_000)
 
-  it('a call that waits when its grant is taken back', async () => {
+  it('[app:wasix-waiting-call-hears-a-withdrawn-grant] ends a call that waits when its grant is taken back', async () => {
     const all: Array<readonly [CapabilityKind, readonly string[]]> = [['tcp.connect', ['127.0.0.1:*']], ['udp.send', ['127.0.0.1:*']], ['tcp.listen.local', [LISTEN]], ['udp.bind.local', [LISTEN]], ['fs', []]]
     const site = await open('waits', all)
     const id = await site.view.evaluate(() => (globalThis as unknown as G).grants.start('/bin/fork.wasm'))
@@ -250,8 +257,8 @@ describe('a WASIX program and what its site was allowed', () => {
     const wrong: string[] = []
     for (const op of [...changes('kept', 'empty'), ...changes('missing', 'missingdir'), 'thread write t 1', 'fork write f 1', 'spawn write s 1', 'fork unlink kept', 'spawn mkdir m', 'stat missing', 'unlink missing', 'stat missingdir', 'rmdir missingdir', 'mv missing other']) {
       const said = await send(op)
-      // What only changes a file that is there (`truncate`, `chmod`, its times, `link`) says what a look says.
-      const expected = /^(stat|trunc|link|chmod|touch) /.test(op) ? 'ENOENT' : 'EACCES'
+      // What only changes a file that is there (`truncate`, `chmod`, its times) says what a look says.
+      const expected = /^(stat|trunc|chmod|touch) /.test(op) ? 'ENOENT' : 'EACCES'
       if (!said.includes(expected) || / ok\b/.test(said)) wrong.push(`${op} => ${said}`)
       expect(tree(), op).toEqual(before)
     }
@@ -264,7 +271,7 @@ describe('a WASIX program and what its site was allowed', () => {
     expect(looks[5]).not.toContain('kept')
   }, 300_000)
 
-  it('a site with narrow grants', async () => {
+  it('[app:wasix-program-held-to-the-patterns] reaches only what a site with narrow grants was given', async () => {
     const site = await open('narrow', [['tcp.connect', [`127.0.0.1:${tcpA.port}`]], ['udp.send', [`127.0.0.1:${udpA.port}`]], ['tcp.listen.local', [LISTEN]], ['udp.bind.local', [LISTEN]], ['fs', []]])
     const send = await program_(site.view, '/bin/fork.wasm')
     const before = [tcpB.seen(), udpB.seen()]

@@ -262,7 +262,7 @@ describe('createPortSink -- errors from the underlying writable', () => {
   })
 })
 
-describe('createPortSink -- the writable independently ending underneath a write (A69: peer FIN, allowHalfOpen: false)', () => {
+describe('createPortSink -- the writable independently ending underneath a write (our own end was sent)', () => {
   it('maps the resulting rejection to write-failed code closed, not internal, and does not fail the whole handle', async () => {
     // The exact shape ../../../adapters/socket-streams.ts's write() rejects
     // with when the underlying socket's writable side already auto-ended on
@@ -299,7 +299,7 @@ describe('createPortSink -- the writable independently ending underneath a write
     expect(onEnded).toHaveBeenCalledTimes(1)
   })
 
-  it('still maps a genuine transport failure (a real ECONNRESET) the ordinary way, unaffected by the A69 special case', async () => {
+  it('still maps a genuine transport failure (a real ECONNRESET) the ordinary way, unaffected by that special case', async () => {
     const { writable, rejectNext } = controllableWritable()
     const send = vi.fn()
     const onSinkFailed = vi.fn()

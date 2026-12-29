@@ -1,20 +1,16 @@
 # ADR-0132: File calls have no rate and no time limit
 
-- **Status:** accepted. Rewritten in place: it first held a paced budget of 800 file calls at once and 800 a second (`d-0840`), which `d-0849` replaces. That a call has no time limit is *provisional* (`d-1014`): the owner confirms it
+- **Status:** accepted. Rewritten in place: it first held a paced budget of 800 file calls at once and 800 a second (`d-0840`), which `d-0849` replaces. That a call has no time limit is provisional (`d-1014`)
 - **Date:** 2026-12-23
 - **Type:** architecture
-- **Decided by:** owner; the time limit, AI recommendation
+- **Decided by:** owner; no time limit, AI recommendation
 
 ## Decision
 A file call (`fs.*` and `DirectoryHandle`'s that show no dialog, a call on an open file handle, and the synchronous
 calls) has no rate. It is never refused `limit` for being too many or too soon.
 
-It has no time limit either. It waits for its disk, and ends with its answer or with the page. Every 15 seconds a page
-asks which of the calls it has waited that long for the browser still has; one it does not have fails with `internal`.
-
 A page sends at most eight of its file calls on its own files and open handles at once, and eight on picked folders;
-of each, two listings and whole-file reads or writes. The rest wait in the page, in the order they were made.
-A whole-file write of its own files is sent in the turn it was asked, since
+of each, two listings and whole-file reads or writes. The rest wait in the page, in the order they were made. A whole-file write of its own files is sent in the turn it was asked, since
 a page may wait for it without returning to its event loop: up to 128 writes and 256 MiB unanswered per page, past
 which it waits like the rest, never ahead of a call already waiting. The browser counts the same calls the same way, for a page that gets past
 its preload: what waits there is bounded by the bytes it holds in the browser's process (512 MiB per origin, a waiting
@@ -23,19 +19,17 @@ stands still until it is answered; every answer carries a ticket nobody can gues
 that sends calls without waiting for answers has one of them run and the rest refused. Every other call keeps its rate: the shared bucket
 of 200 with a refill of 100 a second, and the paced budget of calls on an open socket.
 
+A file call has no time limit either (*provisional*: a report of an app that needed one to end would settle it). It ends with its
+answer or with its page. Every 15 seconds the page asks the browser which of the calls it has waited that long for are still
+there, and one that is not fails `internal`, since its answer was lost.
+
 ## Context
 How many file calls an app makes is the app developer's business: a program that touches many small files (a Python
 program's imports, a package loader, a database's commits) is doing what files are for, and a number in the browser
 only slows or fails it. The broker runs on the main thread, so what has to stay true is that the browser and other
 tabs keep answering while one site floods ([security model](../architecture/security-model.md), T11b).
 
-A call the page gives up on may still be carried out. A program told that its file could not be opened, or removed, stops
-half way through its work or does it twice, on a computer that was only busy: a program compiled for Linux expects the
-call to wait, as its system's does.
-
 ## Alternatives considered
-- **A time limit of 15 seconds, longer for a write that waits behind others.** A disk under load passes it, and what the
-  app is told is then wrong.
 - **A rate for file calls, large or small.** Any number is a guess about what an app needs, and the program that meets
   it sees slowness or errors it did not cause.
 - **A line in the browser only.** The messages are already received when the broker holds them, and another tab's call
@@ -46,6 +40,9 @@ call to wait, as its system's does.
   already received.
 - **A share of the main thread for synchronous calls**, a long call's answer held back for as long as it took. It bounds a
   flood too, but a build tool that lists large folders one after the other took 454 and 521 ms where it took 322 and 255.
+- **A time limit for each call** (15 seconds). A disk or a browser that is busy for that long answers late, and a call given up on
+  may be carried out all the same: a database then stops at a write it was told had failed, and `git` stops half way
+  through a rebase.
 - **No line at all.** The broker's own queue past the in-flight cap is short and refuses `limit`.
 
 ## Reasoning
@@ -86,8 +83,8 @@ loops, in ms.
   worst in these runs.
 - A page's calls past eight wait in the page, so one that starts very many is bounded by its own
   memory.
-- Calls that take long (a slow disk, a large file) hold the turns of the calls behind them. A drive that never answers
-  holds its calls until the page leaves; a picked folder has a line of its own, so the app's own files go on.
+- Calls that take long (a slow disk, a large file) hold the turns of the calls behind them, for as long as they take. A network
+  drive that never answers holds the line of the picked folders for good, after a reload too, and never the line of the app's own files.
 - A synchronous call takes no turn and can overtake asynchronous calls made before it. It blocks its own page, and
   only a main frame has the channel, so a page has one at a time. The first of a document is asked twice, for its ticket.
 - A page that makes synchronous calls one after the other is never held back, so other tabs share the main thread with

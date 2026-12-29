@@ -166,7 +166,7 @@ describe('a WASIX program in a site served from this computer', () => {
     console.log(logs.splice(0).join('\n'))
   }, 300_000)
 
-  it('granted *:* alone: this computer\'s own ports stay shut under every spelling', async () => {
+  it('[app:wasix-star-grant-leaves-this-computer-shut] granted *:* alone, a program reaches no port of this computer under any spelling', async () => {
     const view = await open(await serve('everywhere', CAPABILITIES, true), true)
     const send = await running(view)
     const before = reached()

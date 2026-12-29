@@ -10,13 +10,23 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- **An app's file work no longer fails because the computer is busy.** A call was given up after 15 seconds, and a database or `git` stopped half way. A connection that was written to meanwhile was ended too.
+- **An app can answer after the other side has finished sending**, as many network programs expect. The connection was closed on both sides, and the answer was lost.
+- **A connection an app closes is closed for the other side too.** What the other side sent after that was taken and thrown away for some ten seconds; it is refused at once now.
+
 ### Changed for apps
 
-- **`tcp-answer-after-the-peer-has-ended`**: new. What an app writes after the other end has stopped sending still reaches it, then the app's own end; the write failed before. A connection is over once the app ends or closes it too, so an app that never closes keeps it. Recheck: every port that serves connections.
-- **`tcp-closed-port-refuses-where-granted`**: new. A port of this computer nobody listens on answers `ECONNREFUSED` where the grant names it, and `denied` where it does not. Recheck: apps that wait for a local service to come up.
-- **`wasix-no-file-grant-no-files`**: a program without the files permission sees an empty folder: looking a name up is `ENOENT`, as on Linux, and making, renaming or removing one is `EACCES`. Recheck: none.
-- **File calls have no time limit**: a call on an app's files waits for its disk, however busy the computer is, where it rejected `timeout` after 15 seconds and might have been carried out all the same. Apps change nothing. Recheck: none.
-- **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not its children (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
+- **`tcp-answer-after-the-peer-has-ended`**: new. A connection stays open for writing after the other end has ended its side, plain, secure and through a tunnel, where the browser ended both. An app that uses `orivon.net` itself closes the socket once it has read it to its end; `net` and `tls` of `orivon-shim` do it as Node does. Recheck: apps that call `orivon.net` without the shim.
+- **`file-calls-wait-for-the-disk`**, **`file-call-whose-answer-is-lost-fails`**: new. A file call is never given up after 15 seconds; it is answered when the disk is. An app that counted on `timeout` sets a time of its own. Recheck: apps with a picked folder on a network drive.
+- **`connections-outlast-a-busy-browser`**: new. A write that waits while the whole browser stands still for over 15 seconds no longer ends its connection as `timeout`. Apps change nothing. Recheck: none.
+- **`file-calls-have-no-rate`**: no longer speaks of a time limit, since there is none. Apps change nothing. Recheck: none.
+- **`lookup-nobody-answered-may-be-tried-again`**: new. A lookup with no answer has the platform code `EAI_AGAIN`, where it had Chromium's own error text. Apps that read that text look for `EAI_AGAIN`. Recheck: apps that say they are offline by a failed lookup.
+- **`tcp-closed-port-refuses-where-granted`**: new; it says what was so already. Apps change nothing. Recheck: none.
+- **`wasix-no-file-grant-no-files`**: a program of a site with no files permission sees an empty folder, where every call failed `EACCES`: looking a name up is `ENOENT`, and making, renaming or removing one is `EACCES`. Recheck: ports whose programs start without the files permission.
+- **`wasix-files-stay-in-the-site`**, **`wasix-quota-is-a-full-disk`**, **`wasix-program-held-to-the-patterns`**, **`wasix-waiting-call-hears-a-withdrawn-grant`**, **`wasix-datagrams-again-after-a-new-grant`**, **`wasix-star-grant-leaves-this-computer-shut`**, **`wasix-program-through-the-tunnel`**, **`wasix-program-in-a-site-from-ipfs`**: new; what a program built for WASIX may count on in a site. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not the ones it started (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
 
 ## [0.2.2] - 2026-12-29
 

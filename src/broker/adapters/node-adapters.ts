@@ -77,7 +77,12 @@ export const CLOSE_DRAIN_TIMEOUT_MS = 30_000
  * Releases a real Node socket per handle-contracts.ts's CloseReason table:
  *
  *   'closed'/'sessionEnded'  FIN, buffered writes flushed -- socket.end()
- *                            waits for the flush before resolving.
+ *                            waits for the flush before resolving. The
+ *                            relay then lets go of the socket, so the system
+ *                            answers whatever else the peer sends with a
+ *                            reset, as after close() in any program.
+ *                            A flush the deadline cuts short is a reset: a FIN
+ *                            would pass a cut stream off as a whole one.
  *   'revoked'/'aborted'      RST, buffered data discarded on both sides --
  *                            resetAndDestroy() is Node's explicit "send an
  *                            RST" API; destroy() alone does not guarantee
@@ -93,7 +98,8 @@ export const CLOSE_DRAIN_TIMEOUT_MS = 30_000
 export function destroySocket (
   socket: Socket,
   reason: CloseReason,
-  drainTimeoutMs: number = CLOSE_DRAIN_TIMEOUT_MS
+  drainTimeoutMs: number = CLOSE_DRAIN_TIMEOUT_MS,
+  cut: () => void = () => { resetIncoming(socket) }
 ): Promise<void> {
   switch (reason) {
     case 'closed':
@@ -101,14 +107,13 @@ export function destroySocket (
       return new Promise((resolve) => {
         let settled = false
         let timer: ReturnType<typeof setTimeout> | undefined
-        function finish (destroy: boolean): void {
+        function finish (unsent: boolean): void {
           if (settled) return
           settled = true
           if (timer !== undefined) clearTimeout(timer)
           // Only on the deadline. A socket that ended cleanly has already
-          // sent its FIN, and destroying it afterwards is how a clean close
-          // turns into an RST the peer reads as a failure.
-          if (destroy) socket.destroy()
+          // sent its FIN, and a reset after it would read as a failure.
+          if (unsent) cut()
           resolve()
         }
         timer = setTimeout(() => { finish(true) }, drainTimeoutMs)
@@ -399,7 +404,7 @@ export function resetConnection (raw: Socket, socket?: Socket): void {
 /** `destroySocket` for a TLS connection, whose abrupt reasons need the raw socket under it. */
 export async function destroySecureSocket (raw: Socket, socket: Socket, reason: CloseReason): Promise<void> {
   if (reason === 'revoked' || reason === 'aborted') { resetConnection(raw, socket); return }
-  await destroySocket(socket, reason)
+  await destroySocket(socket, reason, CLOSE_DRAIN_TIMEOUT_MS, () => { resetConnection(raw, socket) })
 }
 
 /**

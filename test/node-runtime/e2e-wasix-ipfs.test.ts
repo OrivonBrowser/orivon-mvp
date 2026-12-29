@@ -82,7 +82,7 @@ async function visitAndRun (address: string, title: string): Promise<void> {
 }
 
 describe('a WASIX program in a site loaded from IPFS', () => {
-  it('by its content address', async () => {
+  it('[app:wasix-program-in-a-site-from-ipfs] by its content address', async () => {
     await visitAndRun(`ipfs://${gateway.roots['byaddress']!}/`, 'byaddress')
   }, 300_000)
 

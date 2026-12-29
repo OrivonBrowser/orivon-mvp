@@ -3,6 +3,7 @@
 // integration host's `orivonIntegration.net` (../integration-host-net.ts), which differ only in the channel `net.close` and the bind
 // requests travel on, as ./socket-bridge-result.ts is shared for a connected socket.
 import type { GroupOptions } from '../../contracts/index.js'
+import { browserAnswers } from './control-call.js'
 import { createDatagramPort } from '../ports/datagram.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
@@ -37,7 +38,7 @@ export function bindPayload (opts: unknown): unknown {
 
 /** `descriptor`'s datagram socket over its delivered `port`, with `control` carrying its close and its multicast calls. */
 export function buildUdpBridge (descriptor: UdpSocketDescriptor, port: PortLike, control: SocketControl): MainWorldUdpBridge {
-  const datagramPort = createDatagramPort({ handleId: descriptor.id, port })
+  const datagramPort = createDatagramPort({ handleId: descriptor.id, port, browserAnswers })
   const group = async (method: 'net.udpJoinGroup' | 'net.udpLeaveGroup', address: string, options: GroupOptions | undefined): Promise<void> => {
     await control(method, { id: descriptor.id, group: address, address: options?.address, source: options?.source })
   }

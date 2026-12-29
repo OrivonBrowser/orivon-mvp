@@ -194,6 +194,12 @@ function askForLife (): void {
   }, () => {})
 }
 
+/** Settles once the browser has answered: what a silent port asks to tell a dead transport from a busy browser (../ports/silence.ts). */
+export async function browserAnswers (): Promise<void> {
+  const question: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: 'fs.alive', payload: { requestIds: [] }, timeoutMs: FILE_LIFE_MS }
+  await ipcRenderer.invoke(CONTROL_CHANNEL, question)
+}
+
 /** `pending`, or a failure once the browser says that it does not have the call. */
 async function watchFileCall<T> (id: string, pending: Promise<ResponseEnvelope<T>>): Promise<ResponseEnvelope<T>> {
   return await new Promise((resolve, reject) => {
