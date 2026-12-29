@@ -12,8 +12,12 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.
 
+- **`orivon-shim`** 0.14.1, programs with threads: they no longer end by themselves on ARM computers, Macs with Apple's processors among them. An app that ships its own copy of the shim is built again to have it. Recheck: ports whose programs start threads.
+- **`orivon-shim`** 0.14.0, stricter answers: a path that ends in `/` is `ENOTDIR` for a file, two picks of one folder are one place, a socket's `blockList` is honoured, malformed HTTP and TLS answers end in an error, and a page of another site sends and sets `SameSite=None` cookies alone. Recheck: every port that bundles the shim.
+- **`orivon-shim`** 0.14.0, `inPage.sockets`, `inPage.devices` and `inPage.files` with a `size`: a page can serve a program's Unix sockets, feed its input devices and hand it files when it opens them. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.13.0, programs: a WASIX program may install WebAssembly it wrote while it runs, and the files a site ships are read at their paths, whatever the app has there itself. Recheck: apps that start programs with `inPage`.
 - **`allowed-app-worker-keeps-grants`**: reworded, from "with the gateway gone" to "with its content source gone". Apps change nothing. Recheck: none.
 - **`declined-capability-is-refused`**: `requestGrant` for a capability the person turned off resolves `false` with no question, also after a Deny, and resolves `true` with no question once it is switched on again. It still resolves `true` for what the site holds. Apps change nothing. Recheck: ASGARDEX.
 - **`local-node-port-closed-to-pages-at-every-spelling`**: covers every port a local node's declaration lists, where it named the ports of the IPFS and Swarm nodes, and a request is cancelled whatever its method and path. Apps change nothing. Recheck: none.

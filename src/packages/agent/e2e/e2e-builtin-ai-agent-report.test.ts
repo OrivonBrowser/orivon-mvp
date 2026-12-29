@@ -145,7 +145,14 @@ it('[app:builtin-ai-agent-record-lists-what-each-task-did] [app:builtin-ai-agent
       check('after a reload the box is off again', await waitFor(async () => await page.locator('input[id^="report-detail-"]').isVisible() && !(await page.locator('input[id^="report-detail-"]').isChecked()), 30_000))
       check('and the preview holds none of the words of any task', hasNone(await previewText(page), [...TASK_WORDS, 'a long heliotrope message', docs]))
       await page.locator('input[id^="report-detail-"]').check()
-      check('the long task is shown', await waitFor(async () => (await page.locator('pre[id^="report-detail-text-"]').textContent())?.includes('a long heliotrope message') === true, 30_000))
+      // The agent writes its report right after the card says Done, and a page opened between the two shows the task before.
+      check('the long task is shown', await waitFor(async () => {
+        if ((await page.locator('pre[id^="report-detail-text-"]').textContent())?.includes('a long heliotrope message') === true) return true
+        await page.reload()
+        await page.locator('input[id^="report-detail-"]').check()
+        await page.locator('pre[id^="report-detail-text-"]').waitFor()
+        return false
+      }, 30_000))
       const cut = (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
       check(`within its bound, with both marks (${String(Buffer.byteLength(cut))} bytes)`, Buffer.byteLength(cut) <= MAX_INCLUDED_TASK_BYTES && cut.startsWith(TASK_BEGIN) && cut.endsWith(TASK_END))
       check('and it is the latest task, not an earlier one', !cut.includes(ASKED) && !cut.includes('lighthouse'))
