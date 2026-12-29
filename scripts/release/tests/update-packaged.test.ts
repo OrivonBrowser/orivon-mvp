@@ -1,10 +1,12 @@
 import { generateKeyPairSync } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { verifyManifest } from '../../../src/main/self-update/update-manifest.js'
-import { closeRunning, notInstalledByClose, parseArgs, runningPids, serve, signedFolder, startedVersions, versionOf } from '../update-packaged.mjs'
+import { closeRunning, notInstalledByClose, parseArgs, quitByHand, runningPids, serve, signedFolder, startedVersions, versionOf } from '../update-packaged.mjs'
 
 const top = mkdtempSync(join(tmpdir(), 'orivon-update-packaged-'))
 afterAll(() => { rmSync(top, { recursive: true, force: true }) })
@@ -77,5 +79,30 @@ describe('whether the close installed the update', () => {
     expect(notInstalledByClose(folder({ kind: 'deb', attempts: 1 }, '16\n'))).toMatch(/ended with 16/)
     expect(notInstalledByClose(folder({ kind: 'deb', attempts: 1 }))).toMatch(/no answer/)
     expect(notInstalledByClose(folder(undefined))).toMatch(/gone/)
+  })
+})
+
+describe('closing the browser as a person does', () => {
+  interface Socket { onopen?: () => void, onmessage?: () => void, onclose?: () => void, onerror?: () => void, send: (text: string) => void }
+  const ask = async (then: (socket: Socket) => void): Promise<string[]> => {
+    const sent: string[] = []
+    const server = createServer((_request, response) => { response.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://browser' })) })
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    try {
+      await quitByHand((server.address() as AddressInfo).port, () => {
+        const socket: Socket = { send: (text) => { sent.push(text) } }
+        setImmediate(() => { then(socket) })
+        return socket as unknown as WebSocket
+      })
+    } finally { server.close() }
+    return sent
+  }
+
+  it('is done when the browser hangs up without an answer', async () => {
+    expect(await ask((socket) => { socket.onopen?.(); socket.onerror?.() })).toEqual(['{"id":1,"method":"Browser.close"}'])
+  })
+
+  it('fails when the browser was never reached', async () => {
+    await expect(ask((socket) => { socket.onerror?.() })).rejects.toThrow('took no request')
   })
 })

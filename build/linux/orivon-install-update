@@ -90,8 +90,10 @@ take "$name" "$size"
 
 [ "$(dpkg-deb -f "$work/$name" Package 2>/dev/null)" = orivon ] || stop 14 "$name is not an orivon package"
 [ "$(dpkg-deb -f "$work/$name" Version 2>/dev/null)" = "$version" ] || stop 14 "$name is not version $version"
+# find, which goes on past a process whose program it cannot read (a kernel thread has none). A readlink given every
+# path at once may stop there (uutils, which Ubuntu 26.04 ships), and nothing would seem to run.
 running () {
-  readlink /proc/[0-9]*/exe 2>/dev/null | grep -q "^$APP/"
+  [ -n "$(find /proc/[0-9]*/exe -maxdepth 0 -lname "$APP/*" 2>/dev/null)" ]
 }
 
 waited=0

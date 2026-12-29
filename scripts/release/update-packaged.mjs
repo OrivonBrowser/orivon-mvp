@@ -104,10 +104,11 @@ export async function quitByHand (port, connect = (url) => new WebSocket(url)) {
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
   await new Promise((resolve, reject) => {
     const socket = connect(webSocketDebuggerUrl)
-    socket.onopen = () => { socket.send(JSON.stringify({ id: 1, method: 'Browser.close' })) }
-    // The browser may be gone before it answers.
+    let asked = false
+    socket.onopen = () => { asked = true; socket.send(JSON.stringify({ id: 1, method: 'Browser.close' })) }
+    // Once asked, the browser may answer, hang up or be gone in the middle of a word: each is it closing.
     socket.onmessage = socket.onclose = () => { resolve() }
-    socket.onerror = () => { reject(new Error('the browser took no request to close')) }
+    socket.onerror = () => { if (asked) resolve(); else reject(new Error('the browser took no request to close')) }
   })
 }
 
