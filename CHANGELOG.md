@@ -10,9 +10,13 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-29
+
+Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
+
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first three are new.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first four are new.
 
 - **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
 - **`listener-takes-a-burst`**: new. A listener holds 511 connections the app has not read yet, where it held 64, and all of a site's listeners together no more than 512 less its open sockets; the rest are reset. Apps change nothing. Recheck: apps that serve many clients.
@@ -71,6 +75,7 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 - **The IPFS node starts after you go back to 0.1 and return.** It stayed off for good when 0.2 was the first version on the computer. The node of 0.2 runs on its own files, and what 0.1 kept stays on the disk.
 - **Swarm sites open after an update on Linux without a keyring.** The Swarm node stayed off; it now runs with a key for each run, and your earlier wallet moves in once there is a keyring.
 - **The IPFS and Swarm nodes wait for a file a virus scanner or a backup holds** at the first start after an update, where they stayed off until the next one.
+- **Programs with threads no longer stop by themselves on Macs with Apple's processors** and on other ARM computers. It could happen to any app that runs such a program.
 - **An address with very many dots is read at once**, where it could keep the browser waiting.
 - **A tab that showed a program listening on this computer opens other pages again.** Another page on this computer was refused in that tab, however you went to it.
 - **An app that serves others takes 511 waiting connections**, as many as Node.js asks for. It took 64, and a burst of visitors past that was turned away.
