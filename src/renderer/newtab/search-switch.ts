@@ -58,6 +58,7 @@ export async function startSearchSwitch (shell: SearchSwitchShell, { form, butto
     for (const control of [button, pill]) {
       control.title = label
       control.setAttribute('aria-label', label)
+      control.setAttribute('aria-pressed', String(search.mode === 'web3'))
     }
     form.dataset['searchMode'] = search.mode
   }

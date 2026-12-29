@@ -10,17 +10,18 @@ let stop: (() => void) | undefined
 beforeEach(() => { web3 = SHIPPED_WEB3; stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => web3 }) })
 afterEach(() => { stop?.() })
 
-function build (values: Record<string, string> = {}): { search: NewTabSearch, set: (key: string, value: string) => void, enginesChanged: () => void, listening: () => number } {
+function build (values: Record<string, string> = {}): { search: NewTabSearch, set: (key: string, value: string) => void, enginesChanged: () => void, listening: () => number, read: ReturnType<typeof vi.fn> } {
   const held: Record<string, string> = { 'search.mode': 'web3', 'search.web3Engine': '', 'search.engine': '', 'search.customUrl': '', ...values }
-  const settingsListeners = new Set<() => void>()
+  const settingsListeners = new Set<(change: { key: string }) => void>()
   const engineListeners = new Set<() => void>()
-  const set = (key: string, value: string): void => { held[key] = value; for (const listener of [...settingsListeners]) listener() }
-  const following = (listeners: Set<() => void>) => (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+  const set = (key: string, value: string): void => { held[key] = value; for (const listener of [...settingsListeners]) listener({ key }) }
+  const following = <T>(listeners: Set<T>) => (listener: T) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+  const read = vi.fn((key: string) => held[key])
   const sources = {
-    settings: { get: (key: string) => held[key], set, onChange: following(settingsListeners) },
+    settings: { get: read, set, onChange: following(settingsListeners) },
     searchEngines: { all: () => SHIPPED_VIEWS, onChange: following(engineListeners) }
   } as unknown as NewTabSearchSources
-  return { search: newTabSearch(sources), set, enginesChanged: () => { for (const listener of [...engineListeners]) listener() }, listening: () => settingsListeners.size + engineListeners.size }
+  return { search: newTabSearch(sources), set, enginesChanged: () => { for (const listener of [...engineListeners]) listener() }, listening: () => settingsListeners.size + engineListeners.size, read }
 }
 
 describe('what the new tab\'s search box is told', () => {
@@ -38,10 +39,12 @@ describe('what the new tab\'s search box is told', () => {
   })
 
   it('tells of a change of the mode, of either engine and of an engine\'s icon, and of nothing it does not show', () => {
-    const { search, set, enginesChanged, listening } = build()
+    const { search, set, enginesChanged, listening, read } = build()
     const told = vi.fn()
     const end = search.onChange(told)
+    read.mockClear()
     set('appearance.theme', 'dark')
+    expect(read, 'a setting that decides no search reads nothing').not.toHaveBeenCalled()
     enginesChanged()
     expect(told).not.toHaveBeenCalled()
     set('search.mode', 'web2')

@@ -13,7 +13,9 @@ import type { DefaultEngine, EngineView, ResolvedSearch } from './search-resolve
  * Web3 engine's template is such an address, and the tab still shows it as the protocol's own. */
 const loadable = (url: string): string => ADDRESSES.servedUrl(url) ?? url
 
-export type SearchSettingKey = 'search.engine' | 'search.customUrl' | 'search.mode' | 'search.web3Engine'
+/** The settings that decide what a search goes to. */
+export const SEARCH_SETTING_KEYS = ['search.engine', 'search.customUrl', 'search.mode', 'search.web3Engine'] as const
+export type SearchSettingKey = typeof SEARCH_SETTING_KEYS[number]
 
 export interface SearchSettings {
   readonly get: (key: SearchSettingKey) => string

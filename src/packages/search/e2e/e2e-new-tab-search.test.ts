@@ -40,7 +40,7 @@ async function firstNewTab (app: ElectronApplication): Promise<Page> {
   return page
 }
 
-interface Drawn { readonly mode: string | undefined, readonly pill: string, readonly mark: string | undefined, readonly bright: string[], readonly label: string | null, readonly sameLabel: boolean }
+interface Drawn { readonly mode: string | undefined, readonly pill: string, readonly mark: string | undefined, readonly bright: string[], readonly label: string | null, readonly sameLabel: boolean, readonly pressed: Array<string | null> }
 
 /** What the search box shows: its mode, the pill's word and mark, which engines are drawn at full strength, and the words of the two controls. */
 const drawnBy = async (page: Page): Promise<Drawn> => await page.evaluate(() => {
@@ -55,7 +55,8 @@ const drawnBy = async (page: Page): Promise<Drawn> => await page.evaluate(() => 
     mark: pill.dataset['mark'],
     bright: engines.filter((engine) => getComputedStyle(engine).opacity === '1').map((engine) => engine.dataset['mode'] ?? ''),
     label: button.getAttribute('aria-label'),
-    sameLabel: button.getAttribute('aria-label') === pill.getAttribute('aria-label')
+    sameLabel: button.getAttribute('aria-label') === pill.getAttribute('aria-label'),
+    pressed: [button.getAttribute('aria-pressed'), pill.getAttribute('aria-pressed')]
   }
 })
 const iconOf = async (page: Page, mode: 'web2' | 'web3'): Promise<string> => await page.evaluate((which) => {
@@ -70,8 +71,8 @@ it('shows Orivon Search in use on a fresh profile, and one press puts every plac
   const { app, chrome } = await launchShell()
   try {
     const page = await firstNewTab(app)
-    const web3 = { mode: 'web3', pill: 'Web3', mark: 'Web3', bright: ['web3'], label: 'Searching Web3 with Orivon Search. Click to search Web2 with DuckDuckGo.', sameLabel: true }
-    const web2 = { mode: 'web2', pill: 'Web2', mark: 'Web2', bright: ['web2'], label: 'Searching Web2 with DuckDuckGo. Click to search Web3 with Orivon Search.', sameLabel: true }
+    const web3 = { mode: 'web3', pill: 'Web3', mark: 'Web3', bright: ['web3'], label: 'Searching Web3 with Orivon Search. Click to search Web2 with DuckDuckGo.', sameLabel: true, pressed: ['true', 'true'] }
+    const web2 = { mode: 'web2', pill: 'Web2', mark: 'Web2', bright: ['web2'], label: 'Searching Web2 with DuckDuckGo. Click to search Web3 with Orivon Search.', sameLabel: true, pressed: ['false', 'false'] }
     expect(await waitFor(async () => (await drawnBy(page)).label === web3.label)).toBe(true)
     expect(await drawnBy(page)).toEqual(web3)
     for (const mode of ['web2', 'web3'] as const) expect(await waitFor(async () => (await iconOf(page, mode)).startsWith('data:image/svg+xml'))).toBe(true)

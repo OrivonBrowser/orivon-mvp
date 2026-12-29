@@ -111,7 +111,7 @@ person typed); keeping a fallback engine for an empty mode (core would name an e
 - **Decided by:** owner (Orivon Search is the default Web3 engine, Explore stays as a choice, the new tab shows both modes' engines); AI recommendation for how an earlier profile gets it and for the provider lookup, both *provisional*
 
 - **The first engine is the default, so its place is what makes it one.** A profile that holds the engines of an earlier build is given Orivon Search directly ahead of Explore (`PacketRowStart.aheadOf`). A person
-  whose `search.web3Engine` is `''` searches with it from then on; one whose setting names Explore, or who moved another engine to the front, keeps what they had.
+  whose `search.web3Engine` is `''` searches with it from then on; one whose setting names Explore, who moved another engine to the front, or who turned Explore off for an engine of their own, keeps what they had.
 - **The missing-provider sheet looks where providers are found.** It took the first Web3 engine open, which was the directory. The package's listing now names the engine that finds a provider by its code
   (`PacketListing.findsProviders`), the sheet uses it while it is on, and the first engine open otherwise. Core reads the row from the listing and names no engine. *Provisional:* Orivon Search answering a standard's code with
   the sites that provide it would make the field unnecessary.

@@ -21,6 +21,8 @@ import { carriedPacketsOf } from '../../../../main/preinstalled/listed.js'
 import { listedFrom } from '../../../../main/preinstalled/tests/site-fixture.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { startPreinstalls } from '../../../../main/preinstalled/start.js'
+import { setState } from '../../../../integrations/registry-edit.js'
+import { declarationHashOf } from '../../../../loader/manifest/integrations.js'
 import { integrationPrincipal } from '../../../../broker/policy/principal.js'
 import { EXPLORE_ID, ORIVON_SEARCH_ID, SEARCH_ENGINES } from '../../integration/engines.js'
 import { SEARCH_PACKET } from '../index.js'
@@ -124,6 +126,17 @@ describe('a profile that holds the engines of the build before Orivon Search', (
     expect(web3(made)).toEqual([row(ORIVON_SEARCH_ID), row(EXPLORE_ID)])
     expect(defaultRowId(made.integrations.entries())).toBe(row(EXPLORE_ID))
     expect(values['search.web3Engine']).toBe(row(EXPLORE_ID))
+  })
+
+  it('goes on searching with an engine of the person\'s own when they turned Explore off for it', async () => {
+    const mine = { type: 'search', id: 'mine', name: 'Mine', url: 'https://mine.example/?q=%s', mode: 'web3' } as SearchIntegration
+    const { made, values } = await upgraded({}, ({ integrations }) => {
+      expect(integrations.install({ builtIn: false, origin: 'https://mine.example', declaration: mine, declarationHash: declarationHashOf(mine), key: 'search', installedAt: 3 }).ok).toBe(true)
+      expect(integrations.change((entries) => setState(entries, { id: row(EXPLORE_ID), key: 'search' }, 'off')).ok).toBe(true)
+    })
+    expect(values['search.web3Engine']).toBe('')
+    expect(web3(made)).toEqual(['https://mine.example#mine', row(ORIVON_SEARCH_ID)])
+    expect(defaultRowId(made.integrations.entries())).toBe('https://mine.example#mine')
   })
 
   it('stays in Web2 with the engine it had', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { placeAhead } from '../place-ahead.js'
-import { makeDefault, move } from '../registry-edit.js'
+import { makeDefault, move, setState } from '../registry-edit.js'
 import { entriesOf } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { ORIGIN, accepted, installed, installedId, seeded } from './fixtures.js'
@@ -27,6 +27,11 @@ describe('placeAhead', () => {
     const start = accepted(makeDefault(seeded(row('named'), row('new')), { id: installedId('named'), key: 'search' }))
     const placed = accepted(placeAhead(start, ORIGIN, 'new', 'named'))
     expect(placed.find((entry) => entry.isDefault === true)?.id).toBe(installedId('named'))
+  })
+
+  it('passes nothing for a named row the person turned off: the row they use instead stays ahead', () => {
+    const start = accepted(setState(seeded(row('named'), row('theirs', OTHER), row('new')), { id: installedId('named'), key: 'search' }, 'off'))
+    expect(accepted(placeAhead(start, ORIGIN, 'new', 'named'))).toBe(start)
   })
 
   it('changes nothing when the row already stands ahead, or either is not there, or the named one is another site\'s', () => {

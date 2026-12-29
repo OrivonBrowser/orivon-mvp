@@ -1,6 +1,6 @@
 // What the new tab's search box shows of the search it makes: the mode, and the engine each mode searches with. It is read from the settings and the engines
 // the address bar reads, so the two never disagree. Plain values in and out, with no Electron.
-import { modeEngines, toggleSearchMode } from '../browsing/search-current.js'
+import { SEARCH_SETTING_KEYS, modeEngines, toggleSearchMode } from '../browsing/search-current.js'
 import type { ModeEngine, SearchModeSwitch, SearchSettings, SearchSources } from '../browsing/search-current.js'
 import type { SearchMode } from '../browsing/search-engines.js'
 
@@ -21,9 +21,11 @@ export interface NewTabSearch {
 }
 
 export interface NewTabSearchSources {
-  readonly settings: SearchSettings & SearchModeSwitch & { readonly onChange: (listener: () => void) => () => void }
+  readonly settings: SearchSettings & SearchModeSwitch & { readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void }
   readonly searchEngines: SearchSources['searchEngines'] & { readonly onChange: (listener: () => void) => () => void }
 }
+
+const WATCHED: ReadonlySet<string> = new Set(SEARCH_SETTING_KEYS)
 
 export function newTabSearch (sources: NewTabSearchSources): NewTabSearch {
   const { settings, searchEngines } = sources
@@ -39,7 +41,7 @@ export function newTabSearch (sources: NewTabSearchSources): NewTabSearch {
         listener()
       }
       // An engine opens, closes or gets its icon with no setting changed.
-      const stops = [settings.onChange(changed), searchEngines.onChange(changed)]
+      const stops = [settings.onChange(({ key }) => { if (WATCHED.has(key)) changed() }), searchEngines.onChange(changed)]
       return () => { for (const stop of stops) stop() }
     },
     toggle: () => { toggleSearchMode(settings) }

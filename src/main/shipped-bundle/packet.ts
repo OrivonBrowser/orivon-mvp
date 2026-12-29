@@ -149,7 +149,7 @@ export interface PacketRowStart {
   readonly active?: true
   /**
    * The declaration of this packet whose row it is placed directly ahead of, where the two share a key: a row a later build adds lands last, and the first engine on is the one a mode searches with
-   * until the person chooses. Every other row keeps its place, so one the person moved ahead of the named row stays ahead of both. Nothing moves while the named row is not there or already stands after it.
+   * until the person chooses. Every other row keeps its place, so one the person moved ahead of the named row stays ahead of both. Nothing moves while the named row is not there, is off, or already stands after it.
    */
   readonly aheadOf?: string
 }
