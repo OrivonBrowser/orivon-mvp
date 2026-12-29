@@ -17,9 +17,9 @@ import { isIP } from 'node:net'
 import type { LookupFunction } from 'node:net'
 import { lookup as systemLookup } from 'node:dns'
 import { Readable } from 'node:stream'
-import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { abandoned, secureOver } from '../../broker/route/secured-stream.js'
 import type { ReachDial } from '../serve/serve.js'
 import { reachesThisComputer } from '../../broker/policy/own-loopback.js'
 import { raceAbort } from '../fetch/budget.js'
@@ -188,14 +188,20 @@ function offThisComputer (lookup: LookupFunction, port: number): LookupFunction 
 
 type Trust = Pick<ConnectionOptions, 'ca' | 'secureContext'>
 
-function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: string, port: number, trust: Trust, signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
+function carriedNothing (host: string, port: number, idleTimeoutMs: number): Error {
+  return new Error(`reach to ${host}:${String(port)} carried no bytes for ${String(idleTimeoutMs)}ms`)
+}
+
+function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: string, port: number, trust: Trust, signal: AbortSignal, idleTimeoutMs: number): NonNullable<ClientRequestArgs['createConnection']> {
   return (_options, callback) => {
-    provider.connect(host, port, signal).then((carrier) => {
-      // The request is gone already (aborted, timed out): nothing may keep the route's stream.
-      if (signal.aborted) { carrier.destroy(); return }
-      // The certificate is verified against the name the app was granted, as on a direct dial.
-      callback?.(null, tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ...trust }))
-    }, (error: unknown) => { callback?.(error instanceof Error ? error : new Error('the route could not carry the request'), undefined as never) })
+    // The certificate is verified against the name the app was granted, as on a direct dial. Node sets no timeout on a
+    // stream made here, so the stream is given the request's.
+    const idle = { ms: idleTimeoutMs, error: () => carriedNothing(host, port, idleTimeoutMs) }
+    provider.connect(host, port, signal)
+      .then(async (carrier) => await secureOver(carrier, { host, ...(isIP(host) === 0 ? { servername: host } : {}), ...trust }, { signal, idle }))
+      .then((secure) => { callback?.(null, secure) }, (error: unknown) => {
+        callback?.(signal.aborted ? abandoned(signal) : error instanceof Error ? error : new Error('the route could not carry the request'), undefined as never)
+      })
     return undefined
   }
 }
@@ -251,12 +257,12 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
     const ownPort = options.ownPort?.(port) === true
     if (ownPort && reachesThisComputer([host])) throw new Error(OWN_PORT_REFUSAL)
     const { route, through: provider } = wayTo(host)
-    const abandoned = new AbortController()
+    const opening = new AbortController()
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const req = httpsRequest({
         host,
         port,
-        ...(provider === undefined ? {} : { createConnection: routedConnection(provider, host, port, trust, abandoned.signal) }),
+        ...(provider === undefined ? {} : { createConnection: routedConnection(provider, host, port, trust, AbortSignal.any([opening.signal, request.signal]), idleTimeoutMs) }),
         method: request.method,
         path: `${url.pathname}${url.search}`,
         headers: forwardedRequestHeaders(request, bodyLength),
@@ -268,7 +274,8 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
         // activity, before and after the response headers alike.
         timeout: idleTimeoutMs
       }, resolve)
-      req.on('error', reject)
+      // Of a way that could not be opened Node says an error and no close.
+      req.on('error', (error) => { over(); reject(error) })
       // Nothing opened before a switch of route stays on the old one (ADR-0080): the request, and the answer still
       // coming, end. A tunnelled one whose tunnel is switched off goes on, as a broker socket does.
       const leaveIfMoved = (): void => {
@@ -278,19 +285,20 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
         req.destroy(moved)
         // While the way is still being opened Node holds the request's end back until it is: the opening ends too.
         reject(moved)
-        abandoned.abort()
+        opening.abort()
       }
       const watch = setInterval(leaveIfMoved, REACH_REVOCATION_POLL_MS)
       watch.unref()
-      req.once('socket', (socket) => { socket.prependOnceListener('secureConnect', leaveIfMoved) })
+      const over = (): void => { clearInterval(watch); opening.abort() }
+      // Asked once more as the request is about to be sent: a stream over a route is secure when it is handed over.
+      req.once('socket', (socket) => { if (provider === undefined) socket.prependOnceListener('secureConnect', leaveIfMoved); else leaveIfMoved() })
       req.once('close', () => {
-        clearInterval(watch)
-        abandoned.abort()
+        over()
         // A protocol switch ends the request with neither an answer nor an error; after either, this changes nothing.
         reject(new Error(`reach to ${host}:${String(port)} was closed without an answer`))
       })
       req.once('timeout', () => {
-        req.destroy(new Error(`reach to ${host}:${String(port)} carried no bytes for ${String(idleTimeoutMs)}ms`))
+        req.destroy(carriedNothing(host, port, idleTimeoutMs))
       })
       if (bodyLength > 0 && body !== null) req.end(body)
       else req.end()

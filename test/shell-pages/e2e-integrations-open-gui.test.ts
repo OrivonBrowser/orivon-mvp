@@ -96,7 +96,8 @@ it('moves the shelf of packages sideways for a vertical turn of the wheel over i
     expect(before.scrollable, 'the page is taller than the window, so a turn of the wheel can move it').toBeGreaterThan(100)
 
     // Over the shelf.
-    await shelf.scrollIntoViewIfNeeded()
+    // A change told while the page loads draws it a second time right after the first, which replaces the shelf.
+    expect(await waitFor(async () => await shelf.scrollIntoViewIfNeeded().then(() => true, () => false)), 'the shelf is in view').toBe(true)
     const scrolledTo = (await metrics()).top
     const box = await shelf.boundingBox()
     expect(box).not.toBeNull()

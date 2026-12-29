@@ -38,6 +38,11 @@ export interface SecureDialTarget {
    * `pfx` bundle brought does not count (../capabilities/net-connect-secure.ts).
    */
   readonly runtimeRootsOnly?: boolean
+  /**
+   * The peer is on the internet, so the roots this computer's own store adds to the runtime's may vouch for it too (./adapters/computer-roots.ts).
+   * Never set for an address of this computer or its network: there the name and such a certificate would open what the grant does not name.
+   */
+  readonly computerRoots?: boolean
 }
 
 /** A dialled secure connection: the plaintext `DialedSocket` plus what its handshake established. */

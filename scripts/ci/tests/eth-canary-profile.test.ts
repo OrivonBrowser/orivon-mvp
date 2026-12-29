@@ -22,6 +22,12 @@ describe('the profile states', () => {
     expect(touching.filter((state) => state.needsOld !== true).map((state) => state.id)).toEqual([])
   })
 
+  it("puts what an older release leaves beside today's profile, for the row that goes back and returns", () => {
+    const beside = (STATES as Array<{ id: string, needsOld?: boolean, beside?: string[] }>).filter((state) => state.beside !== undefined)
+    expect(beside.map((state) => [state.id, state.needsOld])).toEqual([['older-ran-since', true], ['older-ran-since-swarm', true]])
+    for (const state of beside) expect(state.beside).toEqual(expect.arrayContaining(['ipfs-node', 'swarm-node']))
+  })
+
   it('empties, halves or fills a file with noise', () => {
     const file = join(profile, 'file')
     writeFileSync(file, 'x'.repeat(200))

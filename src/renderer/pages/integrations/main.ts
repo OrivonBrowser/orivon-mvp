@@ -2,17 +2,18 @@
 // the address names (router.ts): the index of the section's places, or one of them with a link back to the index above it.
 // Every address is a place in Settings (`orivon://settings/integrations/type/network-node`), so the address bar says where the
 // person is and a link goes straight to it. The registry is fetched once and drawn into the view, and tells Settings whether its
-// line for the section carries the amber dot; a change main announces fetches it again, except while a row is being dragged, when
-// the redraw waits for the drop. A change that only gives rows new marks (a Web3 Score verdict landed) is drawn on the nodes the
+// line for the section carries the amber dot; a change main announces fetches it again, except while a row is being dragged or a
+// button is pressed, when the redraw waits for the release. A change that only gives rows new marks (a Web3 Score verdict landed) is drawn on the nodes the
 // view already has, so the nodes under a press stay.
 import { h, replaceChildren } from '../shared/dom.js'
 import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
+import { holdWhilePressed } from '../shared/press-hold.js'
+import { RedrawGate } from '../shared/redraw-gate.js'
 import { backFor, hasOwnTitle, isListPlace } from './back-link.js'
 import { loadingHeadOf, rowFor, typeFacts, typeHeadOf } from './index-model.js'
 import { needsAttention, shownWithoutMarks } from './model.js'
 import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
-import { RedrawGate } from './redraw-gate.js'
 import { pathFor, placeFor } from './router.js'
 import type { Place } from './router.js'
 import { addressOfRest, restOfAddress, SECTION_PATH } from './section-path.js'
@@ -37,6 +38,7 @@ const PRIVATE_WORDS = 'Integrations are added, removed and allowed in a normal w
 export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const state = new PageState()
   const gate = new RedrawGate()
+  const stopHolding = holdWhilePressed(gate)
   const adding = addFromSite()
   const search = integrationSearch(typeFacts(INDEX))
   const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
@@ -284,6 +286,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   return () => {
     ended = true
+    stopHolding()
     stopHearing()
     onArmChange(() => {})
     disarm()

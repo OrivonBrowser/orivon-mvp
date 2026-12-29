@@ -1081,8 +1081,9 @@ section "The page-hosted API" of [`integration-hosting.md`](integration-hosting.
 
 `connectSecure` takes Node's own `tls.connect` options, and `handle-contracts.md` section TcpSocket
 defines the `SecureTcpSocket` it returns. By default the broker validates the certificate chain
-against the runtime's built-in roots and the certificate against `host`, and checks `host`
-against the `https.connect` grant by name: that verification is what binds the name to whoever
+against the runtime's built-in roots, and for a peer on the internet the roots this computer's own
+store adds ([`ADR-0297`](../decisions/ADR-0297-an-apps-secure-connection-to-the-internet-trusts-the-roots-this-computer-holds.md)),
+checks the certificate against `host`, and checks `host` against the `https.connect` grant by name: that verification is what binds the name to whoever
 answered. An option that removes the binding (`rejectUnauthorized: false`, the app's own `ca`, a
 `servername` other than `host`) makes the broker also resolve `host` once, require every answer
 to pass `connect()`'s address rule (`security-model.md` T12), and dial only the address it

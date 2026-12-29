@@ -349,15 +349,20 @@ interface TcpServer extends Handle {
 ```
 
 - Incoming connections arrive as a **stream, not an event.** This is the clearest practical
-  payoff of the streams decision: if the app stops reading `connections`, the broker stops
-  *accepting* new connections, and the OS listen backlog itself applies pressure back to
-  whoever is trying to connect. An `EventEmitter`'s `'connection'` event has no way to say
-  "not yet": every accepted connection is delivered whether the app is ready or not, which
+  payoff of the streams decision: if the app stops reading `connections`, new connections wait
+  in the broker, in a queue with a bound. An `EventEmitter`'s `'connection'` event has no way to
+  say "not yet": every accepted connection is delivered whether the app is ready or not, which
   is exactly the unbounded-growth failure mode design rule 3's "handles, not ambient
   authority" and the streams interface (`ADR-0008`) both exist to avoid.
-- `connections` is created with `highWaterMark: 0`, so the broker never pre-accepts a
-  connection the app has not asked for by reading. Each `read()` on the stream accepts
-  exactly one pending connection.
+- **The queue is the broker's, not the system's listen backlog**: the runtime accepts a connection
+  as soon as the system has one, and offers no way to put that off. A listener holds 511
+  connections the app has not read (the backlog Node.js asks the system for) and resets what
+  comes after. All of an origin's listeners together hold no more of them than
+  `LIMITS.concurrentSockets` less the sockets it has open.
+- `connections` is created with `highWaterMark: 0`, so the broker never hands over a
+  connection the app has not asked for by reading. Each `read()` on the stream takes
+  exactly one waiting connection. One read while the app is at its own socket allowance is
+  reset, and the read takes the next.
 - Sockets delivered through `connections` are **derived handles**: they inherit the server's
   grant (see section Revocation), and closing the server closes every socket it produced that is
   still open.
@@ -785,8 +790,8 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 5. A `FileHandle` path containing `..` is rejected with `denied` before any filesystem access
    is attempted.
 6. A `denied` error never carries a `platformCode`, regardless of which rule caused it.
-7. A `TcpServer` whose `connections` stream is not being read stops accepting new incoming
-   connections at the OS level.
+7. A `TcpServer` whose `connections` stream is not being read holds a bounded number of incoming
+   connections in the broker and resets those that arrive past it.
 8. A handle ID from one origin's table is rejected, not silently ignored, when presented by
    a different origin.
 9. `orivon.fs.userSelected()` handles remain open across an `fs` grant revocation, and do not

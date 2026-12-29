@@ -45,4 +45,20 @@ describe('RedrawGate', () => {
     two()
     expect(gate.held).toBe(false)
   })
+
+  it('puts off what waited when it is released so, and keeps it for a hold taken meanwhile', () => {
+    const gate = new RedrawGate()
+    const draw = vi.fn()
+    const flushes: Array<() => void> = []
+    const release = gate.hold()
+    gate.request(draw)
+    release((flush) => { flushes.push(flush) })
+    expect(gate.held).toBe(false)
+    expect(draw).not.toHaveBeenCalled()
+    const again = gate.hold()
+    flushes.forEach((flush) => { flush() })
+    expect(draw).not.toHaveBeenCalled()
+    again()
+    expect(draw).toHaveBeenCalledOnce()
+  })
 })

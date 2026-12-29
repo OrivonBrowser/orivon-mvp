@@ -45,7 +45,7 @@ function earlierProfile (): void {
   writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
 }
 
-interface Seen { says: string[], refusals: string[], held: string[], noted: string[], sealed: Uint8Array[], waits: number }
+interface Seen { says: string[], refusals: string[], held: string[], noted: string[], sealed: Uint8Array[], waits: number, apart: number }
 
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
@@ -60,12 +60,13 @@ function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNode
     say: (line) => { seen.says.push(line) },
     refuse: (why) => { seen.refusals.push(why) },
     held: (why) => { seen.held.push(why) },
+    apart: () => { seen.apart += 1 },
     waiting: () => { seen.waits += 1 },
     ...over
   }
 }
 
-const seenOf = (): Seen => ({ says: [], refusals: [], held: [], noted: [], sealed: [], waits: 0 })
+const seenOf = (): Seen => ({ says: [], refusals: [], held: [], noted: [], sealed: [], waits: 0, apart: 0 })
 
 const bundle = async (): Promise<Response> => new Response(null, { status: 404 })
 
@@ -502,4 +503,13 @@ describe('a move the browser refused leaves the node down', () => {
     rmSync(join(folder, PREVIOUS_KEY_FILE), { force: true })
     expect((await pageOver(previousNodeOffer(depsOf(seenOf())))).outcome).toBe('none')
   })
+})
+
+it('leaves the earlier repository where it is, start after start, when the page says its node has files of its own', async () => {
+  earlierProfile()
+  const seen = seenOf()
+  for (const _start of [1, 2]) await (await carryOffer(depsOf(seen))() as HostOffer).imported({ ok: false, apart: true })
+  expect([seen.apart, seen.held]).toEqual([2, []])
+  expect(existsSync(join(folder, EARLIER_NODE_STATE))).toBe(false)
+  expect(readFileSync(join(repository(), 'blocks.db'), 'utf8')).toBe('blocks')
 })

@@ -57,7 +57,7 @@ describe('waiting for an earlier node the browser cannot lend yet', () => {
 
 describe('a carry that failed', () => {
   it('leaves the node down: only a carried node or none lets it start', async () => {
-    expect((['imported', 'none', 'failed'] as const).map(nodeMayStart)).toEqual([true, true, false])
+    expect((['imported', 'none', 'apart', 'failed'] as const).map(nodeMayStart)).toEqual([true, true, true, false])
     const { deps, said } = door(500)
     const end = await importWhenReady(deps(async () => { throw new Error('must not wait') }))
     expect(end).toBe('failed')

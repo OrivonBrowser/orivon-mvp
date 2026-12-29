@@ -1,7 +1,7 @@
 {
   "format": 3,
-  "block": 26711142,
-  "blockHash": "0x939c91f9e1d84d214bf77dde703be3a901e0d829bc11db992a795d74b7720734",
+  "block": 26735833,
+  "blockHash": "0x56949cc54c212e24ab902e902e901ec26a4d9941d8b2128babb686220ed09368",
   "implementation": "0xdb50876f0924F67916C9891c9f369c8103dA1506",
   "upgrades": [
     {
