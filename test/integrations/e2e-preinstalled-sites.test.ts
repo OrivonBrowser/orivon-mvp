@@ -455,7 +455,7 @@ it('the packages the build carries serve their schemes on a computer whose syste
       await openTab(app, chrome)
       await typeInBar(chrome, 'free speech')
       const searching = (await waitForRows(app, 1))[0] ?? ''
-      check(`the default Web3 search engine answers (${searching})`, searching.includes('Explore') && !searching.includes(NO_ENGINE_WORDS))
+      check(`the default Web3 search engine answers (${searching})`, searching.includes('Orivon Search') && !searching.includes(NO_ENGINE_WORDS))
       questions.stop()
       check(`no question was asked from the launch to the end of the leg (${JSON.stringify(questions.seen.map((seen) => seen.title))})`, questions.seen.length === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

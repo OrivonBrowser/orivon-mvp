@@ -35,7 +35,9 @@
         <h1 class="wordmark">Orivon</h1>
       </div>
 
+      <!-- The switch and the pill keep their room from the first frame and show once main has said what the search box searches with (search-switch.ts). -->
       <form id="search-form" class="search-form">
+        <button id="search-switch" class="search-switch" type="button"></button>
         <input
           id="search-input"
           class="search-input"
@@ -45,6 +47,7 @@
           placeholder="Search or enter address"
           aria-label="Search or enter address"
         />
+        <span class="search-mode-place"><button id="search-mode-mark" class="web3-mark" type="button" data-mark="Web3">Web3</button></span>
       </form>
 
       <section id="featured-section" class="tile-section">

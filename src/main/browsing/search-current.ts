@@ -5,7 +5,7 @@
 // as two narrow parts.
 import { ADDRESSES } from '../../protocols/address.js'
 import { defaultTemplate, fillTemplate, web3EngineFor } from './search-engines.js'
-import type { OpenEngine } from './search-engines.js'
+import type { OpenEngine, SearchMode } from './search-engines.js'
 import { defaultEngineFor, resolveSearch } from './search-resolve.js'
 import type { DefaultEngine, EngineView, ResolvedSearch } from './search-resolve.js'
 
@@ -47,13 +47,40 @@ export function currentDefault (sources: SearchSources, engines: readonly Engine
   return defaultEngineFor(sources.settings.get('search.engine'), sources.settings.get('search.customUrl'), engines)
 }
 
+/** An engine as a control that shows both modes draws it: `name` is empty for a Web2 address that is none of the engines, and the icon is absent when the engine carries none. */
+export interface ModeEngine {
+  readonly name: string
+  readonly iconUrl?: string
+}
+
+/** What each mode searches with now, whichever mode is in use; null for a mode with no engine open. */
+export function modeEngines (sources: SearchSources): { readonly web3: ModeEngine | null, readonly web2: ModeEngine | null } {
+  const { settings } = sources
+  const drawn = (name: string, iconUrl: string | undefined): ModeEngine => ({ name, ...(iconUrl === undefined ? {} : { iconUrl }) })
+  const web3 = web3EngineFor(settings.get('search.web3Engine'))
+  const engines = sources.searchEngines.all()
+  const web2 = defaultEngineFor(settings.get('search.engine'), settings.get('search.customUrl'), engines)
+  return {
+    web3: web3 === undefined ? null : drawn(web3.label, web3.iconUrl),
+    web2: web2 === undefined ? null : drawn(web2.name, engines.find((engine) => engine.id === web2.id)?.iconUrl)
+  }
+}
+
 /** The name each mode's engine goes by, for a control that offers the other one; empty for a Web2 address that is none of the engines, and for a mode with no engine open. */
 export function engineNames (sources: SearchSources): { readonly web3: string, readonly web2: string } {
-  const { settings } = sources
-  return {
-    web3: web3EngineFor(settings.get('search.web3Engine'))?.label ?? '',
-    web2: defaultEngineFor(settings.get('search.engine'), settings.get('search.customUrl'), sources.searchEngines.all())?.name ?? ''
-  }
+  const { web3, web2 } = modeEngines(sources)
+  return { web3: web3?.name ?? '', web2: web2?.name ?? '' }
+}
+
+/** The setting that says which mode is in use, as a switch of it reads and writes it. */
+export interface SearchModeSwitch {
+  readonly get: (key: 'search.mode') => SearchMode
+  readonly set: (key: 'search.mode', value: SearchMode) => unknown
+}
+
+/** Puts searches in the other mode: what every switch of the mode does. */
+export function toggleSearchMode (settings: SearchModeSwitch): void {
+  settings.set('search.mode', settings.get('search.mode') === 'web3' ? 'web2' : 'web3')
 }
 
 export function resolveCurrent (sources: SearchSources, query: string): ResolvedSearch {

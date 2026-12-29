@@ -104,3 +104,18 @@ This replaces what the Decision above says of built-ins and of an installed engi
 
 Alternatives rejected: a keyword table in core that names the shipped engines' words (core would hold their names again); letting a declared keyword replace the person's (a site could take a word the
 person typed); keeping a fallback engine for an empty mode (core would name an engine again, and a search that goes to an engine the person turned off is not theirs).
+
+## Amendment: Orivon Search is the first Web3 engine, and Explore finds providers
+
+- **Status:** accepted; *provisional* where marked
+- **Decided by:** owner (Orivon Search is the default Web3 engine, Explore stays as a choice, the new tab shows both modes' engines); AI recommendation for how an earlier profile gets it and for the provider lookup, both *provisional*
+
+- **The first engine is the default, so its place is what makes it one.** A profile that holds the engines of an earlier build is given Orivon Search directly ahead of Explore (`PacketRowStart.aheadOf`). A person
+  whose `search.web3Engine` is `''` searches with it from then on; one whose setting names Explore, or who moved another engine to the front, keeps what they had.
+- **The missing-provider sheet looks where providers are found.** It took the first Web3 engine open, which was the directory. The package's listing now names the engine that finds a provider by its code
+  (`PacketListing.findsProviders`), the sheet uses it while it is on, and the first engine open otherwise. Core reads the row from the listing and names no engine. *Provisional:* Orivon Search answering a standard's code with
+  the sites that provide it would make the field unnecessary.
+- **The words are in the address's query.** Orivon Search reads `?q=`, where Explore reads the part after `#`. Orivon serves the address itself and asks its sources for content identifiers alone, so neither form reaches a server when the page is opened.
+
+Alternatives rejected: writing the new engine's id into `search.web3Engine` of every earlier profile (a choice the person did not make would read as theirs, and would outlive the next default); a field of the public
+`SearchIntegration` for the provider lookup (a site could claim it, and one listing is all that needs it).

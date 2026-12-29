@@ -9,7 +9,13 @@ export interface PreinstalledAdd {
   readonly origin: string
   /** The ids of the declarations the build adds from the site. */
   readonly ids: readonly string[]
+  /** The id among `ids` of the search engine that finds the site that provides a standard by its code. */
+  readonly findsProviders?: string
 }
+
+/** The rows of the search engines that find a provider by its code, as the sites the build adds say, in the build's order. */
+export const providerFindersOf = (adds: readonly PreinstalledAdd[]): readonly string[] =>
+  adds.flatMap(({ origin, findsProviders }) => findsProviders === undefined ? [] : [`${origin}#${findsProviders}`])
 
 /** The question over `declarations`, the integrations the packet of `origin` lists as its checked files declare them: protocol rows of their schemes, and no others, are the build's. */
 export function addedByBuildOf (origin: string, declarations: readonly Integration[]): AddedByBuild {
