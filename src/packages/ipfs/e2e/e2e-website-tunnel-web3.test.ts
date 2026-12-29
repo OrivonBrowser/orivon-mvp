@@ -43,6 +43,19 @@ let chrome: Page
 
 const findPopup = (): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
 const blocksAsked = (gateway: typeof real): number => gateway.requests.filter((request) => request.endsWith('?format=raw')).length
+/**
+ * The blocks `node` was asked for once it has been asked for no more in 3 s. The direct page may ask for its folder once more just after it loaded: the other browser of this suite holds the port the
+ * Swarm node's page declares, so that page's listener moves, and the browser tells the reader its routes again.
+ */
+async function settledBlocks (node: typeof real): Promise<number> {
+  let count = blocksAsked(node)
+  let since = Date.now()
+  expect(await waitFor(() => {
+    if (blocksAsked(node) !== count) { count = blocksAsked(node); since = Date.now() }
+    return Date.now() - since >= 3_000
+  }, 30_000), 'the direct page stopped asking').toBe(true)
+  return count
+}
 const lookupsAsked = (gateway: typeof real): number => gateway.requests.filter((request) => request.startsWith('/dns-query')).length
 
 beforeAll(async () => {
@@ -173,7 +186,7 @@ it('[app:tunnelled-website-sends-nothing-direct] with the nodes left direct, whi
 
     await navigateToFixture(launched.app, 'https://tunnelled.eth/', 'eth fixture')
     expect(blocksAsked(node), 'a direct tab reads the node: the node does answer, so the count below means something').toBeGreaterThan(0)
-    const asked = blocksAsked(node)
+    const asked = await settledBlocks(node)
 
     await launched.chrome.click('#tunnel-btn')
     const popup = (): Page | undefined => launched.app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
