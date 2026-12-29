@@ -45,6 +45,8 @@ export type EndWay = 'same-turn' | 'after-gone'
  * timeline is `watchTab`'s: each change of what the shell shows and each event of the page, with the end and the load asked for.
  */
 export async function endOneTab (app: ElectronApplication, chrome: Page, address: string, title: string, way: EndWay): Promise<{ readonly before: TabState, readonly after200: TabState, readonly after2000: TabState, readonly back: boolean, readonly lines: string[] }> {
+  // The strip is told a page's title a moment after the page has run, and a tab without it is no tab to read.
+  await eventually(async () => (await stateOf(app, chrome, address, title)).crashed !== undefined, 10_000)
   const before = await stateOf(app, chrome, address, title)
   await watchTab(app, chrome, address, title)
   await app.evaluate(({ webContents }, { target, how }) => {
