@@ -4,17 +4,15 @@
 // proven and answers from a table of exactly the calls the resolver makes; og.limo is a loopback stand-in (`og-node.test-helpers.ts`).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/og/e2e/e2e-og-ways.test.ts
-import { encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
-import type { Address, Hex } from 'viem'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
-import { nodeOf } from '../integration/name.js'
-import { LIMO_RESOLVER, LIMO_WRAPPER, OG_CONTENT_KEY, REGISTRY } from '../integration/pins.js'
-import { batchOf, ownerCall, ownerResult, startLimo } from './og-node.test-helpers.js'
-import type { LimoStandIn, NodeCalls } from './og-node.test-helpers.js'
+import { LIMO_WRAPPER } from '../integration/pins.js'
+import { ownerCall, ownerResult, startLimo, subNameCalls } from './og-node.test-helpers.js'
+import type { LimoStandIn } from './og-node.test-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
+import { defaultRowsOff } from '../../../../test/support/launch-env.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, evaluateRetrying, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, navigateToFixture, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
@@ -34,24 +32,9 @@ const HELD = 'shop'
 const VACANT = 'vacant'
 const PERSON = `0x${'11'.repeat(20)}` as const
 const ZERO_ADDRESS = `0x${'00'.repeat(20)}` as const
+/** This spec is about the package's own resolvers. The one asked after them is another package's, and its servers are not here (`e2e-unstoppable-og-order.test.ts` has them). */
+const ROWS_OFF = `${defaultRowsOff(process.env)},orivon.unstoppable`
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>sub-name site</title><body>sub-name site</body>' }
-
-const wrapperAbi = parseAbi(['function ownerOf(bytes32) view returns (address)', 'function generation(bytes32) view returns (uint256)'])
-const resolverAbi = parseAbi(['function recordVersion(bytes32) view returns (uint256)', 'function text(bytes32, string) view returns (string)'])
-
-/** The calls the first resolver makes of `<sub>.<parent>.og`, whose parent is in the OG.LIMO wrapper: held by `holder`, never transferred, with `content` as its `contentHash`. */
-async function callsFor (sub: string, holder: Address, content: string): Promise<NodeCalls> {
-  const node = nodeOf(`${sub}.${PARENT}`)
-  const text = (value: string): Hex => encodeFunctionResult({ abi: resolverAbi, functionName: 'text', result: value })
-  const known = new Map<string, Hex>([
-    [`${REGISTRY}${ownerCall(PARENT)}`, ownerResult(LIMO_WRAPPER)],
-    [`${LIMO_WRAPPER}${encodeFunctionData({ abi: wrapperAbi, functionName: 'ownerOf', args: [node] })}`, encodeFunctionResult({ abi: wrapperAbi, functionName: 'ownerOf', result: holder })],
-    [`${LIMO_WRAPPER}${encodeFunctionData({ abi: wrapperAbi, functionName: 'generation', args: [node] })}`, encodeFunctionResult({ abi: wrapperAbi, functionName: 'generation', result: 1n })],
-    [`${LIMO_RESOLVER}${encodeFunctionData({ abi: resolverAbi, functionName: 'recordVersion', args: [node] })}`, encodeFunctionResult({ abi: resolverAbi, functionName: 'recordVersion', result: 1n })],
-    [`${LIMO_RESOLVER}${encodeFunctionData({ abi: resolverAbi, functionName: 'text', args: [node, OG_CONTENT_KEY] })}`, text(content)]
-  ].map(([call, returned]) => [(call as string).toLowerCase(), returned as Hex]))
-  return await batchOf(HEAD, PARENT, [sub], (target, callData) => known.get(`${target}${callData}`.toLowerCase()) ?? null)
-}
 
 let app: ElectronApplication | undefined
 let rig: Rig | undefined
@@ -70,14 +53,14 @@ it('[app:og-sub-name-in-the-og-limo-wrapper] a sub-name of a .og name opens from
   const root = probe.roots['site'] as string
   await probe.close()
   // The registry's owner of the parent is in the table too: a second resolver that wrongly asked about the parent would get an answer, and og.limo would hear of it.
-  const calls = { [ownerCall(PARENT)]: { data: ownerResult(LIMO_WRAPPER) }, ...await callsFor(HELD, PERSON, `ipfs://${root}`), ...await callsFor(VACANT, ZERO_ADDRESS, '') }
+  const calls = { [ownerCall(PARENT)]: { data: ownerResult(LIMO_WRAPPER) }, ...await subNameCalls(HEAD, PARENT, HELD, PERSON, `ipfs://${root}`), ...await subNameCalls(HEAD, PARENT, VACANT, ZERO_ADDRESS, '') }
   const node = ethNodePageSiteFiles({ appId: 'og.ways.node.example', uses: [], table: { head: HEAD, gateways: [], calls } })
   node['table.js'] = `${node['table.js'] ?? ''}window.provesReads = true\n`
   rig = await startRig({ node: await withDeclaredTree(node), site: SITE }, {})
   expect(rig.gateway.roots['site']).toBe(root)
   limo = await startLimo(`ipfs://${root}`)
 
-  app = await launchPhase(rig, { names: {}, env: limo.identity.env(limo.ports, rigsEnv(rig)) })
+  app = await launchPhase(rig, { names: {}, env: { ...limo.identity.env(limo.ports, rigsEnv(rig)), ORIVON_TEST_ROWS_OFF: ROWS_OFF } })
   const running = app
   await installEthNode(running, ethNodeOrigin(rig, 'node'))
   // The second resolver is there and able to hear: what og.limo does not receive below is its choice.

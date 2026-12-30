@@ -6,8 +6,8 @@ import type { IncomingHttpHeaders } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
 import type { Address, Hex } from 'viem'
-import { keyOf } from '../integration/name.js'
-import { CENSUS_KEYS } from '../integration/pins.js'
+import { keyOf, nodeOf } from '../integration/name.js'
+import { CENSUS_KEYS, LIMO_RESOLVER, LIMO_WRAPPER, OG_CONTENT_KEY, REGISTRY } from '../integration/pins.js'
 import { readName } from '../integration/state.js'
 import type { Chain } from '../integration/chain.js'
 import { serverIdentity } from '../../../../test/support/integration-servers.js'
@@ -38,6 +38,22 @@ export async function batchOf (head: number, root: string, subs: readonly string
   } as unknown as Chain
   await readName(recording, keyOf(root), head, CENSUS_KEYS, subs)
   return calls
+}
+
+const wrapperAbi = parseAbi(['function ownerOf(bytes32) view returns (address)', 'function generation(bytes32) view returns (uint256)'])
+const resolverAbi = parseAbi(['function recordVersion(bytes32) view returns (uint256)', 'function text(bytes32, string) view returns (string)'])
+
+/** The calls the first resolver makes at `head` of `<sub>.<parent>.og`, whose parent is in the OG.LIMO wrapper: held by `holder`, never transferred, with `content` as its `contentHash`. */
+export async function subNameCalls (head: number, parent: string, sub: string, holder: Address, content: string): Promise<NodeCalls> {
+  const node = nodeOf(`${sub}.${parent}`)
+  const known = new Map<string, Hex>([
+    [`${REGISTRY}${ownerCall(parent)}`, ownerResult(LIMO_WRAPPER)],
+    [`${LIMO_WRAPPER}${encodeFunctionData({ abi: wrapperAbi, functionName: 'ownerOf', args: [node] })}`, encodeFunctionResult({ abi: wrapperAbi, functionName: 'ownerOf', result: holder })],
+    [`${LIMO_WRAPPER}${encodeFunctionData({ abi: wrapperAbi, functionName: 'generation', args: [node] })}`, encodeFunctionResult({ abi: wrapperAbi, functionName: 'generation', result: 1n })],
+    [`${LIMO_RESOLVER}${encodeFunctionData({ abi: resolverAbi, functionName: 'recordVersion', args: [node] })}`, encodeFunctionResult({ abi: resolverAbi, functionName: 'recordVersion', result: 1n })],
+    [`${LIMO_RESOLVER}${encodeFunctionData({ abi: resolverAbi, functionName: 'text', args: [node, OG_CONTENT_KEY] })}`, encodeFunctionResult({ abi: resolverAbi, functionName: 'text', result: content })]
+  ].map(([call, returned]) => [(call as string).toLowerCase(), returned as Hex]))
+  return await batchOf(head, parent, [sub], (target, callData) => known.get(`${target}${callData}`.toLowerCase()) ?? null)
 }
 
 const registryAbi = parseAbi(['function owner(bytes32) view returns (address)'])
