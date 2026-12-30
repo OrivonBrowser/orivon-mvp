@@ -61,7 +61,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
  * The vendored sites this build pre-installs (`PreinstalledSite` says what an entry records, and `resources/preinstalled-sites/` holds their files).
  * The publisher of an entry is what `publisher-reader.ts` reads for its name, and a name with no entry of its own is read as the account that owns its
  * nearest ancestor with one (the owner answer of a name resolver, `NAMES_OWNER_0_1`). So while `qrwallet.orivonstack.eth` has none, the account below is the owner of
- * `orivonstack.eth` and no key is recorded; the entry is read again, and set again here, when the name is created and published.
+ * `orivonstack.eth` and no key is recorded; the entry is read again, and set again here, when the name is created and published. The same holds for `nymvpn.orivonstack.eth`.
  */
 export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
   {
@@ -71,6 +71,15 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     bundleHash: 'sha256:ea6ee6da43f2ad5d9ba1f58f06eb22a1ef7a8f11059ed7d5dba25d765b35a0d7',
     publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
     ownWallet: true
+  },
+  {
+    address: 'nymvpn.orivonstack.eth',
+    folder: 'nymvpn',
+    ids: ['nymvpn'],
+    // Its declaration asks to run in the background, which would keep a process of it up from each start on every computer, signed in or not. It starts when its tunnel or its page is first used.
+    starts: { nymvpn: { onDemand: true } },
+    bundleHash: 'sha256:f677597a2aa5d05c8fed32f4d87f40ec55ea23d97e5c7cb2219bdba9a2297682',
+    publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
   }
 ]
 

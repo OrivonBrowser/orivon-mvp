@@ -147,6 +147,8 @@ export interface PacketRowStart {
    * starts it, so a key the person gave to an app, an installed integration or the system's app is left to them. Ignored for a row that starts off.
    */
   readonly active?: true
+  /** Added with its Background execution switched off, so its host starts when it is first used and not with the browser. Nothing for a declaration that asks for none. */
+  readonly onDemand?: true
   /**
    * The declaration of this packet whose row it is placed directly ahead of, where the two share a key: a row a later build adds lands last, and the first engine on is the one a mode searches with
    * until the person chooses. Every other row keeps its place, so one the person moved ahead of the named row stays ahead of both. Nothing moves while the named row is not there, is off, or already stands after it.

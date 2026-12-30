@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+    <script src="orivon/hint/hint.js" data-tier="2" data-app="nymvpn" data-name="NymVPN" data-eth="nymvpn.orivonstack.eth" data-text="NymVPN adds a two-hop Nym tunnel to Orivon. It needs Orivon's sockets." data-report-url="https://github.com/OrivonBrowser/orivon-ports/issues/new?template=port-problem.yml&amp;app=NymVPN&amp;title=Problem%20with%20the%20Orivon%20community%20build%20of%20NymVPN"></script>
+    <link rel="orivon-manifest" href=".well-known/orivon.json">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NymVPN for Orivon</title>
+<link rel="stylesheet" href="/styles.css">
+<link rel="icon" type="image/svg+xml" href="orivon/nymvpn-icon.svg">
+<main>
+  <h1>NymVPN for Orivon</h1>
+  <p>This adds NymVPN to Orivon as a tunnel. Traffic you send through it goes over two Nym gateways, one where it
+    enters and one where it leaves, so neither sees both who you are and where you go.</p>
+  <p>It is built on Nym's open source libraries.</p>
+
+  <h2>Who learns what</h2>
+  <ul>
+    <li>The entry gateway learns your address, and not the sites you visit.</li>
+    <li>The exit gateway learns the addresses of the sites, and not yours.</li>
+    <li>Nym's account service learns your account, your address when it is asked (hourly while Orivon is open and you are signed in), and when
+      tickets are made, and not where they are spent. Nym's list of gateways is read from your address too.</li>
+    <li>Cloudflare's resolver (1.1.1.1), or Quad9's (9.9.9.9) when that does not answer, learns the names of the sites,
+      asked from the exit.</li>
+    <li>Cloudflare's speed test sees the exit's address when new gateways are measured, and nothing of yours.</li>
+  </ul>
+
+  <h2>Use it</h2>
+  <p>Add it from Orivon's site popup for this page, then open its settings page under Integrations to sign in with a
+    NymVPN passphrase. Choose it as your tunnel in Settings, under Tunnels, or for one site with the tunnel button.</p>
+  <p class="muted">Today every site that uses the tunnel leaves from the same address, it carries no UDP, and it is
+    IPv4 only.</p>
+
+  <p class="muted">This app is free software under the GNU GPL, version 3: its source is in apps/nymvpn of github.com/OrivonBrowser/orivon-ports. <a href="/LICENSE.txt">Licence</a>, <a href="/THIRD_PARTY_LICENSES.txt">licences of the code it is built from</a>.</p>
+
+  <h2>Get an account</h2>
+  <p><a id="get" class="button primary" href="https://nym.com/pricing" target="_blank" rel="noreferrer">Get NymVPN</a></p>
+  <div id="disclosure" hidden>
+    <p id="disclosure-words"></p>
+    <label><input type="checkbox" id="no-referral"> Do not use Orivon's code</label>
+  </div>
+</main>
+<script src="/site.js"></script>
+</html>

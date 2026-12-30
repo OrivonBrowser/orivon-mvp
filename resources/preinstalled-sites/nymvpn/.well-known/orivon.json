@@ -1,0 +1,83 @@
+{
+  "orivonApiVersion": 0,
+  "id": "eth.orivonstack.nymvpn",
+  "name": "NymVPN",
+  "version": "0.1.0",
+  "domain": "nymvpn.orivonstack.eth",
+  "entry": "index.html",
+  "assets": [
+    "LICENSE.txt",
+    "THIRD_PARTY_LICENSES.txt",
+    "assets/icon.svg",
+    "bin/nymvpnd.p2/nymvpnd.core.wasm",
+    "bin/nymvpnd.p2/nymvpnd.core2.wasm",
+    "bin/nymvpnd.p2/nymvpnd.core3.wasm",
+    "bin/nymvpnd.p2/nymvpnd.core4.wasm",
+    "bin/nymvpnd.p2/nymvpnd.js",
+    "gui.html",
+    "gui.js",
+    "host.html",
+    "host.js",
+    "orivon/hint/hint.css",
+    "orivon/hint/hint.js",
+    "orivon/hint/logo.png",
+    "orivon/nymvpn-icon.svg",
+    "site.js",
+    "styles.css"
+  ],
+  "consentGranularity": "all-or-nothing",
+  "capabilities": {},
+  "package": {
+    "summary": "A tunnel through two Nym gateways.",
+    "description": "NymVPN's two-hop WireGuard tunnel inside Orivon. Sign in with your NymVPN passphrase. It is built on Nym's open source libraries.",
+    "gui": "gui.html",
+    "guiHost": "nymvpn"
+  },
+  "integrations": [
+    {
+      "type": "tunnel",
+      "id": "nymvpn",
+      "name": "NymVPN",
+      "kinds": [
+        "tcp"
+      ],
+      "hosting": "page",
+      "background": true,
+      "entry": "host.html",
+      "icon": "assets/icon.svg",
+      "capabilities": {
+        "net": {
+          "tcp": {
+            "connect": [
+              "*:1024-65535"
+            ]
+          },
+          "udp": {
+            "bind": {
+              "network": [
+                "49152-65535"
+              ]
+            },
+            "send": [
+              "*:*"
+            ]
+          },
+          "https": {
+            "connect": [
+              "nymvpn.com:443",
+              "edge1.streaming-gateway.com:443",
+              "nymvpn-frontdoor.global.ssl.fastly.net:443",
+              "validator.nymtech.net:443",
+              "mainnet-node-status-api.nymtech.cc:443",
+              "nym.com:443"
+            ]
+          }
+        },
+        "secrets": {}
+      }
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/OrivonBrowser/orivon-ports/issues/new?template=port-problem.yml&app=NymVPN&title=Problem%20with%20the%20Orivon%20community%20build%20of%20NymVPN"
+  }
+}
