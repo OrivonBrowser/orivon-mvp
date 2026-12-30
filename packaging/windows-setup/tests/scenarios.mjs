@@ -1,5 +1,5 @@
 // Runs the setup program through everything that can go wrong on the way, on a throwaway Windows machine as administrator.
-//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --private-key <pem> --out <folder> [--only <word>]
+//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>]
 // The program under test is the shipped source with other keys in it (build.ps1 -TestKeys); nothing else differs.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
@@ -9,6 +9,7 @@ import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SETUP_LIST_NAME, setupListBody, signSetupList, windowsPackage } from '../../../scripts/release/setup-list.mjs'
 import { GITHUB, GITHUB_FILES, LIMO, SITE, file, page, redirect, startServers } from './servers.mjs'
+import { startProxy } from './proxy.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const options = {}
@@ -48,19 +49,25 @@ function healthy () {
 const powershell = (...args) => execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** Starts the program in a temporary folder of its own; `ended` resolves to everything a scenario judges. */
-function start (name, { args = ['/S'], env = {}, temp = join(work, 'temp', name), setup = options.setup } = {}) {
+const FOLDERS = ['C:\\Windows\\Temp', process.env.LOCALAPPDATA]
+const abandoned = () => FOLDERS.flatMap((folder) => readdirSync(folder).filter((entry) => /^Orivon-Setup-[0-9a-f]{16}$/.test(entry)))
+
+/** Starts the program in a temporary folder of its own, with a person's ordinary rights unless `elevated`; `ended` resolves to everything
+ * a scenario judges, and `id` to its process id. */
+function start (name, { args = ['/S'], env = {}, temp = join(work, 'temp', name), setup = options.setup, elevated = false } = {}) {
   mkdirSync(temp, { recursive: true })
   const told = join(work, `${name}.txt`)
   rmSync(told, { force: true })
   const began = Date.now()
-  const child = spawn(setup, args, { env: { ...process.env, TMP: temp, TEMP: temp, SETUP_TEST_OUT: told, ...env }, windowsVerbatimArguments: true })
+  const child = spawn(options.starter, [elevated ? 'same' : 'person', `"${setup}"`, ...args], { env: { ...process.env, TMP: temp, TEMP: temp, SETUP_TEST_OUT: told, ...env }, windowsVerbatimArguments: true })
+  const id = new Promise((resolve) => child.stdout.once('data', (bytes) => resolve(Number(bytes.toString()))))
+  child.stderr.on('data', (bytes) => console.log(`      ${bytes}`))
   const ended = new Promise((resolve) => child.on('exit', (code) => {
     const log = existsSync(join(temp, 'Orivon-Setup.log')) ? readFileSync(join(temp, 'Orivon-Setup.log'), 'utf8') : ''
     const ran = existsSync(told) ? Object.fromEntries(readFileSync(told, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])) : null
-    resolve({ code, log, ran, left: readdirSync(temp).filter((entry) => entry !== 'Orivon-Setup.log'), seconds: (Date.now() - began) / 1000, asked: [...state.asked] })
+    resolve({ code, log, ran, left: [...readdirSync(temp).filter((entry) => entry !== 'Orivon-Setup.log'), ...abandoned()], seconds: (Date.now() - began) / 1000, asked: [...state.asked] })
   }))
-  return { child, ended }
+  return { id, ended }
 }
 const run = async (name, how) => await start(name, how).ended
 
@@ -85,9 +92,15 @@ function refused (result) {
 scenario('all is well: everything comes from the gateway', async (name) => {
   const result = await run(name, { args: ['/S', '/D=C:\\Some Folder\\Orivon'] })
   installed(result)
-  expect('asked', result.asked, [LISTS[0], AT_LIMO])
+  expect('asked', result.asked, [LISTS[0], LISTS[1], AT_LIMO])
   expect('current folder', result.ran.folder.toLowerCase(), homedir().toLowerCase())
   if (!result.ran.command.endsWith(`${NAME}" /S /D=C:\\Some Folder\\Orivon`)) throw new Error(`arguments: ${result.ran.command}`)
+})
+scenario('started as administrator: the download is in Windows\' own folder', async (name) => {
+  const result = await run(name, { elevated: true })
+  installed(result)
+  if (!result.ran.command.toLowerCase().includes('c:\\windows\\temp\\orivon-setup-')) throw new Error(result.ran.command)
+  expect('its folder is open to', result.ran.folderRights, 'O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
 })
 scenario('the gateway is down: everything comes from GitHub', async (name) => {
   state.down.add(LIMO)
@@ -172,6 +185,60 @@ scenario('the gateway crawls: GitHub takes over', async (name) => {
   installed(result)
   if (!result.log.includes('trying the next source')) throw new Error(result.log)
 })
+scenario('the gateway lags behind GitHub: the newer list is followed', async (name) => {
+  state.rules.set(LISTS[0], signed((text) => text.replaceAll('9.9.9', '9.9.8').replace(/^serial \d+$/m, 'serial 5')))
+  const result = await run(name)
+  installed(result)
+  if (!result.ran.command.includes(NAME)) throw new Error(result.ran.command)
+})
+scenario('a list that trickles is left', async (name) => {
+  state.rules.set(LISTS[0], file(list, { perSecond: 1 }))
+  const result = await run(name)
+  installed(result)
+  if (result.seconds > 100) throw new Error(`took ${result.seconds} s`)
+})
+scenario('a package that trickles is left', async (name) => {
+  state.rules.set(AT_LIMO, file(payload, { perSecond: 100 }))
+  const result = await run(name)
+  installed(result)
+  if (result.seconds > 90) throw new Error(`took ${result.seconds} s`)
+})
+scenario('a small page in place of the package costs nothing downloaded', async (name) => {
+  state.rules.set(AT_LIMO, file(payload, { breakAt: 15 * MB }))
+  let asked = 0
+  state.rules.set(BEHIND_GITHUB, (request, response) => (++asked < 3 ? page('<html>blocked by your organisation</html>') : file(payload))(request, response))
+  const result = await run(name)
+  installed(result)
+  if (!result.asked.at(-1).includes('bytes=') || !result.log.includes('something else than the package')) throw new Error(result.log)
+})
+scenario('the network goes away for half a minute in the middle', async (name) => {
+  state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
+  state.rules.set(AT_GITHUB, (request, response) => {
+    state.down.add(LIMO).add(GITHUB)
+    setTimeout(() => { healthy() }, 30_000)
+    response.destroy()
+  })
+  const result = await run(name)
+  installed(result)
+  if (!/downloading from \S+, at 1\d{7}/.test(result.log)) throw new Error(result.log)
+})
+scenario('the package is nowhere: it gives up soon', async (name) => {
+  state.rules.delete(AT_LIMO)
+  state.rules.delete(BEHIND_GITHUB)
+  const result = await run(name)
+  refused(result)
+  if (result.seconds > 60) throw new Error(`took ${result.seconds} s`)
+})
+scenario('the temporary folder is gone', async (name) => {
+  const gone = join(work, 'temp', 'gone')
+  const result = await run(name, { env: { TMP: gone, TEMP: gone } })
+  installed(result)
+  expect('files left in it', readdirSync(gone), ['Orivon-Setup.log'])
+})
+scenario('the temporary folder is on a drive that was taken out', async (name) => {
+  const result = await run(name, { env: { TMP: 'Q:\\temp', TEMP: 'Q:\\temp' } })
+  installed(result)
+})
 scenario('no internet at all', async (name) => {
   for (const host of [LIMO, GITHUB, SITE]) state.down.add(host)
   refused(await run(name))
@@ -181,13 +248,13 @@ scenario('no package for this Windows', async (name) => {
   refused(await run(name))
 })
 scenario('words a later list may add are skipped', async (name) => {
-  state.rules.set(LISTS[0], signed((text) => `colour blue\n${text.replace('from ', 'mood calm\nfrom ')}package Other.exe 1 ${'0'.repeat(64)}\nfor x64 1\nfor arm64 1\n`))
+  state.rules.set(LISTS[0], signed((text) => `colour blue\n${text.replace('\nfrom ', '\nmood calm\nfrom ')}package Other.exe 1 ${'0'.repeat(64)}\nfor x64 1\nfor arm64 1\nfrom https://${SITE}/other\nserial 999999999\n`))
   const result = await run(name)
   installed(result)
-  expect('asked', result.asked, [LISTS[0], AT_LIMO])
+  expect('asked', result.asked, [LISTS[0], LISTS[1], AT_LIMO])
 })
 scenario('arguments the list gives come before the person\'s', async (name) => {
-  state.rules.set(LISTS[0], signed((text) => text.replace('from ', 'arguments --from-setup\nfrom ')))
+  state.rules.set(LISTS[0], signed((text) => text.replace('\nfrom ', '\narguments --from-setup\nfrom ')))
   const result = await run(name)
   installed(result)
   if (!result.ran.command.endsWith('" --from-setup /S')) throw new Error(result.ran.command)
@@ -257,8 +324,8 @@ scenario('window: progress is shown, then the installer takes over', async (name
   state.rules.set(AT_LIMO, file(payload, { perSecond: 4 * MB }))
   const shown = start(name, { args: [] })
   await pause(4000)
-  const text = window(shown.child.pid, 'read')
-  window(shown.child.pid, 'picture', picture('progress'))
+  const text = window(await shown.id, 'read')
+  window(await shown.id, 'picture', picture('progress'))
   installed(await shown.ended)
   if (!/Downloading Orivon 9\.9\.9: \d+ of 26 MB/.test(text) || !text.includes('Installing Orivon')) throw new Error(text)
 })
@@ -266,7 +333,7 @@ scenario('window: Cancel stops at once and leaves nothing', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { silent: true }))
   const shown = start(name, { args: [] })
   await pause(4000)
-  const pressed = window(shown.child.pid, 'press', 'Cancel')
+  const pressed = window(await shown.id, 'press', 'Cancel')
   const at = Date.now()
   const result = await shown.ended
   expect('pressed', pressed.trim(), 'pressed')
@@ -278,10 +345,10 @@ scenario('window: with no internet it says so, and Try again works', async (name
   for (const host of [LIMO, GITHUB, SITE]) state.down.add(host)
   const shown = start(name, { args: [] })
   let text = ''
-  for (let i = 0; i < 40 && !text.includes('Orivon could not be found'); i++) { await pause(1000); text = window(shown.child.pid, 'read') }
-  window(shown.child.pid, 'picture', picture('no-internet'))
+  for (let i = 0; i < 40 && !text.includes('Orivon could not be found'); i++) { await pause(1000); text = window(await shown.id, 'read') }
+  window(await shown.id, 'picture', picture('no-internet'))
   healthy()
-  const pressed = window(shown.child.pid, 'press', 'Try again')
+  const pressed = window(await shown.id, 'press', 'Try again')
   installed(await shown.ended)
   if (!text.includes('Orivon could not be found')) throw new Error(text)
   expect('pressed', pressed.trim(), 'pressed')
@@ -294,15 +361,67 @@ scenario('window: Smart App Control on, the Store is offered', async (name) => {
   try {
     const shown = start(name, { args: [] })
     let text = ''
-    for (let i = 0; i < 20 && !text.includes('Microsoft Store on this computer'); i++) { await pause(1000); text = window(shown.child.pid, 'read') }
-    window(shown.child.pid, 'picture', picture('smart-app-control'))
-    window(shown.child.pid, 'press', 'Close')
+    for (let i = 0; i < 20 && !text.includes('Microsoft Store on this computer'); i++) { await pause(1000); text = window(await shown.id, 'read') }
+    window(await shown.id, 'picture', picture('smart-app-control'))
+    window(await shown.id, 'press', 'Close')
     const result = await shown.ended
     refused(result)
     if (!text.includes('Open the Microsoft Store')) throw new Error(text)
   } finally {
     if (before === null) execFileSync('reg', ['delete', policy, '/v', 'VerifiedAndReputablePolicyState', '/f'], { stdio: 'pipe' })
     else execFileSync('reg', ['add', policy, '/v', 'VerifiedAndReputablePolicyState', '/t', 'REG_DWORD', '/d', before, '/f'], { stdio: 'pipe' })
+  }
+})
+scenario('window: Try again goes on from what is there', async (name) => {
+  state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
+  state.rules.set(AT_GITHUB, page('gone', 410))
+  const shown = start(name, { args: [] })
+  setTimeout(() => state.rules.set(AT_LIMO, page('gone', 410)), 4000)
+  let text = ''
+  for (let i = 0; i < 80 && !text.includes('did not finish'); i++) { await pause(1000); text = window(await shown.id, 'read') }
+  healthy()
+  window(await shown.id, 'press', 'Try again')
+  const result = await shown.ended
+  installed(result)
+  if (!/at 1\d{7}/.test(result.log) || !text.includes('did not finish')) throw new Error(`${text}\n${result.log}`)
+})
+scenario('window: the list tells people something else than a package', async (name) => {
+  for (const at of LISTS) state.rules.set(at, signed((text) => `title Get the new setup program\n${text.replaceAll(/^for .*\n/gm, '').replace(/^otherwise .*$/m, 'otherwise This one has done its work.')}`))
+  const shown = start(name, { args: [] })
+  let text = ''
+  for (let i = 0; i < 20 && !text.includes('new setup program'); i++) { await pause(1000); text = window(await shown.id, 'read') }
+  window(await shown.id, 'press', 'Close')
+  refused(await shown.ended)
+  if (!text.includes('This one has done its work.') || !text.includes('Open the download page')) throw new Error(text)
+})
+scenario('a package that needs an administrator, for a person who is one', async (name) => {
+  const admin = Buffer.concat([readFileSync(options['admin-package']), randomBytes(MB)])
+  for (const at of LISTS) state.rules.set(at, file(Buffer.from(signSetupList(setupListBody(VERSION, describe(admin), REPO), key))))
+  state.rules.set(AT_LIMO, file(admin))
+  const told = 'C:\\setup-told.txt'
+  rmSync(told, { force: true })
+  const uac = 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System'
+  const before = /0x(\d+)/.exec(execFileSync('reg', ['query', uac, '/v', 'ConsentPromptBehaviorAdmin'], { encoding: 'utf8' }))[1]
+  execFileSync('reg', ['add', uac, '/v', 'ConsentPromptBehaviorAdmin', '/t', 'REG_DWORD', '/d', '0', '/f'], { stdio: 'pipe' })
+  try {
+    powershell('-Command', `$a = New-ScheduledTaskAction -Execute '${options.setup}' -Argument '/S'; $p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive -RunLevel Limited; Register-ScheduledTask setuptest -Action $a -Principal $p -Force | Out-Null; Start-ScheduledTask setuptest; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if ((Get-ScheduledTask setuptest).State -ne 'Running') { break } }; Write-Output (Get-ScheduledTaskInfo setuptest).LastTaskResult; Unregister-ScheduledTask setuptest -Confirm:$false`)
+    if (!existsSync(told)) throw new Error(`never started: ${readFileSync(join(process.env.TEMP, 'Orivon-Setup.log'), 'utf8')}`)
+  } finally {
+    execFileSync('reg', ['add', uac, '/v', 'ConsentPromptBehaviorAdmin', '/t', 'REG_DWORD', '/d', before, '/f'], { stdio: 'pipe' })
+  }
+})
+scenario('a company proxy that asks for the Windows account', async (name) => {
+  const settings = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
+  const proxy = await startProxy()
+  execFileSync('reg', ['add', settings, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', `127.0.0.1:${proxy.port}`, '/f'], { stdio: 'pipe' })
+  execFileSync('reg', ['add', settings, '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', '1', '/f'], { stdio: 'pipe' })
+  try {
+    state.down.add(LIMO)                 // so that the way leads over GitHub's redirect, and the proxy is asked again
+    installed(await run(name))
+    if (proxy.signedIn < 2) throw new Error(`signed in ${proxy.signedIn} times: ${proxy.seen.join(', ')}`)
+  } finally {
+    execFileSync('reg', ['add', settings, '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', '0', '/f'], { stdio: 'pipe' })
+    proxy.stop()
   }
 })
 scenario('window: a second start shows the first', async (name) => {

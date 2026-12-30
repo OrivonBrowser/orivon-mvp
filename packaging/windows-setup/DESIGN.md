@@ -44,15 +44,17 @@ the person. Steam's has kept its bytes for more than two years.
 
 - **Everything that may change is in the list**, and the list is believed for its signature, not for where it came from. A
   gateway, GitHub, a proxy or a new owner of a lapsed domain can keep a list back or serve an older genuine one, and
-  nothing else. An older Orivon then installed updates itself.
+  nothing else. An older one is followed only when GitHub cannot be asked, and the Orivon it installs updates itself.
 - **Two keys and four addresses**, because neither can be added later.
 - **A list of its own**, not `orivon-update.json`: that one is written for the browser, which can be updated.
 - **Certificates, proxies and TLS versions are Windows' own**, so they age with Windows and not with the program.
 - **32-bit code**, which runs on every Windows, on ARM as well, and so can say that Orivon does not run there.
 - **The window is a task dialog of Windows**: sharp, readable by a screen reader, usable by keyboard, with no code here.
 - **A slow gateway is left for GitHub** after 30 seconds under 100 KB a second, and the download goes on from the same byte. The
-  whole file is hashed at the end, so it does not matter who sent which part.
-- **Started as administrator, its folder is closed to the person's other programs**, which could otherwise put a DLL
+  whole file is hashed at the end, so it does not matter who sent which part. A lost connection is waited for, five minutes
+  from the last megabyte, and "Try again" goes on from what is there.
+- **English only**, as the browser is. Windows itself translates Cancel and Close.
+- **Started as administrator, its folder is Windows' own temporary one and closed to the person's other programs**, which could otherwise put a DLL
   beside the package. DLLs beside the setup program itself, in a full Downloads folder, are never looked at.
 
 ## Not covered

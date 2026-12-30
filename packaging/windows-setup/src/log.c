@@ -12,6 +12,7 @@ void log_open(void) {
   DWORD n = GetTempPathW(MAX_PATH + 1, path);
   tail[0] = 0;
   if (file != INVALID_HANDLE_VALUE || n == 0 || n > MAX_PATH) return;
+  CreateDirectoryW(path, NULL);
   wcscat_s(path, COUNT(path), L"Orivon-Setup.log");
   // Never through a link another program may have left there.
   file = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, NULL);

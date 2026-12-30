@@ -45,7 +45,10 @@ meaning.
 ```
 orivon-setup/1 <Ed25519 signature, 128 hex digits>
 version 0.3.0
-otherwise <what to tell a person whose Windows no package is for>
+serial 300000
+title <heading for a person whose Windows no package is for>
+otherwise <what to tell them>
+page <https page behind the button that offers more help>
 smart-app-control <https page offered where Smart App Control is on>
 package <file name>.exe <bytes> <SHA-256>
 for <x64|arm64|x86> <lowest Windows build>
@@ -54,7 +57,10 @@ from <https address>
 ```
 
 - The signature covers `orivon-setup/1`, a line feed and everything after the first line. At most 64 KB.
-- The first `package` with a `for` line naming this computer is taken; `for`, `arguments` and up to eight `from` lines
+- The gateway's list is compared with GitHub's, and the one with the higher `serial` is followed: a gateway that lags, or is made
+  to, does not hold anybody at an old release.
+- `title`, `otherwise` and `page` can say anything one day, a new setup program included: name no Windows in any `for` line.
+- Words that belong to no package may stand anywhere. The first `package` with a `for` line naming this computer is taken; `for`, `arguments` and up to eight `from` lines
   belong to the package above them. The `from` addresses are tried in order.
 - `smart-app-control` is left out once the package carries a certificate Windows trusts.
 

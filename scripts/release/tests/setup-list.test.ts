@@ -5,7 +5,7 @@ import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SETUP_LIST_NAME, SETUP_PROGRAM_NAME, SETUP_RELEASE_TAG, setupListBody, signSetupList, verifiedSetupList, windowsPackage } from '../setup-list.mjs'
+import { SETUP_LIST_NAME, SETUP_PROGRAM_NAME, SETUP_RELEASE_TAG, serialOf, setupListBody, signSetupList, verifiedSetupList, windowsPackage } from '../setup-list.mjs'
 
 const pair = (): { pem: string, privatePem: string } => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
@@ -21,7 +21,9 @@ describe('the words of the setup list', () => {
   it('are these for a release, and can never change', () => {
     expect(setupListBody('1.2.3', SAMPLE, 'OrivonBrowser/orivon-mvp')).toBe([
       'version 1.2.3',
+      'serial 100200300',
       'otherwise Orivon needs a 64-bit Windows: Windows 10 from version 1809, or Windows 11.',
+      'page https://www.orivonstack.com/',
       'smart-app-control https://apps.microsoft.com/detail/9MXV3FNMFBP4',
       `package Orivon-Setup-1.2.3-x64.exe 123456789 ${'ab'.repeat(32)}`,
       'for x64 17763',
@@ -31,6 +33,16 @@ describe('the words of the setup list', () => {
       ''
     ].join('\n'))
     expect(windowsPackage('1.2.3')).toBe(SAMPLE.name)
+  })
+
+  it('carry a number that rises with the version, and fits the program', () => {
+    const rising = ['0.2.9', '0.2.10', '0.3.0', '1.0.0', '1.0.1', '999.999.999'].map((version) => serialOf(version))
+    expect([...rising].sort((a, b) => a - b)).toEqual(rising)
+    expect(serialOf('0.2.9', 1)).toBeGreaterThan(serialOf('0.2.9'))
+    expect(serialOf('0.2.9', 99)).toBeLessThan(serialOf('0.2.10'))
+    expect(String(serialOf('999.999.999', 99)).length).toBeLessThanOrEqual(15)
+    expect(() => serialOf('1.2.3-beta')).toThrow()
+    expect(() => serialOf('1.2.1000')).toThrow()
   })
 })
 

@@ -6,7 +6,8 @@
 //   for x64 17763
 //   from https://latest.orivon.eth.limo/Orivon-Setup-0.3.0-x64.exe
 //
-// The signature covers "orivon-setup/1", a line feed and every byte after the first line. ../README.md lists the words.
+// The signature covers "orivon-setup/1", a line feed and every byte after the first line. ../README.md lists the words;
+// those that belong to no package may stand anywhere.
 #include "setup.h"
 #include <string.h>
 #include "keys.h"
@@ -118,14 +119,20 @@ BOOL list_read(const uint8_t *bytes, size_t length, const System *system, Releas
     // A word this program does not know is skipped: a later list may say more to other readers.
     if (is(key, key_length, "version")) {
       if (!copy(rest, rest_length, out->version, sizeof out->version)) return FALSE;
+    } else if (is(key, key_length, "serial")) {
+      if (!number(rest, rest_length, &out->serial)) return FALSE;
+    } else if (is(key, key_length, "title")) {
+      if (!copy(rest, rest_length, out->title, sizeof out->title)) return FALSE;
+    } else if (is(key, key_length, "page")) {
+      if (!copy_address(rest, rest_length, out->page)) return FALSE;
     } else if (is(key, key_length, "otherwise")) {
       if (!copy(rest, rest_length, out->otherwise, sizeof out->otherwise)) return FALSE;
     } else if (is(key, key_length, "smart-app-control")) {
       if (!copy_address(rest, rest_length, out->store)) return FALSE;
     } else if (is(key, key_length, "package")) {
-      if (chosen) break;
+      reading = !chosen;
+      if (chosen) continue;
       memset(&here, 0, sizeof here);
-      reading = TRUE;
       const char *a = word(&at, stop, &a_length), *b = word(&at, stop, &b_length), *c = word(&at, stop, &c_length);
       sound = copy_name(a, a_length, here.name) && number(b, b_length, &here.size) && here.size > 0 &&
               hex_bytes(c, c_length, here.sha256, 32);

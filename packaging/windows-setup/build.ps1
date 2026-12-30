@@ -20,7 +20,8 @@ $lines = @(
   "cl $common /W3 `"$vendor\monocypher.c`" `"$vendor\monocypher-ed25519.c`" || exit /b 1"
   "rc /nologo /fo setup.res `"$here\src\setup.rc`" || exit /b 1"
   # DEPENDENTLOADFLAG: a DLL lying beside the downloaded program is never loaded in place of Windows' own.
-  "link /nologo /Brepro /INCREMENTAL:NO /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS,6.01 /DYNAMICBASE /NXCOMPAT /guard:cf /DEPENDENTLOADFLAG:0x800 /MANIFEST:NO /OUT:setup.exe main.obj http.obj package.obj list.obj log.obj monocypher.obj monocypher-ed25519.obj setup.res kernel32.lib user32.lib winhttp.lib bcrypt.lib comctl32.lib shell32.lib ole32.lib advapi32.lib uuid.lib || exit /b 1"
+  # SWAPRUN: started from a stick or a share that is then taken away, the program goes on.
+  "link /nologo /Brepro /INCREMENTAL:NO /OPT:REF /OPT:ICF /SUBSYSTEM:WINDOWS,6.01 /DYNAMICBASE /NXCOMPAT /guard:cf /DEPENDENTLOADFLAG:0x800 /SWAPRUN:NET /SWAPRUN:CD /MANIFEST:NO /OUT:setup.exe main.obj http.obj package.obj list.obj log.obj monocypher.obj monocypher-ed25519.obj setup.res kernel32.lib user32.lib winhttp.lib bcrypt.lib comctl32.lib shell32.lib ole32.lib advapi32.lib uuid.lib || exit /b 1"
   'echo compiler %VCToolsVersion% sdk %WindowsSDKVersion%'
 )
 Set-Content "$work\build.cmd" $lines -Encoding ascii

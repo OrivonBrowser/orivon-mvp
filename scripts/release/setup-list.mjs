@@ -11,6 +11,14 @@ export const SETUP_PROGRAM_NAME = 'Orivon-Setup.exe'
 export const SETUP_RELEASE_TAG = 'windows-setup'
 const FORMAT = 'orivon-setup/1'
 const STORE_PAGE = 'https://apps.microsoft.com/detail/9MXV3FNMFBP4'
+const HELP_PAGE = 'https://www.orivonstack.com/'
+
+/** The number that tells the newer of two lists, from the version. `revision` (0 to 99) lifts one written again for the same version. */
+export function serialOf (version, revision = 0) {
+  const parts = version.split('.').map(Number)
+  if (parts.length !== 3 || parts.some((part) => !Number.isInteger(part) || part > 999) || revision > 99) throw new Error(`no serial for ${version}`)
+  return ((parts[0] * 1000 + parts[1]) * 1000 + parts[2]) * 100 + revision
+}
 
 /** The Windows package's own file name in a release. */
 export const windowsPackage = (version) => `Orivon-Setup-${version}-x64.exe`
@@ -19,7 +27,9 @@ export const windowsPackage = (version) => `Orivon-Setup-${version}-x64.exe`
 export function setupListBody (version, file, repo) {
   return [
     `version ${version}`,
+    `serial ${serialOf(version)}`,
     'otherwise Orivon needs a 64-bit Windows: Windows 10 from version 1809, or Windows 11.',
+    `page ${HELP_PAGE}`,
     // While the package carries no certificate, Smart App Control stops it and lets the Store's in.
     `smart-app-control ${STORE_PAGE}`,
     `package ${file.name} ${file.size} ${file.sha256}`,

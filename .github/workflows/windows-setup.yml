@@ -50,7 +50,7 @@ jobs:
           ./packaging/windows-setup/build.ps1 -Out built/setup-test.exe -TestKeys (Resolve-Path keys).Path
           Copy-Item keys/first.pem, keys/spare.pem built/
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\tests\package.c user32.lib"
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\tests\package.c advapi32.lib && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package-admin.exe packaging\windows-setup\tests\package.c advapi32.lib /link /MANIFEST:EMBED `"/MANIFESTUAC:level='requireAdministrator' uiAccess='false'`" && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\start-as.exe packaging\windows-setup\tests\start-as.c"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # A newer compiler on the runner makes other bytes from the same source: said, not failed. The committed file stays.
@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH += ';C:\Program Files\Git\usr\bin'
-          node packaging/windows-setup/tests/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out"
+          node packaging/windows-setup/tests/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --admin-package "$PWD\built\package-admin.exe" --starter "$PWD\built\start-as.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

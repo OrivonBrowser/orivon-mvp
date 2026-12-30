@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define TITLE L"Orivon Setup"
-#define HOME_PAGE L"https://orivonstack.com/"
+#define DOWNLOAD_PAGE "https://github.com/OrivonBrowser/orivon-mvp/releases/latest"   // when no list names another
 
 // Where the signed list is, in the order asked. These four addresses can never change: ../README.md section The addresses.
 static const char *const LISTS[] = {
@@ -18,6 +18,7 @@ static const char *const LISTS[] = {
 };
 
 enum { BUTTON_AGAIN = 101, BUTTON_PAGE, BUTTON_STORE, BUTTON_HERE, EXIT_FAILED = 2, EXIT_CANCELLED = 1 };
+enum { GATEWAY = 0, FIRST_OF_GITHUB = 1, LAST_OF_GITHUB = 2 };   // places in LISTS
 
 Progress g_progress;
 
@@ -56,18 +57,33 @@ static BOOL smart_app_control_on(void) {
                       RRF_RT_REG_DWORD, NULL, &state, &size) == ERROR_SUCCESS && state == 1;
 }
 
-static BOOL find_release(const System *system, Release *release) {
+static GetResult read_list(size_t which, BOOL briefly, const System *system, Release *release) {
   static uint8_t bytes[MAX_LIST_BYTES];
   size_t length;
+  GetResult result = http_get_small(LISTS[which], briefly, bytes, sizeof bytes, &length);
+  if (result != GET_ENDED) return result;
+  if (!list_read(bytes, length, system, release)) { log_line("%s: not a list Orivon signed", LISTS[which]); return GET_REFUSED; }
+  log_line("%s: Orivon %s, list %llu", LISTS[which], release->version, (unsigned long long)release->serial);
+  return GET_ENDED;
+}
+
+static BOOL find_release(const System *system, Release *release) {
+  static Release other;
+  ULONGLONG started = GetTickCount64();
   for (int round = 0; round < 2; round++) {
+    // Where every address is met with silence, a second round is only a longer wait.
+    if (round > 0 && GetTickCount64() - started > 45000) break;
+    if (round > 0) http_newer();
     for (size_t i = 0; i < COUNT(LISTS); i++) {
       if (g_progress.cancelled) return FALSE;
-      if (!http_get_small(LISTS[i], bytes, sizeof bytes, &length)) continue;
-      if (list_read(bytes, length, system, release)) {
-        log_line("%s: Orivon %s", LISTS[i], release->version);
-        return TRUE;
+      if (read_list(i, FALSE, system, release) != GET_ENDED) continue;
+      // The gateway may lag behind, or be made to: GitHub is asked too, briefly, and the newer list is the one to follow.
+      for (size_t j = FIRST_OF_GITHUB; i == GATEWAY && j <= LAST_OF_GITHUB; j++) {
+        GetResult second = read_list(j, TRUE, system, &other);
+        if (second == GET_ENDED && other.serial > release->serial) *release = other;
+        if (second != GET_REFUSED) break;
       }
-      log_line("%s: not a list Orivon signed", LISTS[i]);
+      return !g_progress.cancelled;
     }
     for (int wait = 0; wait < 8 && !g_progress.cancelled; wait++) Sleep(250);
   }
@@ -77,6 +93,7 @@ static BOOL find_release(const System *system, Release *release) {
 static Outcome do_job(Job *job) {
   System system = this_system();
   log_line("Orivon Setup 1 on Windows build %lu, %s", system.build, system.machine);
+  if (!http_open(system.build)) return OUTCOME_NOT_STARTED;
   if (!find_release(&system, &job->release)) return g_progress.cancelled ? OUTCOME_CANCELLED : OUTCOME_NO_LIST;
   EnterCriticalSection(&g_progress.lock);
   strcpy_s(g_progress.version, sizeof g_progress.version, job->release.version);
@@ -93,10 +110,14 @@ static Outcome do_job(Job *job) {
 
 static DWORD WINAPI worker(void *parameter) {
   Job *job = parameter;
-  job->outcome = OUTCOME_NOT_STARTED;
-  if (http_open()) job->outcome = do_job(job);
+  HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+  SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);   // a computer left alone does not sleep through the download
+  job->outcome = do_job(job);
   http_close();
-  if (job->outcome != OUTCOME_STARTED) package_clean();
+  // What a download that broke off has got stays for "Try again".
+  if (job->outcome != OUTCOME_STARTED && job->outcome != OUTCOME_NO_DOWNLOAD && job->outcome != OUTCOME_NO_LIST) package_clean();
+  SetThreadExecutionState(ES_CONTINUOUS);
+  if (SUCCEEDED(com)) CoUninitialize();
   return 0;
 }
 
@@ -109,6 +130,9 @@ static void stage_text(wchar_t *out, size_t chars) {
   switch (g_progress.stage) {
     case STAGE_DOWNLOADING:
       swprintf_s(out, chars, L"Downloading Orivon %hs: %llu of %llu MB", version, done / 1000000, (total + 999999) / 1000000);
+      break;
+    case STAGE_WAITING:
+      swprintf_s(out, chars, L"Waiting for the internet connection: %llu of %llu MB so far", done / 1000000, (total + 999999) / 1000000);
       break;
     case STAGE_CHECKING: wcscpy_s(out, chars, L"Checking the download..."); break;
     case STAGE_STARTING: wcscpy_s(out, chars, L"Starting the installer..."); break;
@@ -128,17 +152,20 @@ static HRESULT CALLBACK on_window(HWND window, UINT message, WPARAM wide, LPARAM
     return S_FALSE;                      // the timer closes the window once the worker has ended
   }
   if (message != TDN_TIMER && message != TDN_CREATED) return S_OK;
-  if (message == TDN_CREATED) SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
+  if (message == TDN_CREATED) {
+    g_progress.window = window;
+    SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
+  }
   LONG stage = g_progress.stage;
   if (stage != shown->stage) {
-    BOOL measured = stage == STAGE_DOWNLOADING;
+    BOOL measured = stage == STAGE_DOWNLOADING || stage == STAGE_WAITING;
     SendMessageW(window, TDM_SET_MARQUEE_PROGRESS_BAR, !measured, 0);
     if (!measured) SendMessageW(window, TDM_SET_PROGRESS_BAR_MARQUEE, TRUE, 0);
     else SendMessageW(window, TDM_SET_PROGRESS_BAR_RANGE, 0, MAKELPARAM(0, 1000));
     SendMessageW(window, TDM_ENABLE_BUTTON, IDCANCEL, stage != STAGE_STARTING);
     shown->stage = stage;
   }
-  if (stage == STAGE_DOWNLOADING && g_progress.total > 0) {
+  if ((stage == STAGE_DOWNLOADING || stage == STAGE_WAITING) && g_progress.total > 0) {
     SendMessageW(window, TDM_SET_PROGRESS_BAR_POS, (WPARAM)(g_progress.done * 1000 / g_progress.total), 0);
   }
   stage_text(text, COUNT(text));
@@ -175,12 +202,13 @@ static void show_progress(HANDLE thread) {
   // Without a window the work still ends: a person who started the program gets Orivon either way.
   if (FAILED(TaskDialogIndirect(&config, NULL, NULL, NULL))) log_line("no window can be shown");
   WaitForSingleObject(thread, INFINITE);
+  g_progress.window = NULL;
 }
 
 // Says what went wrong. TRUE: try again.
 static BOOL show_problem(Job *job) {
   const wchar_t *head, *body;
-  wchar_t text[MAX_TEXT + 64], details[4600], store[MAX_URL];
+  wchar_t text[MAX_TEXT + 64], title[MAX_TITLE], details[4600], address[MAX_URL];
   TASKDIALOG_BUTTON buttons[3];
   UINT count = 0;
   int pressed = 0;
@@ -189,7 +217,7 @@ static BOOL show_problem(Job *job) {
     case OUTCOME_NO_LIST:
       head = L"Orivon could not be found";
       body = L"This computer could not reach the addresses Orivon is downloaded from, or something else answered in their place. "
-             L"Check the internet connection and try again.";
+             L"Check the internet connection and the date and time of this computer, then try again.";
       break;
     case OUTCOME_NO_DOWNLOAD:
       head = L"The download did not finish";
@@ -203,6 +231,7 @@ static BOOL show_problem(Job *job) {
       break;
     case OUTCOME_NOT_FOR_THIS_SYSTEM:
       head = L"Orivon does not run on this Windows";
+      if (job->release.title[0] && MultiByteToWideChar(CP_UTF8, 0, job->release.title, -1, title, COUNT(title))) head = title;
       if (!job->release.otherwise[0] || !MultiByteToWideChar(CP_UTF8, 0, job->release.otherwise, -1, text, COUNT(text))) {
         wcscpy_s(text, COUNT(text), L"Orivon needs a newer or a 64-bit Windows.");
       }
@@ -230,7 +259,7 @@ static BOOL show_problem(Job *job) {
   if (offer_store) buttons[count++] = (TASKDIALOG_BUTTON){ BUTTON_STORE, L"Open the &Microsoft Store" };
   if (again) buttons[count++] = (TASKDIALOG_BUTTON){ BUTTON_AGAIN, L"&Try again" };
   if (job->outcome == OUTCOME_SMART_APP_CONTROL) buttons[count++] = (TASKDIALOG_BUTTON){ BUTTON_HERE, L"Try &here anyway" };
-  else if (!offer_store) buttons[count++] = (TASKDIALOG_BUTTON){ BUTTON_PAGE, L"Open the Orivon &website" };
+  else if (!offer_store) buttons[count++] = (TASKDIALOG_BUTTON){ BUTTON_PAGE, L"Open the download &page" };
   log_tail(details, COUNT(details));
 
   TASKDIALOGCONFIG config = window_config();
@@ -242,9 +271,9 @@ static BOOL show_problem(Job *job) {
   config.cButtons = count;
   config.pszExpandedInformation = details;
   if (FAILED(TaskDialogIndirect(&config, &pressed, NULL, NULL))) return FALSE;
-  if (pressed == BUTTON_PAGE) ShellExecuteW(NULL, L"open", HOME_PAGE, NULL, NULL, SW_SHOWNORMAL);
-  if (pressed == BUTTON_STORE && MultiByteToWideChar(CP_UTF8, 0, job->release.store, -1, store, COUNT(store))) {
-    ShellExecuteW(NULL, L"open", store, NULL, NULL, SW_SHOWNORMAL);
+  const char *open = pressed == BUTTON_STORE ? job->release.store : job->release.page[0] ? job->release.page : DOWNLOAD_PAGE;
+  if ((pressed == BUTTON_PAGE || pressed == BUTTON_STORE) && MultiByteToWideChar(CP_UTF8, 0, open, -1, address, COUNT(address))) {
+    ShellExecuteW(NULL, L"open", address, NULL, NULL, SW_SHOWNORMAL);
   }
   if (pressed == BUTTON_HERE) job->past_smart_app_control = TRUE;
   return pressed == BUTTON_AGAIN || pressed == BUTTON_HERE;
@@ -296,7 +325,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, wchar_t *line, int s
     if (job.outcome == OUTCOME_STARTED || job.outcome == OUTCOME_CANCELLED || silent) break;
     if (!show_problem(&job)) break;
   }
-  if (only) CloseHandle(only);
   if (job.outcome == OUTCOME_CANCELLED) code = EXIT_CANCELLED;
   if (job.outcome == OUTCOME_STARTED) {
     code = 0;
@@ -306,7 +334,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, wchar_t *line, int s
       CloseHandle(job.process);
     }
     log_line("the installer ended with %lu", code);
-    package_clean();
   }
+  package_clean();
+  if (only) CloseHandle(only);
   return (int)code;
 }
