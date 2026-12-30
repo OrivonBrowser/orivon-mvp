@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- **Graphics**: pages keep WebGL and WebGPU after the graphics process was lost several times, where the third loss took them from every site until Orivon was started again and the sixth ended Orivon. Losses that come five in a minute, or twenty in an hour, still end in drawing without the graphics card.
+
 ### Changed for apps
 
 - **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.

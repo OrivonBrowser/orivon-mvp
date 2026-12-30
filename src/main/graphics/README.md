@@ -1,4 +1,4 @@
-# `src/main/graphics/`: WebGPU on an X11 session
+# `src/main/graphics/`: WebGPU on an X11 session, and the losses of the graphics process
 
 **What lives here.** The opt-in setting `graphics.webgpuOnX11` and what it does to this process: whether it
 applies, the switches it sets before Chromium reads them, the guard that turns it off after a bad run, and what Settings
@@ -10,9 +10,11 @@ may ask about it. A website's question for WebGPU (`../site-settings/webgpu-ask.
 
 **Owner stream.** `shell`.
 
-**Electron dependence.** Pure: `x11-vulkan.ts` (the rules and the guard's decisions), `guard-file.ts` (plain `fs`) and `graphics-domain.ts`. Tied to Electron: `x11-vulkan-runner.ts`.
+**Electron dependence.** Pure: `x11-vulkan.ts` (the rules and the guard's decisions), `guard-file.ts` (plain `fs`), `gpu-loss-limit.ts` and `graphics-domain.ts`. Tied to Electron: `x11-vulkan-runner.ts`.
 
 ## Design notes
+
+**Chromium's limit on losses of the graphics process is lifted once the first window has painted ([`gpu-loss-limit.ts`](gpu-loss-limit.ts)).** After three losses within an hour Chromium draws without the graphics card, takes WebGL and WebGPU from every page until the browser starts again, and three losses later ends the browser. A driver's reset, or a game that crashes the process each time it is opened, then costs every other site its pictures. Chromium reads `--disable-gpu-process-crash-limit` at each loss, so `../index.ts` sets it when the window paints, not before: a driver that cannot draw at all still ends in Chromium's drawing without the card. It is taken away for the rest of the run at the fifth loss in a minute or the twentieth in an hour. That bounds what a site can do with it: a page that crashes the process in a loop makes every window flicker for a minute at most before Chromium falls back as it always did, and a page that tries an attack on the process again and again has twenty tries in an hour where it had three. Chromium's own block of a page that was open through a second loss is left as it is (`--disable-domain-blocking-for-3d-apis` is not set): that page gets no WebGL until the person loads it again, and other sites keep theirs.
 
 **The switches are `--use-angle=vulkan` and `Vulkan,VulkanFromANGLE`, because that is the smallest set that kept everything working.** Chromium 152 gives a page no WebGPU adapter on X11 for any graphics card (it sets the bridge from GL to Vulkan only under Ozone Wayland). With these switches the page gets an adapter and WebGL, painting and both VP9 and H.264 video still work, on a standalone Xwayland and under xvfb. Without `VulkanFromANGLE` WebGL is lost; without `Vulkan` there is no adapter. The set is added to `--enable-features` the way [`../privacy/gpc-switch.ts`](../privacy/gpc-switch.ts) adds its feature: Playwright's Electron launcher replaces a feature list given on the command line, so a test can reach the setting only through the profile's `settings.json`.
 

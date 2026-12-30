@@ -98,6 +98,7 @@ import { decideDefaultProfile, startsFromDefaultProfile } from './default-profil
 import { setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { createGpuLossLimit } from './graphics/gpu-loss-limit.js'
 import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { recordFatal } from './startup/record-fatal.js'
@@ -123,6 +124,10 @@ for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 
 // Always: a page's dns-prefetch hint would resolve a name here that a proxy or tunnel resolves far away (privacy/dns-prefetch-switch.ts).
 disableDnsPrefetching(app.commandLine)
+
+// One site's program that loses the graphics process again and again must not take WebGL from every page (graphics/gpu-loss-limit.ts).
+const gpuLosses = createGpuLossLimit(app.commandLine)
+app.on('child-process-gone', (_event, details) => { gpuLosses.ended(details.type, details.reason) })
 
 // Subsystems register in subsystems.ts (the append point), never here.
 
@@ -401,7 +406,7 @@ export function boot (runtime: Runtime): void {
       markStartup('firstWindowStart')
       // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
       // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: x11VulkanWindowPainted })
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: () => { x11VulkanWindowPainted(); gpuLosses.painted() } })
       // A window closed before it showed still has its wiring.
       window.once('closed', () => { afterWindow.start() })
       markStartup('firstWindowCreated')
