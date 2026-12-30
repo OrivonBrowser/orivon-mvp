@@ -604,7 +604,6 @@
   "test/sites/e2e-screen-share-gate.test.ts": 100,
   "test/sites/e2e-screen-share.test.ts": 24,
   "test/sites/e2e-session-storage-return.test.ts": 3,
-  "test/sites/e2e-sign-in-identity.test.ts": 5,
   "test/sites/e2e-site-asks.test.ts": 64,
   "test/sites/e2e-site-data.test.ts": 12,
   "test/sites/e2e-site-info-load-from.test.ts": 16,

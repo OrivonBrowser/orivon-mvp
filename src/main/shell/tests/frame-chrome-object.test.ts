@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 describe('giveFramesChromeObject', () => {
-  it.each(['https://player.test/embed/1', 'http://127.0.0.1:8080/frame', 'about:srcdoc', 'blob:https://a.test/1', 'data:text/html,x'])('gives a frame at %s the members when its document commits', (url) => {
+  it.each(['https://player.test/embed/1', 'http://127.0.0.1:8080/frame', 'about:srcdoc', 'blob:https://a.test/1', 'data:text/html,x', 'https://accounts.google.com/signin'])('gives a frame at %s the members when its document commits', (url) => {
     commit(url)
     expect(frames.run.map((one) => one.id)).toEqual(['7/3'])
     expect(frames.run[0]?.script).toMatch(/^\(function installChromeObject ?\(\)[\s\S]*\)\(\)$/)
@@ -35,7 +35,7 @@ describe('giveFramesChromeObject', () => {
     expect(frames.run).toEqual([])
   })
 
-  it.each(['chrome-extension://abcdef/panel.html', 'orivon://settings/', 'https://accounts.google.com/signin', 'https://accounts.youtube.com/x', 'not an address'])('leaves a frame at %s as it is', (url) => {
+  it.each(['chrome-extension://abcdef/panel.html', 'orivon://settings/', 'not an address'])('leaves a frame at %s as it is', (url) => {
     commit(url)
     expect(frames.run).toEqual([])
   })

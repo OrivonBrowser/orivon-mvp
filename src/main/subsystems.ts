@@ -31,7 +31,6 @@ import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
 import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
 import { foundDomainsSubsystem } from './route/tunnel-domains-subsystem.js'
 import { pendingSeedSubsystem } from './preinstalled/pending-seed.js'
-import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
 import { foundDiscoverySubsystem } from './route/found-discovery-subsystem.js'
@@ -104,7 +103,6 @@ export const subsystems: Subsystem[] = [
   verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads ctx.integrations; reads ctx.broker only when a port is chosen, for the ports each integration listens on (a registry or broker not up holds none), and never ctx.loader.
   verifierNetworkServiceSubsystem, // sends the certificate check and a restart of the verifier host again when Chromium's network service restarts -> src/main/verifier/network-service-reapply.ts. Reads neither ctx.broker nor ctx.loader.
   nameOutcomeSubsystem, // gives the fronts the verifier host's answer for a name once the verifier is up -> src/main/verifier/name-outcome-subsystem.ts. Reads neither ctx.broker nor ctx.loader -- must stay below verifierSubsystem and above routeSubsystem, whose fronts ask.
-  signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
   // The domains a proxy or a tunnel integration is found to resolve, recorded from the pages a tab on it loads -> src/main/route/. Reads ctx.routes AND the record foundDomainsSubsystem opens -- must stay below both. Reads neither ctx.broker nor ctx.loader.

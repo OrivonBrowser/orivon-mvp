@@ -268,14 +268,17 @@ exempts: the opener link is exactly what must not survive here. The same cut app
 
 **[`leave-page-prompt.ts`](leave-page-prompt.ts) (closing: [`closing/`](closing/README.md)) and [`frame-chrome-object.ts`](frame-chrome-object.ts) (a frame's `chrome`):** [`DESIGN.md`](DESIGN.md).
 
-**[`user-agent.ts`](user-agent.ts): the string, not the brand list.** `navigator.userAgentData`
-lists Chromium rather than Google Chrome, and Electron has no API to change it. Google's sign-in
-hosts (`accounts.google.com`, `accounts.youtube.com`) reject that, so on those two hosts alone the
-browser presents as Firefox, which has no `navigator.userAgentData` and sends no `Sec-CH-UA*`
-headers: [`sign-in-identity-headers.ts`](sign-in-identity-headers.ts) rewrites the request headers,
-[`sign-in-identity-tab.ts`](sign-in-identity-tab.ts) swaps `navigator.userAgent`, and
-`../../preload/sign-in-identity.ts` deletes `navigator.userAgentData` at document start. The
-preload runs in a tab's main frame only, so a sign-in page in another site's iframe keeps it.
+**[`user-agent.ts`](user-agent.ts): one identity, told to every host.** A tab says it is the Chromium it runs on: the string
+here, and the brand list Electron gives `navigator.userAgentData` and `Sec-CH-UA`, which names Chromium and not Google Chrome.
+No host is told anything else. A sign-in page compares what a browser says with what it is, and Google's
+(`accounts.google.com`, `accounts.youtube.com`) refuses one whose parts disagree ("This browser or app may not be secure"):
+measured in Electron 44, it takes Chromium's own identity as long as `window.chrome` has the members Chromium gives every
+page ([`frame-chrome-object.ts`](frame-chrome-object.ts)), and refuses the same browser without them, or presented as Firefox, a
+current version included. An identity borrowed for one host also ages, and has the person's session renewed by one browser and
+used by another. So a refusal is mended by finding what a page or a request shows here that Chromium shows otherwise, on every
+host, and never by a string for the host that refuses. To ask Google, open its sign-in page in an Orivon nothing drives and give
+an address nobody has: "Couldn't find this account" means the browser was taken. A browser driven by Playwright is refused whatever
+it says it is, so no spec can ask; [`e2e-one-identity.test.ts`](../../../test/page/e2e-one-identity.test.ts) holds the rule.
 
 **[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
 `pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address
