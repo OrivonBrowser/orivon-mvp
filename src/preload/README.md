@@ -23,12 +23,12 @@ change here that breaks one fails a test that names it. A new or changed capabil
 ([README](../../test/app-behaviours/README.md)); CI fails a capability kind that has no line in the catalogue's coverage table.
 
 **What it depends on.** `electron` (via `require`: these are CommonJS),
-[`src/contracts/`](../contracts/) for types, the version of the telemetry notice in [`src/telemetry/consent.ts`](../telemetry/consent.ts) (pure), and, from `expose-shim-globals.ts` only,
+[`src/contracts/`](../contracts/) for types, `NOTICE_VERSION` of `src/telemetry/consent.ts`, and, from `expose-shim-globals.ts` only,
 `orivon-shim/globals.js`: the one shim file with no `electron` import and no
 free identifier, so it can run in a preload and go to `contextBridge.executeInMainWorld`
 unchanged (A151). `child-host.ts` imports `orivon-shim/worker/host.js`
-(ADR-0046): the one other shim file this directory reaches into, since the host runs that
-logic itself rather than exposing anything to a main world. A preload may also import one renderer file, as text: [`../renderer/pages/shared/web3-marks.css`](../renderer/pages/shared/web3-marks.css)`?raw`, to draw a Web3 mark in a document of its own.
+(ADR-0046), the one other shim file used here, since the host runs that
+logic itself. A preload may also import one renderer file, as text: [`../renderer/pages/shared/web3-marks.css`](../renderer/pages/shared/web3-marks.css)`?raw`, to draw a Web3 mark in a document of its own.
 
 **What it must never import.** [`src/broker/`](../broker/): a preload runs in the renderer
 process, where broker logic would fail or, worse, appear to work. Nothing under `src/main/`,

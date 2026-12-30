@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
 import type { CodeGrantAnswer, CodeGrantCaller, CodeGrantPlan, PlanCode } from '../../../broker/use-contracts.js'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
-import type { Capabilities, CapabilityKind, Manifest } from '../../../contracts/index.js'
+import type { Capabilities, CapabilityKind, Grant, Manifest } from '../../../contracts/index.js'
 import type { CodeGrantShow } from '../code-grant-request.js'
 import { GivenRecord } from '../given-record.js'
 import { createGivenSites } from '../given-sites.js'
@@ -25,21 +25,27 @@ const planOf = (origin: string, ...codes: PlanCode[]): CodeGrantPlan => ({ origi
 interface Setup {
   readonly given: GivenSites
   readonly held: Array<{ code: string, group: string }>
+  readonly capabilities: Set<string>
   /** What the broker says once `held` has changed. */
-  readonly changed: () => void
+  readonly changed: (scope?: 'capability' | 'code') => void
   readonly named: ReturnType<typeof vi.fn<(origin: string, tab: number | undefined) => Promise<boolean>>>
   readonly declines: Set<string>
 }
 
-function setup (options: { held?: Array<{ code: string, group: string }>, manifest?: Manifest } = {}): Setup {
+function setup (options: { held?: Array<{ code: string, group: string }>, saved?: readonly string[], manifest?: Manifest } = {}): Setup {
   const held = options.held ?? []
   const listeners: Array<(origin: string, scope?: 'capability' | 'code') => void> = []
   const named = vi.fn<(origin: string, tab: number | undefined) => Promise<boolean>>(async () => true)
   const declines = new Set<string>()
+  const capabilities = new Set<string>()
   const given = createGivenSites({
     sites: new Map([[SITE, { capabilities: LISTED, standards: { IPFS_0_3: ['read'], LLM_0_1: ['respond'] } }]]),
     broker: {
-      app: { manifest: async () => options.manifest ?? manifestWith(LISTED) },
+      app: {
+        manifest: async () => options.manifest ?? manifestWith(LISTED),
+        grants: async (origin) => (origin === SITE ? [...capabilities].map((capability) => ({ capability })) : []) as unknown as readonly Grant[],
+        persistedAppsSync: () => [{ origin: SITE, appName: undefined, pickedPaths: {}, grants: Object.fromEntries((options.saved ?? []).map((kind) => [kind, { patterns: [], grantedAt: 1 }])) }]
+      },
       use: { granted: (origin) => (origin === SITE ? held : []) as unknown as readonly CodeGrant[] },
       onGrantsChanged: (listener) => { listeners.push(listener); return () => {} }
     },
@@ -47,7 +53,7 @@ function setup (options: { held?: Array<{ code: string, group: string }>, manife
     named,
     refused: (origin) => declines.has(origin)
   })
-  return { given, held, changed: () => { for (const listener of listeners) listener(SITE, 'code') }, named, declines }
+  return { given, held, capabilities, changed: (scope = 'code') => { for (const listener of listeners) listener(SITE, scope) }, named, declines }
 }
 
 const ALL_ON: CodeGrantAnswer = { decision: 'remembered', groups: [] }
@@ -94,6 +100,56 @@ describe('the first question of a site', () => {
     named.mockResolvedValue(true)
     await given.install(ask)(OTHER, manifestWith(LISTED), KINDS, caller)
     expect(ask).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a refusal of the whole site', () => {
+  const none = vi.fn<InstallConsentPrompt>(async () => [])
+
+  it('is the person\'s answer from then on: "Ask again" draws the question, whether they refused it here or before the site was listed', async () => {
+    const here = setup()
+    here.named.mockResolvedValueOnce(false)
+    await here.given.install(none)(SITE, manifestWith(LISTED), KINDS, caller)
+    const before = setup()
+    before.declines.add(SITE)
+    before.given.noteRefusals()
+    before.declines.clear()
+    for (const { given } of [here, before]) {
+      const ask = vi.fn<InstallConsentPrompt>(async () => null)
+      await given.install(ask)(SITE, manifestWith(LISTED), KINDS, caller)
+      expect(ask).toHaveBeenCalledOnce()
+      given.reset(SITE)
+      await given.install(ask)(SITE, manifestWith(LISTED), KINDS, caller)
+      expect(ask).toHaveBeenCalledOnce()
+    }
+  })
+
+  it('is not a dismissal, nor an answer that let the site in for less', async () => {
+    for (const answer of [null, ['id'] as const]) {
+      const { given, named } = setup()
+      named.mockResolvedValueOnce(false)
+      await given.install(async () => answer)(SITE, manifestWith(LISTED), KINDS, caller)
+      const ask = vi.fn<InstallConsentPrompt>()
+      await given.install(ask)(SITE, manifestWith(LISTED), KINDS, caller)
+      expect(ask).not.toHaveBeenCalled()
+    }
+  })
+})
+
+describe('a capability the site held and holds no more', () => {
+  it.each(['held in this run', 'held when the browser started'])('is the person\'s to give, at every question, though nothing recorded a refusal: %s', async (when) => {
+    const now = setup(when === 'held in this run' ? {} : { saved: ['id'] })
+    if (when === 'held in this run') {
+      now.capabilities.add('id')
+      now.changed('capability')
+      await vi.waitFor(async () => { now.capabilities.clear(); expect(await now.given.request(async () => 'denied')(SITE, 'id', [], caller)).toBe('denied') })
+    }
+    expect(await now.given.request(async () => 'denied')(SITE, 'id', [], caller)).toBe('denied')
+    expect(await now.given.request(async () => 'denied')(SITE, 'trust.score', [], caller)).toBe(true)
+    expect(await now.given.update(async () => false)(SITE, manifestWith(LISTED), { id: [] }, caller)).toBe(false)
+    const ask = vi.fn<InstallConsentPrompt>(async () => null)
+    await now.given.install(ask)(SITE, manifestWith(LISTED), KINDS, caller)
+    expect(ask).toHaveBeenCalledOnce()
   })
 })
 

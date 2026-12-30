@@ -152,7 +152,7 @@ Nobody but us. There is no processor and no analytics company. The server is our
 rows are in a database on that server. Telemetry data never leaves the EU (a bug report you send
 can: see [Bug reports you send](#bug-reports-you-send)). If that changes this notice changes
 first, and the version number above goes up, so your earlier consent stops counting until you
-turn telemetry on again. The server's source code is not published; this notice is the description of what it
+answer again. The server's source code is not published; this notice is the description of what it
 stores and for how long.
 
 ## Your rights
@@ -337,8 +337,8 @@ browser, which is stricter, because it is always your explicit answer.
 
 ## Changes
 
-When a telemetry message changes or a new one is added, the notice version at the top goes up. A
-consent given under an earlier version stops counting: nothing is sent until you turn telemetry
-on again in Settings. A bug report is not under that consent: you give it for each report, with
+When a telemetry message changes, or something is added, the notice version at the top goes up and you are asked again. If a message
+comes to hold more, a consent given under an earlier version stops counting: nothing is sent until you answer. If what is added is
+apart from the messages, your earlier consent goes on for them, and only what was added waits for your answer. A bug report is not under that consent: you give it for each report, with
 the whole report in front of you, so a change to what a report holds is written here and shown
 in the form, without the version going up.

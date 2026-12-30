@@ -166,7 +166,7 @@ su `telemetry.orivonstack.com`, su un server virtuale preso in affitto da OVH SA
 in Francia. Le righe stanno in un database su quel server. I dati di telemetria non escono mai dall'UE (una segnalazione di problemi che invii può uscirne:
 vedi [Le segnalazioni di problemi che invii](#le-segnalazioni-di-problemi-che-invii)). Se cambia,
 cambia prima questa informativa e il numero di versione in alto aumenta: il consenso dato prima
-smette di valere finché non la riattivi nelle Impostazioni. Il codice sorgente del server non è pubblicato;
+smette di valere finché non rispondi di nuovo. Il codice sorgente del server non è pubblicato;
 questa informativa è la descrizione di ciò che conserva e per quanto tempo.
 
 ## I tuoi diritti
@@ -333,8 +333,8 @@ rigorosa, perché è sempre la tua risposta esplicita.
 
 ## Modifiche
 
-Quando un messaggio della telemetria cambia o ne viene aggiunto uno, il numero di versione in alto
-aumenta. Un consenso dato con una versione precedente smette di valere: non si invia nulla finché
-non riattivi la telemetria nelle Impostazioni. Una segnalazione di problemi non dipende da quel
+Quando un messaggio della telemetria cambia, o si aggiunge qualcosa, il numero di versione in alto
+aumenta e ti viene chiesto di nuovo. Se un messaggio arriva a contenere di più, un consenso dato con una versione precedente smette di valere: non si invia
+nulla finché non rispondi. Se ciò che si aggiunge è separato dai messaggi, per quelli il consenso di prima continua, e solo ciò che è stato aggiunto aspetta la tua risposta. Una segnalazione di problemi non dipende da quel
 consenso: lo dai per ogni segnalazione, con la segnalazione intera davanti, quindi un cambiamento
 in ciò che contiene è scritto qui e mostrato nel modulo, senza che la versione aumenti.

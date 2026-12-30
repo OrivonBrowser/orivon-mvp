@@ -9,7 +9,7 @@ import {
   applyEvent, periodOf, pruneSitePeriods, resetSession, INTERNAL_SITE, SHELL_APP_ID, type AccountingState, type SiteKey, type TelemetryEvent
 } from './accounting.js'
 import {
-  NOTICE_VERSION, REFUSAL_KEEPS_EARLIER, acceptedNotice, changesSince, effectiveConsent, recordChoice, refuseUpdate, renewalDue, shouldOfferAtWelcome, type ConsentRecord, type ConsentSource
+  NOTICE_VERSION, REFUSAL_KEEPS_EARLIER, SITES_NOTICE_VERSION, acceptedNotice, changesSince, effectiveConsent, recordChoice, refuseUpdate, renewalDue, shouldOfferAtWelcome, type ConsentRecord, type ConsentSource
 } from './consent.js'
 import {
   INSTALL_ID_PLACEHOLDER, buildErasePayload, buildPackagesPayload, buildSitesPayload, buildUsagePayload, type ConsentState, type ErasePayload,
@@ -49,6 +49,8 @@ export interface ServiceDeps {
 
 export interface TelemetryStatus {
   readonly consent: ConsentState
+  /** Telemetry is on under an acceptance that does not cover Orivon Search's own statistics. */
+  readonly withoutSites: boolean
   readonly country: Country
   /** Whether the person ever accepted: with no acceptance nothing was sent, so there is nothing to delete. */
   readonly everAccepted: boolean
@@ -356,10 +358,12 @@ export class TelemetryService {
     const consent = await this.consent()
     const installId = consent === 'accepted' ? await this.installId() : null
     const period = periodOf(this.deps.clock())
+    const record = await this.consentRecord()
     return {
       consent,
+      withoutSites: consent === 'accepted' && !acceptedNotice(record, SITES_NOTICE_VERSION),
       country: this.deps.country(),
-      everAccepted: (await this.consentRecord()).everAccepted,
+      everAccepted: record.everAccepted,
       installId,
       usage: buildUsagePayload(this.accounting, { installId: installId ?? INSTALL_ID_PLACEHOLDER, stream: this.deps.store.getStream(), country: this.deps.country(), flavour: this.deps.flavour(), version: this.deps.version, period }),
       sites: buildSitesPayload(this.accounting, { installId: installId ?? INSTALL_ID_PLACEHOLDER, stream: this.deps.store.getStream(), version: this.deps.version, period }),

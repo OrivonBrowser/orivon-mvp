@@ -19,6 +19,9 @@ const STATES: Readonly<Record<string, string>> = {
   declined: 'Off. Nothing is sent.'
 }
 
+/** On under an earlier agreement: Orivon Search's part waits for an answer, or was refused. */
+const WITHOUT_SITES = 'On, without Orivon Search\'s own statistics. To add them, turn this off and on again, or turn them on at Orivon Search.'
+
 const ERASE_TEXT: Readonly<Record<string, string>> = {
   working: 'Asking the server to delete your data…',
   done: 'Done. The server was asked to delete everything sent from this computer, and telemetry is off.',
@@ -89,7 +92,7 @@ export function renderUsage (state: SettingsState): HTMLElement {
   return h('div', { className: 'usage' },
     h('div', { className: 'usage-switch' },
       h('span', { className: 'switch' }, input, h('span', { className: 'track' })),
-      h('span', { className: 'muted', id: 'usage-state', textContent: off === undefined ? STATES[consent] ?? '' : OFF_REASONS[off] ?? '' })),
+      h('span', { className: 'muted', id: 'usage-state', textContent: off === undefined ? (status.withoutSites === true ? WITHOUT_SITES : STATES[consent] ?? '') : OFF_REASONS[off] ?? '' })),
     off !== undefined ? null : h('div', { className: 'usage-body' },
       status.installId === null || status.installId === undefined ? null : h('p', { className: 'muted' }, 'Your install ID: ', h('code', { id: 'usage-install-id', textContent: status.installId })),
       h('details', null,

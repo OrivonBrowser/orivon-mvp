@@ -193,9 +193,9 @@ holds on the Settings page. Both subsystems install the same note, and the first
 
 **[`given-sites.ts`](given-sites.ts) answers for the sites the default profile gives permissions to** ([ADR-0300](../../../docs/decisions/ADR-0300-the-default-profile-gives-named-sites-named-permissions.md)).
 It wraps the four prompts and nothing below them, so the flows, the grants and the records are the ones an answered question makes. The answer is never half the person's: a question half answered
-from the list would show the other half and read their dismissal of it as an answer to both. The groups of a declared code that the list lacks are the exception, since leaving one off the first question refuses nothing. A capability needs no memory of its own, since a switch-off is a declined
-capability the flows already leave out of the question. A code grant leaves none when it is revoked, so [`given-record.ts`](given-record.ts) notes each group once the site holds it, at the
-start and on every change of its grants: a group that is in the record and not held was taken back. The two resets a person can ask for (the site's data deleted, every site's permissions
+from the list would show the other half and read their dismissal of it as an answer to both. The groups of a declared code that the list lacks are the exception, since leaving one off the first question refuses nothing. A switch-off of a capability is a declined
+capability, which the flows already leave out of the question, but not every way to take one back records a refusal, and a code grant leaves none at all. So [`given-record.ts`](given-record.ts) notes what
+the site holds, at the start and on every change of its grants: what is in the record and not held was taken back. It also notes a site refused whole, because "Ask again" takes that off its own list. The two resets a person can ask for (the site's data deleted, every site's permissions
 cleared) forget the record, and a call that misses that only makes the site ask.
 `loadedAsNamed` says whether the page is the site's: it trusts the integrations that read pages, as every question here does, and asks more of the name than `loadedUnderOrigin`, which only says what a grant records.
 

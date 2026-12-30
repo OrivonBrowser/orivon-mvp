@@ -305,12 +305,14 @@ describe('TelemetryService', () => {
     expect(await service.consent()).toBe('accepted')
     expect(await service.liveInstallId()).toBeTypeOf('string')
     expect(await service.liveInstallId(SITES_NOTICE_VERSION)).toBeUndefined()
+    expect((await service.status()).withoutSites).toBe(true)
     expect(await service.renewalAtStart()).toBeUndefined()
     await service.setOn(false, 'settings')
     expect(await service.consent()).toBe('declined')
     expect(await service.liveInstallId()).toBeUndefined()
     await service.setOn(true, 'settings')
     expect(await service.liveInstallId(SITES_NOTICE_VERSION)).toBeTypeOf('string')
+    expect((await service.status()).withoutSites).toBe(false)
   })
 
   it('asks again at the start only when an acceptance was given under an older notice, and says what changed', async () => {

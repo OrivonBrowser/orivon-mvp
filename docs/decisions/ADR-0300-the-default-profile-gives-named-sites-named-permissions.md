@@ -20,9 +20,9 @@ Four bounds hold:
    of a code the manifest declares, used or not: there the listed ones are given and the others are left for the site to ask for when it uses them.
 2. **Only the page the name leads to**: a proven name, and files an integration of the browser read or that were checked against hashes. A web server that answers under the name, or a name a node only
    said, is asked about.
-3. **The person's no wins.** A capability switched off or refused, a site whose first question was closed with every switch off, and a standard's
-   group that was held and is gone are never given back: the site asks, and the person answers. Deleting the site's data, or clearing every
-   site's permissions, is a reset, after which the list applies again.
+3. **The person's no wins.** A capability switched off or refused, a site whose first question was closed with every switch off, "Ask again" after that included, and a capability or a
+   standard's group that was held and is gone are never given back: the site asks, and the person answers. Deleting the site's data, or clearing every
+   site's permissions, is a reset, after which the list applies again. A private window starts as a new profile does, so it has the list and none of the profile's refusals.
 4. **Nothing hidden.** What is given is an ordinary grant: the key popup and Settings list it, with its switch.
 
 The AI model's group is given with the daily limit any site starts from. No wallet code is on the list.
@@ -46,7 +46,8 @@ ships that choice of engine, and the site is published under a name Orivon holds
 - Whoever publishes at a listed name holds the listed permissions on every profile, with no question. That is the reach of the list and no more; the search
   can read whether usage statistics are on, and an id of this computer made for this site alone.
 - A permission the site starts to need waits for a release of Orivon, or is asked for.
-- A record of the groups each listed site has held is kept in the profile (`given-permissions.json`). One that cannot be read means every group is asked about.
+- An Orivon before this one kept no record of a standard taken back, so one that was is given once more by the first version with the list. A refused capability and a refused site are on record, and stay refused.
+- A record of what each listed site has held is kept in the profile (`given-permissions.json`). One that cannot be read means everything is asked about.
 
 ## Reversibility
 

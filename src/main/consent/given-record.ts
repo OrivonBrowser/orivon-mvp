@@ -1,5 +1,5 @@
-// The standard-code groups each site of `./given-sites.ts` has held or been asked about in this profile. A group in the record is not given again
-// with no question: once it is gone, the person took it back. A capability needs no such record, since a switch-off of one is written down by the broker.
+// What each site of `./given-sites.ts` has held or been asked about in this profile, by key: a group of a standard code, a capability, or the site refused
+// whole. What is in the record is not given again with no question: once it is gone, the person took it back.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -7,11 +7,14 @@ import { errnoOf } from '../../broker/errors.js'
 
 const FILE_VERSION = 1
 
-const keyOf = (code: string, group: string): string => `${code}/${group}`
+export const groupKey = (code: string, group: string): string => `${code}/${group}`
+export const capabilityKey = (kind: string): string => `capability/${kind}`
+/** The person closed the site's first question with every switch off. */
+export const REFUSED_KEY = 'site/refused'
 
 export class GivenRecord {
   private readonly sites = new Map<string, Set<string>>()
-  /** The file is there and does not read: what the person took back is unknown, so every group counts as recorded. */
+  /** The file is there and does not read: what the person took back is unknown, so everything counts as recorded. */
   private unreadable = false
 
   /** `filePath` undefined keeps the record in memory only, for a private session. */
@@ -30,14 +33,14 @@ export class GivenRecord {
     }
   }
 
-  has (origin: string, code: string, group: string): boolean {
-    return this.unreadable || this.sites.get(origin)?.has(keyOf(code, group)) === true
+  has (origin: string, key: string): boolean {
+    return this.unreadable || this.sites.get(origin)?.has(key) === true
   }
 
-  add (origin: string, groups: ReadonlyArray<{ readonly code: string, readonly group: string }>): void {
+  add (origin: string, keys: readonly string[]): void {
     const held = this.sites.get(origin) ?? new Set<string>()
     const before = held.size
-    for (const { code, group } of groups) held.add(keyOf(code, group))
+    for (const key of keys) held.add(key)
     if (held.size === before) return
     this.sites.set(origin, held)
     this.persist()
