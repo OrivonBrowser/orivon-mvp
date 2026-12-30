@@ -7,6 +7,8 @@
 - **git.**
 
 That is the whole list. **No compiler, no Python, no CMake, no Visual Studio Build Tools.**
+On Linux, the unit tests of the one-line installer also need `python3` or `jq`, which most desktops have, and packaging needs
+`ar` ([`packaging.md`](packaging.md) section How to build).
 
 That is not an accident, and it is worth understanding before you add a dependency: Windows and
 macOS run from source as well as from the release packages, which are not signed with a bought
