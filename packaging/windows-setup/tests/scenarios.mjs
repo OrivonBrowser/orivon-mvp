@@ -345,7 +345,7 @@ async function press (shown, button) {
 }
 const picture = (name) => join(options.out, `${basename(options.setup, '.exe')}-${name}.png`)
 scenario('window: progress is shown, then the installer takes over', async (name) => {
-  state.rules.set(AT_LIMO, file(payload, { perSecond: 4 * MB }))
+  state.rules.set(AT_LIMO, file(payload, { perSecond: MB }))
   const shown = start(name, { args: [] })
   await pause(4000)
   const text = await window(await shown.id, 'read')
