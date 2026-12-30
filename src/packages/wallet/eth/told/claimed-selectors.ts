@@ -77,7 +77,7 @@ export interface PinnedContract {
   readonly what: string
 }
 
-/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's, OG.LIMO's, the launch contract, Wei Name Service's and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
+/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's, OG.LIMO's, the launch contract, Wei Name Service's, Unstoppable Domains' and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
 const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419', what: 'Chainlink ETH / USD price feed' },
   { address: '0xf4030086522a5beea4988f8ca5b36dbc97bee88c', what: 'Chainlink BTC / USD price feed' },
