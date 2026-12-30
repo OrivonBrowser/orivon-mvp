@@ -1,7 +1,7 @@
 // A package's own page shows a site inside itself, in the real shell. The package of test/apps/integrations/package-gui-site/ names the declaration `viewer` as the one that draws its page, and here
 // that declaration is granted `web.embed` for one origin, a server of this file. The page's `<webview>` shows that site: the page puts a value in the site's storage before the document it is
-// for loads, reads back what the site made of it, and hears of a window the site asked for, which never opens. The site has no `orivon.*`, runs in the session of what the declaration shows and
-// in no other, and an origin outside the grant is never asked for.
+// for loads, reads back what the site made of it, and hears of a window the site asked for, which never opens. The site has no `orivon.*`, runs in the session of what the declaration shows, which is
+// kept in memory, and an origin outside the grant is never asked for. It ends when the declaration is switched off.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-package-gui-shows-sites.test.ts
 import { createServer } from 'node:http'
@@ -11,10 +11,12 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { embedPartitionFor } from '../../src/main/embed/embed-guard.js'
-import { DRAWING_DECLARATION, PACKAGE_PAGE, packageCallsSiteFiles } from '../apps/integrations/package-gui-site/site.mjs'
+import { DRAWING_DECLARATION, otherCodeOf, PACKAGE_PAGE, packageCallsSiteFiles } from '../apps/integrations/package-gui-site/site.mjs'
 import { seam } from '../integrations/install-seam-support.js'
+import { request } from '../integrations/journey-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { drawnPage, openPackagePage } from '../support/package-gui-support.js'
 import { stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -122,9 +124,8 @@ it('[app:package-gui-shows-a-site-its-drawing-declaration-may-embed] a package p
 
   // It runs as a page of its own, in the session of what this declaration shows.
   const principal = integrationPrincipal(`https://${HOST}`, DRAWING_DECLARATION) as string
-  const guests = await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((each) => each.getType() === 'webview').map((each) => ({ url: each.getURL(), folder: each.session.storagePath ?? '' })))
-  expect(guests.map((guest) => guest.url)).toEqual([`${site}/pay`])
-  expect(guests[0]?.folder.endsWith(embedPartitionFor(principal).slice('persist:'.length)), guests[0]?.folder).toBe(true)
+  const guests = await app.evaluate(({ session, webContents }, partition) => webContents.getAllWebContents().filter((each) => each.getType() === 'webview').map((each) => ({ url: each.getURL(), own: each.session === session.fromPartition(partition), kept: each.session.isPersistent() })), embedPartitionFor(principal))
+  expect(guests).toEqual([{ url: `${site}/pay`, own: true, kept: false }])
 
   // A window the site asks for never opens, and the page is told.
   const before = app.windows().length
@@ -137,4 +138,11 @@ it('[app:package-gui-shows-a-site-its-drawing-declaration-may-embed] a package p
   // An origin the declaration was not granted is refused before anything is sent to it.
   expect(await load(page, `${outside}/other`)).toBe('refused')
   expect(asked.outside).toEqual([])
+
+  // Switched off, the declaration shows nothing: the page it showed ends, and another does not open.
+  const shownPages = async (): Promise<number> => await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((each) => each.getType() === 'webview').length)
+  expect(await shownPages()).toBe(1)
+  const integrations = await openIntegrations(app, chrome, '')
+  expect(await request(integrations, { type: 'setState', id: `https://${HOST}#${DRAWING_DECLARATION}`, key: otherCodeOf(HOST), state: 'off' })).toMatchObject({ ok: true })
+  expect(await waitFor(async () => await shownPages() === 0, 15_000), 'its shown page ended').toBe(true)
 }, TEST_TIMEOUT_MS)

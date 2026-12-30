@@ -7,6 +7,7 @@
 import type { WebPreferences } from 'electron'
 import { hashedPartitionName } from '../../broker/grants/origin-hash.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { principalKind } from '../../broker/policy/principal.js'
 import { embedAdmissionKind, embedDocumentAllowed } from '../../broker/policy/embed-origin.js'
 import type { Pattern } from '../../contracts/index.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -20,10 +21,14 @@ import type { TunnelKind } from '../route/route-state.js'
  * One for each tunnel a website shows pages through, as the website itself
  * has a profile for each: a session leaves by one way, and what a shown
  * site stored on one way would tie it to the other.
+ *
+ * What an integration shows in its package's page is kept in memory alone, until Orivon quits: Chromium writes a page's
+ * storage to the disk as it stands, `sessionStorage` too, and an integration keeps what must last in its own seal.
  */
 export function embedPartitionFor (appOrigin: string, tunnel?: TunnelKind): string {
   // Hashed with the origin: a tunnel's key is long, and the folder's name must stay as short as any other's.
-  return hashedPartitionName('embed', tunnel === undefined ? appOrigin : `${appOrigin} ${tunnel}`)
+  const kept = hashedPartitionName('embed', tunnel === undefined ? appOrigin : `${appOrigin} ${tunnel}`)
+  return principalKind(appOrigin) === 'integration' ? kept.slice('persist:'.length) : kept
 }
 
 /** The `<webview>` attributes an app may set that the shell overrides or drops. */

@@ -20,9 +20,10 @@ between what the person did there and the integration.
 2. **What it shows is judged by that declaration's own grant**, never the offering site's: an integration is never its
    site. Main records the holder of the page before it loads.
 3. **The shown pages run in a session of their own, named by the declaration's principal**: apart from the package
-   page's sealed session, the site's and ordinary browsing. It is emptied when the integration is removed.
+   page's sealed session, the site's and ordinary browsing. It is kept in memory until Orivon quits, since Chromium writes
+   a page's storage to the disk as it stands and a sign-in may be in it. It is emptied when the integration is removed.
 4. **They leave by the way the integration's own host leaves.** Where that is direct they follow the browser, so a
-   tunnel over the whole browser is never bypassed.
+   tunnel over the whole browser is never bypassed. They end when that way moves and when the integration is switched off.
 5. **The page hears `orivon-popup` and `orivon-download` as an app does (ADR-0047).** It is not given
    `setEmbedScript`: it uses the element's own methods (`executeJavaScript`, `loadURL`).
 

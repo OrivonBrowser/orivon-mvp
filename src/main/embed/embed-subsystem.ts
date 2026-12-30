@@ -9,6 +9,7 @@ import { EMBED_SCRIPT_CHANNEL } from '../channels.js'
 import { createFoundDomainJudge } from '../route/found-domain-fence.js'
 import { foundDomainReading } from '../route/found-domain-reading.js'
 import { joinProfile } from '../route/profile-guests.js'
+import { integrationRuns } from '../integration-host/integration-off.js'
 import { wayForWork } from '../sessions/page-way.js'
 import type { PageWay } from '../route/route-state.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -40,10 +41,12 @@ export function embedScriptReply (host: EmbedHost, broker: Broker, sender: Embed
 
 /**
  * The way of the pages `key` shows. An integration's leave as its own host's requests do (`RouteHub.hostKindOf`); where those would leave directly, `own` keeps them on the way of the
- * browser, so a page a tunnel shows is never sent around a tunnel the person put the whole browser on. A site's leave as the page that shows them does (`ofPage`).
+ * browser, so a page a tunnel shows is never sent around a tunnel the person put the whole browser on. One that is switched off (`runs`) shows nothing. A site's leave as the page that shows
+ * them does (`ofPage`).
  */
-export function shownWay (key: string, hostKindOf: (principal: string) => string | undefined, ofPage: () => PageWay): PageWay {
-  return principalKind(key) === 'integration' ? hostKindOf(key) ?? 'own' : ofPage()
+export function shownWay (key: string, runs: (principal: string) => boolean, hostKindOf: (principal: string) => string | undefined, ofPage: () => PageWay): PageWay {
+  if (principalKind(key) !== 'integration') return ofPage()
+  return runs(key) ? hostKindOf(key) ?? 'own' : 'unknown'
 }
 
 export const embedSubsystem: Subsystem = {
@@ -54,10 +57,12 @@ export const embedSubsystem: Subsystem = {
     const routes = ctx.routes
     // A name under a found domain is cancelled here unless the embed session goes through that domain's carrier, as the fence of every other session judges it; without the routes the host refuses every such name.
     const foundNameFence = routes === undefined ? undefined : createFoundDomainJudge<Session>(foundDomainReading(routes)).refuses
+    // An agent draws no page of a package, so the agents' switch is not asked.
+    const runs = (principal: string): boolean => integrationRuns(ctx.integrations?.entries() ?? [], principal, false)
     const host = installEmbedHost(broker, undefined, routes === undefined ? undefined : {
       // Read per request: a shown page's name is resolved here, unless the app is routed and its proxy resolves it.
       isRouted: (appOrigin) => routes.hub.isRouted(appOrigin),
-      wayOf: (embedder, appOrigin) => shownWay(appOrigin, routes.hub.hostKindOf, () => wayForWork(ctx, embedder, appOrigin)),
+      wayOf: (embedder, appOrigin) => shownWay(appOrigin, runs, routes.hub.hostKindOf, () => wayForWork(ctx, embedder, appOrigin)),
       join: async (tunnel, embedSession) => { await joinProfile(routes.controller, tunnel, embedSession) },
       askRouteOf: routes.controller.askRouteOf
     }, foundNameFence)

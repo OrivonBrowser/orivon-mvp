@@ -26,8 +26,8 @@
  * warning, and a person who declines keeps every other grant.
  *
  * An integration's grant is used by the page of its package (`PackageInfo.guiHost`).
- * The pages it shows run in a partition of the integration's own, and
- * `setEmbedScript` is not there.
+ * The pages it shows run in a partition of the integration's own, kept in
+ * memory until the browser quits, and `setEmbedScript` is not there.
  */
 export interface EmbedCapability {
   /**

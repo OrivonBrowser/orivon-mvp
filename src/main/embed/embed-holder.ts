@@ -5,11 +5,24 @@ import { integrationOfHost } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { originFromSenderFrame } from '../../broker/policy/origin.js'
 
-const holders = new WeakMap<object, Principal>()
+interface Holder {
+  readonly principal: Principal
+  readonly tab: WebContents
+}
 
-/** Records that what `contents` shows is shown under the grants of the integration `principal`. Called by main before the page loads, for a view that stays at that integration's own files. */
-export function showsSitesAs (contents: Pick<WebContents, 'id'>, principal: Principal): void {
-  holders.set(contents, principal)
+const holders = new WeakMap<object, Holder>()
+
+/**
+ * Records that what `contents` shows is shown under the grants of the integration `principal`, over the tab `tab`. Called by main before the page loads, for a view that stays at that
+ * integration's own files.
+ */
+export function showsSitesAs (contents: Pick<WebContents, 'id'>, principal: Principal, tab: WebContents): void {
+  holders.set(contents, { principal, tab })
+}
+
+/** The tab a question of a page `embedder` shows is asked in: the one it is drawn over, or itself when it is a tab. */
+export function askingTab (embedder: WebContents): WebContents {
+  return holders.get(embedder)?.tab ?? embedder
 }
 
 /**
@@ -20,5 +33,5 @@ export function embedderKey (embedder: Pick<WebContents, 'mainFrame'>): string |
   const origin = originFromSenderFrame(embedder.mainFrame)
   const holder = holders.get(embedder)
   if (holder === undefined) return origin
-  return origin !== null && integrationOfHost(holder)?.origin === origin ? holder : null
+  return origin !== null && integrationOfHost(holder.principal)?.origin === origin ? holder.principal : null
 }

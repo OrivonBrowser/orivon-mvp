@@ -9,16 +9,24 @@ import { followRecordedTunnels } from '../../route/tunnel-keys.js'
 import { embedPartitionFor } from '../embed-guard.js'
 
 const cleared = vi.hoisted((): string[] => [])
+const pages = vi.hoisted((): Array<{ session: unknown, close: () => void }> => [])
+const sessions = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('electron', () => ({
+  webContents: { getAllWebContents: () => pages },
   session: {
-    fromPartition: (name: string) => ({
-      closeAllConnections: async () => { cleared.push(`closed ${name}`) },
-      clearStorageData: async () => { cleared.push(`storage ${name}`) },
-      clearData: async () => { cleared.push(`data ${name}`) }
-    })
+    fromPartition: (name: string) => {
+      if (!sessions.has(name)) {
+        sessions.set(name, {
+          closeAllConnections: async () => { cleared.push(`closed ${name}`) },
+          clearStorageData: async () => { cleared.push(`storage ${name}`) },
+          clearData: async () => { cleared.push(`data ${name}`) }
+        })
+      }
+      return sessions.get(name)
+    }
   }
 }))
-const { clearShownPages, shownPagePartitions } = await import('../embed-partitions.js')
+const { clearShownPages, noteShownPartition, shownPagePartitions } = await import('../embed-partitions.js')
 
 const APP = 'https://app.example'
 const OTHER = 'https://other.example'
@@ -58,12 +66,26 @@ describe('the sessions of shown pages that exist', () => {
   })
 })
 
-describe('clearing what an integration showed', () => {
-  it('empties the sessions of the pages it showed, and none of its site\'s or another\'s', async () => {
-    const integration = integrationPrincipal(APP, 'tunnel') as string
-    for (const partition of [embedPartitionFor(integration), embedPartitionFor(APP), embedPartitionFor(OTHER)]) make(partition)
+describe('what an integration showed', () => {
+  const integration = integrationPrincipal(APP, 'tunnel') as string
+  const shown = embedPartitionFor(integration)
+
+  it('is kept in memory alone, and is found beside what is on the disk', () => {
+    expect(shown.startsWith('persist:')).toBe(false)
+    expect(embedPartitionFor(integration, 't-0123456789abcdef').startsWith('persist:')).toBe(false)
+    noteShownPartition(shown)
+    make(embedPartitionFor(APP))
+    noteShownPartition(embedPartitionFor(APP))
+    expect(shownPagePartitions(root)).toEqual([embedPartitionFor(APP), shown])
+    expect(shownPagePartitions(root, [APP])).toEqual([embedPartitionFor(APP)])
+  })
+
+  it('is ended and then emptied when the integration goes, with none of its site\'s or another\'s', async () => {
+    noteShownPartition(shown)
+    make(embedPartitionFor(APP))
+    const { session } = await import('electron')
+    pages.push({ session: session.fromPartition(shown), close: () => { cleared.push('page closed') } }, { session: session.fromPartition(embedPartitionFor(APP)), close: () => { cleared.push('another page closed') } })
     await clearShownPages(root, integration)
-    const shown = embedPartitionFor(integration)
-    expect(cleared).toEqual([`closed ${shown}`, `storage ${shown}`, `data ${shown}`])
+    expect(cleared).toEqual(['page closed', `closed ${shown}`, `storage ${shown}`, `data ${shown}`])
   })
 })

@@ -20,9 +20,9 @@ One section for each folder here. The files of a folder are the tree the site pu
 |---|---|
 | Site | NymVPN (manifest id `eth.orivonstack.nymvpn`); it declares one integration, the tunnel `nymvpn`, which sends a tab's TCP connections through two Nym gateways, run by a WebAssembly program in the integration's hidden page, and whose own page shows Nym's payment page (`web.embed`). `src/packages/preinstalled.ts` lists that id, and starts it on demand: its declared background execution is off until the person turns it on in Integrations |
 | Version | 0.2.0 |
-| Built from | the `orivon-ports` app `apps/nymvpn` at commit `33b86e2`, by its build command, `orivon-port build nymvpn`, whose served tree this folder is |
+| Built from | the `orivon-ports` app `apps/nymvpn` at commit `7067358`, by its build command, `orivon-port build nymvpn`, whose served tree this folder is |
 | Published as | not yet published (*provisional*, as QR Wallet's row is) |
-| Bundle hash | `sha256:6921bbae62602daee327bac465bb382ec60c5642451ce3199760440c9388e9f0`, the value `src/packages/preinstalled.ts` lists and the build checks |
+| Bundle hash | `sha256:6f73e7f0966138df1eb79b9411d08bccc31e0588da44a4ed75789eff7ef551cf`, the value `src/packages/preinstalled.ts` lists and the build checks |
 | Publisher | the account `0x0c8b0442753e888b6261bc94a02cefed4c56b90c` with no key, for the reason `qr-wallet`'s row gives: `nymvpn.orivonstack.eth` has no entry of its own, so it reads as the owner of `orivonstack.eth` (*provisional*) |
 | Licence | the app as a whole is GPL-3.0-only: some files of Nym's libraries, which its program is compiled from, are under that licence. It runs as a separate program in its own page, and is no part of Orivon's own code. The notices of what is compiled and bundled into it are the served tree's `THIRD_PARTY_LICENSES.txt`, beside the licence itself (`LICENSE.txt`). `scripts/build/bundles/carried-program-notices.ts` names it, its licence and the address of its source in `out/THIRD-PARTY-NOTICES.txt`, with the licence text |
 

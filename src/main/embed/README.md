@@ -4,8 +4,8 @@
 `electron` import: what a `<webview>`'s preferences and attributes become whatever the app
 wrote, which `persist:embed-` partition its pages live in, and whether a document request
 inside a shown page may proceed under the app's live `web.embed` grant. `embed-holder.ts`: whose grant the pages a view shows are judged by: the integration main recorded
-for a package's page, else the origin of the top frame. `embed-partitions.ts`: which shown-page sessions are on disk,
-and `clearShownPages`, which empties those of an integration that is being removed. `embed-events.ts`: what
+for a package's page, else the origin of the top frame. `embed-partitions.ts`: which shown-page sessions are on disk
+or, for an integration's, in memory, and `clearShownPages`, which ends and empties those of an integration that is being removed. `embed-events.ts`: what
 the app is told of a window a shown page asked for and a download it started (ADR-0047), built
 from what Electron reports, with no `electron` import. `guest-methods.ts`: what the element's own methods may
 carry to the shown page, put on each guest before the app can call one. `embed-host.ts`:
@@ -20,7 +20,7 @@ host, and answers `EMBED_SCRIPT_CHANNEL`, the one thing a shown page's preload
 says the embedding app itself holds a listener on that port; the guard resolves no name for it.
 
 **What it depends on.** `electron`; [`../../broker/`](../../broker/) (`broker-contracts.ts`
-types, `policy/embed-origin.ts`'s document gate, `policy/address.ts`'s address classes, `policy/origin.ts`, `policy/principal.ts` (`embed-holder.ts`, and `embed-subsystem.ts` for the way an integration's shown pages leave), `grants/origin-hash.ts`);
+types, `policy/embed-origin.ts`'s document gate, `policy/address.ts`'s address classes, `policy/origin.ts`, `policy/principal.ts` (`embed-holder.ts`, and `embed-subsystem.ts` for the way an integration's shown pages leave, with [`../integration-host/integration-off.ts`](../integration-host/integration-off.ts)), `grants/origin-hash.ts`);
 [`../route/tunnel-keys.ts`](../route/tunnel-keys.ts) (`embed-partitions.ts`: the sessions of each tunnel);
 [`../dev/dev-mode.ts`](../dev/dev-mode.ts) (DevTools in a guest, developer mode only);
 [`../site-settings/tab-interaction.ts`](../site-settings/tab-interaction.ts) (the person's last input in the app's tab, which a paste needs);

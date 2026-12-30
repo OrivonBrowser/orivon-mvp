@@ -31,7 +31,8 @@ import { FOUND_NAME_REFUSED, isFoundName } from '../route/found-names.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
-import { embedderKey } from './embed-holder.js'
+import { askingTab, embedderKey } from './embed-holder.js'
+import { noteShownPartition } from './embed-partitions.js'
 import { embedPartitionFor, committedDocumentAllowed, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
 import { restrictGuest } from './guest-methods.js'
@@ -276,6 +277,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     const partition = embedPartitionFor(appOrigin, tunnel)
     if (!configured.has(partition)) {
       configured.add(partition)
+      noteShownPartition(partition)
       const embedSession = electronSession.fromPartition(partition)
       embedSessionOrigins.set(embedSession, appOrigin)
       configureEmbedSession(embedSession, appOrigin, tunnel, broker, notify, routes, foundNameFence)
@@ -302,7 +304,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
       return { action: 'deny' }
     })
     // The shown page's alert, confirm and prompt are asked in the app's own tab, headed with the shown page's origin.
-    watchPageDialogs(guest, () => !guest.isDestroyed(), undefined, () => embedder)
+    watchPageDialogs(guest, () => !guest.isDestroyed(), undefined, () => askingTab(embedder))
     // A service worker answers a navigation with no request the session sees, so what committed is judged again. A response
     // code means a document from a server or a worker, never an error page or one that reaches nowhere.
     guest.on('did-frame-navigate', (_navigation, url, httpResponseCode) => {

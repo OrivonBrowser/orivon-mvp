@@ -1287,7 +1287,7 @@ offered a link of it. The page the link opens acts on nothing without a press of
 the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
 kept apart from `orivon://`. `package.guiHost` names the declaration of the manifest (a page integration that is neither a dashboard nor an AI agent) whose session draws that page: the page is
 given that declaration's `orivonIntegration.use`, under its grants, and nothing else of it, and each call it makes is the declaration's own, through the doors and the one rate of its own host's channel. While it is granted `web.embed` the page may hold `<webview>` elements,
-judged by that grant and shown in a session of the integration's own ([`ADR-0300`](../decisions/ADR-0300-a-packages-page-may-show-sites-under-its-declarations-grant.md)). Without it the first host that starts
+judged by that grant and shown in a session of the integration's own, kept in memory ([`ADR-0300`](../decisions/ADR-0300-a-packages-page-may-show-sites-under-its-declarations-grant.md)). Without it the first host that starts
 draws the page and the page calls nothing. The rules are in [`ADR-0232`](../decisions/ADR-0232-integrations-come-in-packages.md) and the
 threat in [`security-model.md`](security-model.md); the pure decisions (`isPackageName`, `packageNameOf`,
 `isVerifiedName`, `holdsName`) are in [`src/integrations/package-name.ts`](../../src/integrations/package-name.ts).

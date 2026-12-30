@@ -237,7 +237,7 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
           // Only a page that acts as its drawing declaration has a grant to show sites under.
           showsSites: channels !== undefined && deps.showsSites?.(host.principal) === true,
           ...(channels === undefined ? {} : { preload: { path: join(import.meta.dirname, '../preload/integration-gui.js'), arguments: [`${INTEGRATION_GUI_URL_ARGUMENT}${entry.page.url}`], beforeLoad: (contents: WebContents) => {
-            showsSitesAs(contents, host.principal)
+            showsSitesAs(contents, host.principal, entry.owner)
             callingSurface(entry, contents, channels, host.principal)
             if (deps.links !== undefined) openPressedLinks(contents, host.principal, deps.links, (url) => deps.windows.findTab(entry.owner)?.window.tabs.openTrusted(url)?.[1])
           } } }),
