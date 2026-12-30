@@ -29,6 +29,14 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **`wasix-files-stay-in-the-site`**, **`wasix-quota-is-a-full-disk`**, **`wasix-program-held-to-the-patterns`**, **`wasix-waiting-call-hears-a-withdrawn-grant`**, **`wasix-datagrams-again-after-a-new-grant`**, **`wasix-star-grant-leaves-this-computer-shut`**, **`wasix-program-through-the-tunnel`**, **`wasix-program-in-a-site-from-ipfs`**: new; what a program built for WASIX may count on in a site. Apps change nothing. Recheck: none.
 - **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not the ones it started (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
 
+### Added
+
+- **The new tab's search box shows what it searches with.** Your Web2 and Web3 engines sit side by side with the one in use highlighted, and a green Web3 or orange Web2 pill says the mode. Press either to switch; what you typed stays.
+
+### Changed
+
+- **Orivon Search is the Web3 search engine a new tab and the address bar start with**, in place of Explore. An engine you chose yourself stays, and Explore is still in the list.
+
 ## [0.2.2] - 2026-12-29
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).

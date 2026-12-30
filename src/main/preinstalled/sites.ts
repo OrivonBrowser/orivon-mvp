@@ -19,6 +19,8 @@ export interface PreinstalledSite {
   readonly later?: readonly string[]
   /** How the rows of some of those ids start (`PacketListing.starts`). */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
+  /** The id of the search engine that finds providers (`PacketListing.findsProviders`). */
+  readonly findsProviders?: string
   /** The site is the build's own wallet (`PacketListing.ownWallet`). */
   readonly ownWallet?: true
   /** The bundle hash of the site's files, which every integration added from them is judged under. */

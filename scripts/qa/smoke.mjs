@@ -75,7 +75,7 @@ import {
 /** Where the omnibox sends non-address input on a fresh profile: the Web3 search engine
  * (src/main/browsing/search-engines.ts). Only used to build the expected URL. The page
  * cannot load offline, so no network is learned for the name and the bar shows it as its plain origin. */
-const SEARCH_TEMPLATE = 'https://explore.orivonstack.eth/#/search?q='
+const SEARCH_TEMPLATE = 'https://search.orivon.eth/?q='
 
 // A 1x1 transparent PNG -- real bytes, real content-type, so the favicon
 // scenario below exercises the actual fetch/cap/encode path
@@ -534,7 +534,7 @@ async function main () {
 
     // ---- Address-bar text that is not a URL resolves to a search ---------
     // Owner decision: non-address input is searched on the Web3 by default
-    // (Explore), and on the Web2 (DuckDuckGo) when the person switches.
+    // (Orivon Search), and on the Web2 (DuckDuckGo) when the person switches.
     //
     // What this check proves, precisely: parseOmniboxInput's `search` branch
     // reaches loadURL with the exact right target, through the real
@@ -552,7 +552,7 @@ async function main () {
     // re-implementing the encoding -- hand-rolled variants diverge on !'()*~
     const expectedSearchUrl = `${SEARCH_TEMPLATE}${new URLSearchParams({ q: SEARCH_QUERY }).toString().slice(2)}`
 
-    // Nothing is known yet of where the Explore name's page lives, so the bar
+    // Nothing is known yet of where the engine name's page lives, so the bar
     // shows the name bare, with no scheme.
     const wantSearch = { address: expectedSearchUrl.replace(/^https:\/\//, '') }
     // The bar shows the name while the page of the name is still waiting for its first check by the ENS and Ethereum light client packages, which the
@@ -560,11 +560,11 @@ async function main () {
     // meanwhile, not the commit of the results page: it says nothing of those seconds, and the wait is the one of a loopback page.
     const search = await navigateTo(SEARCH_QUERY, wantSearch)
 
-    checkTab('a plain-text address-bar entry resolves to an Explore search, not a URL', wantSearch, search)
-    // The query sits in the fragment (`#/search?q=...`), as Explore reads it.
-    const q = new URLSearchParams(search.info?.address?.split('#')[1]?.split('?')[1] ?? '').get('q')
+    checkTab('a plain-text address-bar entry resolves to an Orivon Search search, not a URL', wantSearch, search)
+    // The query sits in the address's own query string, as Orivon Search reads it.
+    const q = new URLSearchParams(search.info?.address?.split('?')[1] ?? '').get('q')
     check(
-      'the Explore query carries the exact typed text',
+      'the search query carries the exact typed text',
       q === SEARCH_QUERY,
       q === SEARCH_QUERY ? undefined : `q read ${JSON.stringify(q ?? null)}`
     )

@@ -1,5 +1,5 @@
 // The sheet a person is shown after allowing a site a standard that nothing in this browser provides: look for an
-// integration with the Web3 search engine first in their order, or leave it. It opens after the page has its answer and never holds it back; what the page
+// integration with the Web3 search engine that finds one by its code, or leave it. It opens after the page has its answer and never holds it back; what the page
 // learns from its call is `./code-grant-request.ts`'s and the broker's, not this file's. Pure over what it is handed,
 // so it is unit tested with fakes and no window.
 import type { CodeGrantCaller } from '../../broker/use-contracts.js'
@@ -62,6 +62,8 @@ export interface MissingProviderDeps {
   readonly openTab: (url: string, caller: CodeGrantCaller | undefined) => void
   /** This process is a private session: nothing can be added to the profile from it. */
   readonly isPrivate: boolean
+  /** The rows of the engines that find a provider by its code (`providerFindersOf`), read each time the sheet needs one. Absent, none is known to. */
+  readonly finders?: (() => readonly string[]) | undefined
   readonly sources?: readonly SheetEntrySource[]
   /** Where a failure goes; the sheet is never worth failing a call over. */
   readonly report?: (message: string, error: unknown) => void
@@ -74,12 +76,15 @@ export interface MissingProviderSheet {
   open (request: { readonly code: string, readonly origin?: string | undefined, readonly caller?: CodeGrantCaller | undefined }): Promise<void>
 }
 
-/** The Web3 engine the sheet looks in: the first one open, in the person's order. */
-const lookupEngine = (): { readonly label: string, readonly template: string } | undefined => web3Engines()[0]
+/** The Web3 engine the sheet looks in: the first one open that is known to find a provider by its code (`finders`, rows of the registry), or else the first one open, in the person's order. */
+function lookupEngine (finders: readonly string[]): { readonly label: string, readonly template: string } | undefined {
+  const open = web3Engines()
+  return open.find((engine) => finders.includes(engine.id)) ?? open[0]
+}
 
 /** The address that searches for a code with that engine, in the form a tab loads; undefined while no Web3 engine is open. */
-export function lookupUrl (code: string): string | undefined {
-  const engine = lookupEngine()
+export function lookupUrl (code: string, finders: readonly string[] = []): string | undefined {
+  const engine = lookupEngine(finders)
   if (engine === undefined) return undefined
   const address = fillTemplate(engine.template, code)
   return ADDRESSES.servedUrl(address) ?? address
@@ -93,12 +98,12 @@ const titleLine = (site: string | undefined, title: string, code: string): strin
  * where nothing found there could be added) and Not now ends the list, selected unless an entry asks to be. With nothing to
  * choose between, the sheet is a notice that says why.
  */
-export function missingProviderQuestion (request: SheetRequest, entries: readonly SheetEntry[]): QuestionSpec {
+export function missingProviderQuestion (request: SheetRequest, entries: readonly SheetEntry[], finders: readonly string[] = []): QuestionSpec {
   const site = request.origin === undefined ? undefined : formatOriginForDisplay(request.origin)
   const title = titleLine(site, request.title, request.code)
   const origin = site === undefined ? {} : { origin: site }
   const first = entries.find((entry) => entry.preselected === true)
-  const engine = request.isPrivate ? undefined : lookupEngine()
+  const engine = request.isPrivate ? undefined : lookupEngine(finders)
   const picks: QuestionOption[] = [
     ...entries.map((entry) => entry === first ? { ...entry.option, selected: true } : entry.option),
     ...(engine === undefined ? [] : [{ id: LOOK_ID, message: `Look for one in ${engine.label}`, detail: `Opens ${engine.label} in a new tab, searching for ${request.code}.` }]),
@@ -119,7 +124,7 @@ export function missingProviderQuestion (request: SheetRequest, entries: readonl
 }
 
 export function createMissingProviderSheet (deps: MissingProviderDeps): MissingProviderSheet {
-  const { sources = [], report = () => {} } = deps
+  const { sources = [], report = () => {}, finders = () => [] } = deps
 
   /** One source's entries, or none when it fails, outlasts the deadline or the sheet is closed first: a source that never settles cannot hold the sheet. */
   async function entriesOf (source: SheetEntrySource, request: SheetRequest, signal: AbortSignal): Promise<readonly SheetEntry[]> {
@@ -152,10 +157,10 @@ export function createMissingProviderSheet (deps: MissingProviderDeps): MissingP
   async function sheetFor (request: SheetRequest, caller: CodeGrantCaller | undefined, signal: AbortSignal): Promise<boolean> {
     const entries = await entriesFor(request, signal)
     if (signal.aborted) return false
-    const result = await deps.ask(caller, missingProviderQuestion(request, entries), signal)
+    const result = await deps.ask(caller, missingProviderQuestion(request, entries, finders()), signal)
     if (result.clicked !== true || result.response !== CONTINUE) return false
     if (result.option === LOOK_ID) {
-      const url = lookupUrl(request.code)
+      const url = lookupUrl(request.code, finders())
       if (url !== undefined) deps.openTab(url, caller)
     } else await entries.find((entry) => entry.option.id === result.option)?.choose({ caller })
     return true

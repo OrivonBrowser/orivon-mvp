@@ -1,6 +1,7 @@
 // Builds the missing-provider sheet over this process's broker and standards. The sheet after an Allow
 // (`code-grant-subsystem.ts`) and the one `ctx.catalogue.findOne` opens for a code alone (`../integrations/catalogue-subsystem.ts`;
 // a Health card's 'Find one' calls it) are two of it over the same facts: it holds no state of its own.
+import { providerFindersOf } from '../integrations/preinstalled-adds.js'
 import type { SubsystemContext } from '../registry.js'
 import { askCaller, watchCaller } from './ask-caller.js'
 import { codeFactsOf } from './code-grant-facts.js'
@@ -23,6 +24,7 @@ export function missingProviderSheetFor (ctx: SubsystemContext, sources: readonl
     watch: watchCaller,
     openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) },
     isPrivate: ctx.privateSession,
+    finders: () => providerFindersOf(ctx.preinstalledAdds ?? []),
     sources,
     report: (message, error) => { console.error(`[consent] ${message}:`, error) }
   })
