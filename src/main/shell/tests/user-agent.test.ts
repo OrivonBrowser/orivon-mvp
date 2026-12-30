@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chromeUserAgent } from '../user-agent.js'
+import { chromeBrands, chromeUserAgent, clientHintHeaders, withClientHints } from '../user-agent.js'
 
 describe('chromeUserAgent -- what every tab reports itself as', () => {
   it('is the plain Chrome string for Linux, with the reduced x.0.0.0 version Chrome itself sends', () => {
@@ -27,5 +27,45 @@ describe('chromeUserAgent -- what every tab reports itself as', () => {
 
   it('follows the Chromium it runs on, so it can never claim a Chrome older or newer than the engine', () => {
     expect(chromeUserAgent('160.1.2.3', 'linux')).toContain(' Chrome/160.0.0.0 ')
+  })
+})
+
+describe('chromeBrands -- the list Chromium builds from its major version', () => {
+  it('puts the made-up brand first on an even major, as 152 does', () => {
+    expect(chromeBrands('152.0.7977.54')).toEqual([{ brand: 'Not?A_Brand', version: '24' }, { brand: 'Chromium', version: '152' }])
+  })
+
+  it('puts Chromium first on an odd one, with the punctuation and version that major picks', () => {
+    expect(chromeBrands('159.0.1.2')).toEqual([{ brand: 'Chromium', version: '159' }, { brand: 'Not/A)Brand', version: '8' }])
+  })
+})
+
+describe('the client hints of a document request', () => {
+  const hints = clientHintHeaders('152.0.7977.54', 'linux')
+  const sent = (url: string, headers: Record<string, string> = { Accept: 'text/html' }): Record<string, string> => withClientHints(headers, url, hints)
+
+  it('names the brands, a desktop and the system Chromium names', () => {
+    expect(hints).toEqual({ 'sec-ch-ua': '"Not?A_Brand";v="24", "Chromium";v="152"', 'sec-ch-ua-mobile': '?0', 'sec-ch-ua-platform': '"Linux"' })
+    expect(clientHintHeaders('152.0.0.0', 'win32')['sec-ch-ua-platform']).toBe('"Windows"')
+    expect(clientHintHeaders('152.0.0.0', 'darwin')['sec-ch-ua-platform']).toBe('"macOS"')
+  })
+
+  it('goes to https and to this computer', () => {
+    for (const url of ['https://example.com/', 'http://localhost:8080/', 'http://app.localhost/', 'http://127.0.0.1/a', 'http://[::1]:3000/']) {
+      expect(sent(url), url).toEqual({ Accept: 'text/html', ...hints })
+    }
+  })
+
+  it('goes to no plain http address elsewhere, and leaves the headers object as it was', () => {
+    const headers = { Accept: 'text/html' }
+    for (const url of ['http://example.com/', 'http://192.168.1.1/', 'http://localhost.example.com/', 'not a url']) expect(sent(url, headers), url).toBe(headers)
+  })
+
+  it('is taken off a request a redirect sent on to plain http, whatever the spelling', () => {
+    expect(sent('http://example.com/', { Accept: 'text/html', 'Sec-CH-UA': 'x', 'sec-ch-ua-mobile': '?0', 'sec-ch-ua-platform': '"Linux"' })).toEqual({ Accept: 'text/html' })
+  })
+
+  it('replaces a value already there rather than sending two', () => {
+    expect(sent('https://example.com/', { 'Sec-CH-UA': 'old' })).toEqual(hints)
   })
 })

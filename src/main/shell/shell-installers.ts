@@ -9,6 +9,7 @@ import { installAgentAsks } from '../agent-floor/install-agent-asks.js'
 import { installAgentPanel } from '../agent-panel/install-agent-panel.js'
 import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
+import { installBrowserIdentity } from './install-browser-identity.js'
 import { installChoosers } from '../devices/install-choosers.js'
 import { installConfirmations } from './confirm-sheet/install-confirmations.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
@@ -66,6 +67,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAgentPanel,
   installAppSetup,
   installAuth,
+  installBrowserIdentity,
   installChoosers,
   installConfirmations,
   installContentSettings,
