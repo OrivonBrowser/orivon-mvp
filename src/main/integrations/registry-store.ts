@@ -19,7 +19,7 @@ import type { BuiltInChoice, GroupRef, UnreadHold } from './entry-codec.js'
 import { heldBesides as heldBesidesIn, keptSitesOf, namesSite } from './kept-grants.js'
 import type { KeptNaming, KeptSite } from './kept-grants.js'
 import { asGrants, copyRowsAside } from './kept-rows.js'
-import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
+import { BUILTINS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, MAX_FILE_BYTES, readStoredFile } from './stored-file.js'
 import type { Log, StoredFile } from './stored-file.js'
 import { NO_LAYOUT, composeInstalled, keepExtras, keepUnread } from './unread-rows.js'
 import { noteKeptRows, noteRowsPastCap } from './unread-problems.js'
@@ -366,6 +366,8 @@ export class RegistryStore {
   #write (name: BlockedFile, text: string): void {
     if (this.#held.get(name) === text) return
     if (this.#blocked.has(name)) throw new RegistryStoreError(`${name} could not be read and is not written over`)
+    // A larger file is refused when it is read, which would leave the profile with no registry at the next start.
+    if (Buffer.byteLength(text) > MAX_FILE_BYTES) throw new RegistryStoreError(`${name} would be larger than this build reads back`)
     try {
       mkdirSync(this.#dir, { recursive: true, mode: 0o700 })
       writeFileBehind(join(this.#dir, name), text)

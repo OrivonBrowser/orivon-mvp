@@ -173,8 +173,10 @@ function groupParts (group: IntegrationGroup, ctx: PageContext, parts: RowParts)
 }
 
 /** `kind` is the heading of the kind of node the group opens, when it is the first of its kind: it stands over the group's own heading, as close to it as that is to its rows. */
-function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts, kind: string | null = null): HTMLElement {
-  const { rows, foot } = groupParts(group, ctx, parts)
+const groupSection = (group: IntegrationGroup, ctx: PageContext, parts: RowParts, kind: string | null = null): HTMLElement => sectionOf(group, groupParts(group, ctx, parts), ctx, kind)
+
+/** The section of `group` from its parts: its heading, its note, its PATH strip and its rows. For a layout that draws a group as the generic list does. */
+export function sectionOf (group: IntegrationGroup, { rows, foot }: GroupParts, ctx: PageContext, kind: string | null = null): HTMLElement {
   const path = pathOfGroup(ctx.snapshot, group)
   return h('section', { className: 'group' },
     kind === null ? null : h('h3', { className: 'group-head', textContent: kind }),

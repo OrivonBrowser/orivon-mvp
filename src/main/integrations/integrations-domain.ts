@@ -22,6 +22,7 @@ import type { QuestionResult, QuestionSpec } from '../shell/question/question-sp
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { applyLoadOrder } from './builtins/loading.js'
+import { endingsSwitched } from './endings-switch.js'
 import { entryCommands } from './entry-commands.js'
 import { foundCommands } from './found-commands.js'
 import { type ResolverRows, pendingCommands } from './pending-rows.js'
@@ -33,8 +34,7 @@ import { firstProblemRow, integrationNotes } from './integration-problems.js'
 import { switchExtension } from './extension-switch.js'
 import { inStepRefusal, withInStepRows } from './in-step-rows.js'
 import { keptCommands } from './kept-commands.js'
-import { packageCommands } from './package-commands.js'
-import type { PackageCommandDeps } from './package-commands.js'
+import { type PackageCommandDeps, packageCommands } from './package-commands.js'
 import type { KeptCommandDeps } from './kept-commands.js'
 import { activateLinkRow, forgetHandler } from './link-scheme-rows.js'
 import { linkChoiceCommands } from './link-choice-commands.js'
@@ -299,6 +299,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return change(applyLoadOrder(rows))
         }
         case 'setState': {
+          if (request.keys !== undefined) return endingsSwitched(service, request, turnedOff, change)
           const ref = refOf(request)
           if (ref === undefined || !isState(request.state)) return INVALID
           const state = request.state

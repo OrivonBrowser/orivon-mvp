@@ -15,6 +15,7 @@ import { entryView } from './views/entry.js'
 import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
+import { namesView } from './views/names.js'
 import { nodesView } from './views/nodes.js'
 import { packageInfoView } from './views/package-info.js'
 import { packagesView } from './views/packages.js'
@@ -107,6 +108,7 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
 /** A type that needs more than the generic list gets its own view here, one line each. */
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
   'network-node': nodesView,
+  'name-resolution': namesView,
   'web3-score': scoresView,
   library: librariesView(),
   payment: paymentsView(),
