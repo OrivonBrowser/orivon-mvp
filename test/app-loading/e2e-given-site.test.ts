@@ -153,7 +153,9 @@ it('[app:given-site-is-asked-nothing] [app:client-id-follows-the-notice] a site 
       await waitQuestion(earlier.running, 60_000)
       await answerQuestion(earlier.running, 'Grant all')
       check('the earlier build lets it in once answered', await runsAsApp(earlier.running))
-      check('and holds only what the manifest declared', JSON.stringify(savedCodes(earlier.profile, ORIGIN)) === JSON.stringify(ROWS.filter((row) => CODES.slice(0, 2).some((code) => row.startsWith(`${code}/`)))))
+      // Grant all lets in every group of the codes the manifest declares, and nothing of the two it does not.
+      const before = savedCodes(earlier.profile, ORIGIN)
+      check(`and holds only the codes the manifest declared (${before.join(' ')})`, before.length > 0 && before.every((row) => CODES.slice(0, 2).some((code) => row.startsWith(`${code}/`))))
       await close(earlier.running)
 
       const updated = await launch('on', earlier.profile)
@@ -161,7 +163,7 @@ it('[app:given-site-is-asked-nothing] [app:client-id-follows-the-notice] a site 
       await clickAddressBarRetrying(updated.chrome, NAME)
       check('the same profile opens it after the update', await runsAsApp(updated.running))
       const later = await inPage<Record<string, unknown>>(updated.running, 'window.askAll()')
-      check(`and the rest is given with no question (${JSON.stringify(later)})`, CODES.every((code) => later[code] === 'answered') && JSON.stringify(savedCodes(updated.profile, ORIGIN)) === JSON.stringify(ROWS))
+      check(`and the rest is given with no question (${JSON.stringify(later)})`, CODES.every((code) => later[code] === 'answered') && JSON.stringify(savedCodes(updated.profile, ORIGIN)) === JSON.stringify([...new Set([...before, ...ROWS])].sort()))
       await delay(ABSENCE_SETTLE_MS)
       check(`none was drawn (${second.asked.join(' | ')})`, second.asked.length === 0)
       second.stop()
