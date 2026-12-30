@@ -28,19 +28,25 @@ export async function openSwarmPage (app: ElectronApplication, chrome: Page): Pr
   return drawnPage(app, SWARM_GUI_URL) as Page
 }
 
-/**
- * Starts the node's page anew, as the next start of the browser does. The page starts with the browser, beside the spec, and what it is lent then is what the browser knows of the sites at that moment; a site over plain
- * http is written nowhere, so a spec that needs it known registers it first and then starts the page again.
- */
-export async function restartNodePage (app: ElectronApplication): Promise<void> {
-  const started = await app.evaluate(async (_electron, principal) => {
+/** Asks the browser for the node's page, ended first when `anew`, and waits for its word that the page runs and has said what it provides. */
+async function startNodePage (app: ElectronApplication, anew: boolean): Promise<void> {
+  const started = await app.evaluate(async (_electron, [principal, end]) => {
     const seam = (globalThis as unknown as { __orivonDevIntegrationHosting?: { end: (principal: string) => Promise<void>, start: (principal: string) => Promise<{ ok: boolean, reason?: string }> } }).__orivonDevIntegrationHosting
     if (seam === undefined) return { ok: false, reason: 'the hosting hook is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)' }
-    await seam.end(principal)
+    if (end) await seam.end(principal)
     return await seam.start(principal)
-  }, `integration:${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`)
-  expect(started, 'the node\'s page started again').toEqual({ ok: true })
+  }, [`integration:${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`, anew] as const)
+  expect(started, 'the node\'s page runs').toEqual({ ok: true })
 }
+
+/** Waits until the node's page runs: it starts with the browser, beside the spec, and a page's `orivon.use` answers before it is up. */
+export const nodePageRuns = async (app: ElectronApplication): Promise<void> => { await startNodePage(app, false) }
+
+/**
+ * Starts the node's page anew, as the next start of the browser does. What the page is lent as it starts is what the browser knows of the sites at that moment; a site over plain http is written nowhere, so a spec that
+ * needs it known registers it first and then starts the page again.
+ */
+export const restartNodePage = async (app: ElectronApplication): Promise<void> => { await startNodePage(app, true) }
 
 /** The address the node's page is served at. */
 const NODE_PAGE_URL = `https://${SWARM_PACKET.address}/${SWARM_NODE_ENTRY}`
