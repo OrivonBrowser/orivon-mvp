@@ -1,12 +1,13 @@
 // Runs the setup program through everything that can go wrong on the way, on a throwaway Windows machine as administrator.
 //   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>]
 // The program under test is the shipped source with other keys in it (build.ps1 -TestKeys); nothing else differs.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { SETUP_LIST_NAME, setupListBody, signSetupList, windowsPackage } from '../../../scripts/release/setup-list.mjs'
 import { GITHUB, GITHUB_FILES, LIMO, SITE, file, page, redirect, startServers } from './servers.mjs'
 import { startProxy } from './proxy.mjs'
@@ -46,7 +47,8 @@ function healthy () {
   state.asked = []
 }
 
-const powershell = (...args) => execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+// Never the waiting form while the program runs: the servers it asks live in this process.
+const powershell = async (...args) => (await promisify(execFile)('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { timeout: 180_000 })).stdout
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const FOLDERS = ['C:\\Windows\\Temp', process.env.LOCALAPPDATA]
@@ -320,23 +322,23 @@ scenario('a person with no administrator rights', async (name) => {
   execFileSync('icacls', [folder, '/grant', '*S-1-5-32-545:(OI)(CI)F'], { stdio: 'pipe' })
   writeFileSync(join(folder, 'go.cmd'), `@set SETUP_TEST_OUT=${folder}\\told.txt\r\n@"${folder}\\Orivon-Setup.exe" /S\r\n@echo %ERRORLEVEL% > ${folder}\\code.txt\r\n@copy "%TEMP%\\Orivon-Setup.log" ${folder}\\log.txt >nul\r\n@dir /b "%TEMP%" > ${folder}\\left.txt\r\n`)
   const word = `Aa1!${randomBytes(12).toString('hex')}`
-  powershell('-Command', `$p = ConvertTo-SecureString '${word}' -AsPlainText -Force; New-LocalUser setupperson -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member setupperson -ErrorAction SilentlyContinue; $c = New-Object Management.Automation.PSCredential('setupperson', $p); $r = Start-Process cmd.exe -ArgumentList '/c ${folder}\\go.cmd' -Credential $c -LoadUserProfile -WorkingDirectory C:\\ -PassThru; $r.WaitForExit(120000) | Out-Null`)
+  await powershell('-Command', `$p = ConvertTo-SecureString '${word}' -AsPlainText -Force; New-LocalUser setupperson -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member setupperson -ErrorAction SilentlyContinue; $c = New-Object Management.Automation.PSCredential('setupperson', $p); $r = Start-Process cmd.exe -ArgumentList '/c ${folder}\\go.cmd' -Credential $c -LoadUserProfile -WorkingDirectory C:\\ -PassThru; $r.WaitForExit(120000) | Out-Null`)
   const log = existsSync(join(folder, 'log.txt')) ? readFileSync(join(folder, 'log.txt'), 'utf8') : 'no log'
   if (!existsSync(join(folder, 'code.txt')) || readFileSync(join(folder, 'code.txt'), 'utf8').trim() !== '7') throw new Error(`not installed: ${log}`)
   if (/Orivon-Setup-/.test(readFileSync(join(folder, 'left.txt'), 'utf8'))) throw new Error('files left behind')
   if (!/folder=C:\\Users\\setupperson/i.test(readFileSync(join(folder, 'told.txt'), 'utf8'))) throw new Error('started in another folder')
 })
 
-const window = (id, action, what = '') => {
-  try { return powershell('-File', join(here, 'window.ps1'), String(id), action, what) } catch (error) { return `${error.stdout ?? ''}${error.stderr ?? ''}` }
+const window = async (id, action, what = '') => {
+  try { return await powershell('-File', join(here, 'window.ps1'), String(id), action, what) } catch (error) { return `${error.stdout ?? ''}${error.stderr ?? ''}` }
 }
 const picture = (name) => join(options.out, `${basename(options.setup, '.exe')}-${name}.png`)
 scenario('window: progress is shown, then the installer takes over', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { perSecond: 4 * MB }))
   const shown = start(name, { args: [] })
   await pause(4000)
-  const text = window(await shown.id, 'read')
-  window(await shown.id, 'picture', picture('progress'))
+  const text = await window(await shown.id, 'read')
+  await window(await shown.id, 'picture', picture('progress'))
   installed(await shown.ended)
   if (!/Downloading Orivon 9\.9\.9: \d+ of 26 MB/.test(text) || !text.includes('Installing Orivon')) throw new Error(text)
 })
@@ -344,7 +346,7 @@ scenario('window: Cancel stops at once and leaves nothing', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { silent: true }))
   const shown = start(name, { args: [] })
   await pause(4000)
-  const pressed = window(await shown.id, 'press', 'Cancel')
+  const pressed = await window(await shown.id, 'press', 'Cancel')
   const at = Date.now()
   const result = await shown.ended
   expect('pressed', pressed.trim(), 'pressed')
@@ -356,10 +358,10 @@ scenario('window: with no internet it says so, and Try again works', async (name
   for (const host of [LIMO, GITHUB, SITE]) state.down.add(host)
   const shown = start(name, { args: [] })
   let text = ''
-  for (let i = 0; i < 40 && !text.includes('Orivon could not be found'); i++) { await pause(1000); text = window(await shown.id, 'read') }
-  window(await shown.id, 'picture', picture('no-internet'))
+  for (let i = 0; i < 40 && !text.includes('Orivon could not be found'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
+  await window(await shown.id, 'picture', picture('no-internet'))
   healthy()
-  const pressed = window(await shown.id, 'press', 'Try again')
+  const pressed = await window(await shown.id, 'press', 'Try again')
   installed(await shown.ended)
   if (!text.includes('Orivon could not be found')) throw new Error(text)
   expect('pressed', pressed.trim(), 'pressed')
@@ -372,9 +374,9 @@ scenario('window: Smart App Control on, the Store is offered', async (name) => {
   try {
     const shown = start(name, { args: [] })
     let text = ''
-    for (let i = 0; i < 20 && !text.includes('Microsoft Store on this computer'); i++) { await pause(1000); text = window(await shown.id, 'read') }
-    window(await shown.id, 'picture', picture('smart-app-control'))
-    window(await shown.id, 'press', 'Close')
+    for (let i = 0; i < 20 && !text.includes('Microsoft Store on this computer'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
+    await window(await shown.id, 'picture', picture('smart-app-control'))
+    await window(await shown.id, 'press', 'Close')
     const result = await shown.ended
     refused(result)
     if (!text.includes('Open the Microsoft Store')) throw new Error(text)
@@ -389,9 +391,9 @@ scenario('window: Try again goes on from what is there', async (name) => {
   const shown = start(name, { args: [] })
   setTimeout(() => state.rules.set(AT_LIMO, page('gone', 410)), 4000)
   let text = ''
-  for (let i = 0; i < 80 && !text.includes('did not finish'); i++) { await pause(1000); text = window(await shown.id, 'read') }
+  for (let i = 0; i < 80 && !text.includes('did not finish'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
   healthy()
-  window(await shown.id, 'press', 'Try again')
+  await window(await shown.id, 'press', 'Try again')
   const result = await shown.ended
   installed(result)
   if (!/at 1\d{7}/.test(result.log) || !text.includes('did not finish')) throw new Error(`${text}\n${result.log}`)
@@ -400,8 +402,8 @@ scenario('window: the list tells people something else than a package', async (n
   for (const at of LISTS) state.rules.set(at, signed((text) => `title Get the new setup program\n${text.replaceAll(/^for .*\n/gm, '').replace(/^otherwise .*$/m, 'otherwise This one has done its work.')}`))
   const shown = start(name, { args: [] })
   let text = ''
-  for (let i = 0; i < 20 && !text.includes('new setup program'); i++) { await pause(1000); text = window(await shown.id, 'read') }
-  window(await shown.id, 'press', 'Close')
+  for (let i = 0; i < 20 && !text.includes('new setup program'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
+  await window(await shown.id, 'press', 'Close')
   refused(await shown.ended)
   if (!text.includes('This one has done its work.') || !text.includes('Open the download page')) throw new Error(text)
 })
@@ -415,7 +417,7 @@ scenario('a package that needs an administrator, for a person who is one', async
   const before = /0x(\d+)/.exec(execFileSync('reg', ['query', uac, '/v', 'ConsentPromptBehaviorAdmin'], { encoding: 'utf8' }))[1]
   execFileSync('reg', ['add', uac, '/v', 'ConsentPromptBehaviorAdmin', '/t', 'REG_DWORD', '/d', '0', '/f'], { stdio: 'pipe' })
   try {
-    powershell('-Command', `$a = New-ScheduledTaskAction -Execute '${options.setup}' -Argument '/S'; $p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive -RunLevel Limited; Register-ScheduledTask setuptest -Action $a -Principal $p -Force | Out-Null; Start-ScheduledTask setuptest; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if ((Get-ScheduledTask setuptest).State -ne 'Running') { break } }; Write-Output (Get-ScheduledTaskInfo setuptest).LastTaskResult; Unregister-ScheduledTask setuptest -Confirm:$false`)
+    await powershell('-Command', `$a = New-ScheduledTaskAction -Execute '${options.setup}' -Argument '/S'; $p = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\\$env:USERNAME" -LogonType Interactive -RunLevel Limited; Register-ScheduledTask setuptest -Action $a -Principal $p -Force | Out-Null; Start-ScheduledTask setuptest; for ($i = 0; $i -lt 60; $i++) { Start-Sleep 1; if ((Get-ScheduledTask setuptest).State -ne 'Running') { break } }; Write-Output (Get-ScheduledTaskInfo setuptest).LastTaskResult; Unregister-ScheduledTask setuptest -Confirm:$false`)
     if (!existsSync(told)) throw new Error(`never started: ${readFileSync(join(process.env.TEMP, 'Orivon-Setup.log'), 'utf8')}`)
   } finally {
     execFileSync('reg', ['add', uac, '/v', 'ConsentPromptBehaviorAdmin', '/t', 'REG_DWORD', '/d', before, '/f'], { stdio: 'pipe' })
@@ -452,10 +454,11 @@ for (const { name, body: act } of scenarios) {
   last = ''
   const began = Date.now()
   try {
-    await act(name.replaceAll(/[^a-z0-9 ]/gi, ''))
+    await Promise.race([act(name.replaceAll(/[^a-z0-9 ]/gi, '')), pause(7 * 60_000).then(() => { throw new Error('not done after 7 minutes') })])
     console.log(`ok    ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`)
   } catch (error) {
     failed.push(name)
+    try { execFileSync('taskkill', ['/F', '/T', '/IM', basename(options.setup)], { stdio: 'pipe' }) } catch {}
     console.log(`FAIL  ${name}\n      ${String(error.message).replaceAll('\n', '\n      ')}\n      asked: ${state.asked.join(', ')}\n      ${last.trim().replaceAll(/\r?\n/g, '\n      ')}`)
   }
 }

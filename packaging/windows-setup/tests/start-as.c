@@ -15,6 +15,10 @@ int wmain(int count, wchar_t **words) {
   STARTUPINFOW startup = { sizeof startup };
   PROCESS_INFORMATION started;
   HANDLE own, lower = NULL;
+  static DWORD_PTR room[64], acl_room[64];
+  TOKEN_USER *user = (TOKEN_USER *)room;
+  ACL *acl = (ACL *)acl_room;
+  PSID system_id;
   if (wcscmp(words[1], L"person") == 0) {
     TOKEN_MANDATORY_LABEL label = { { NULL, SE_GROUP_INTEGRITY } };
     TOKEN_ELEVATION elevation;
@@ -23,6 +27,17 @@ int wmain(int count, wchar_t **words) {
     if (!CreateRestrictedToken(own, LUA_TOKEN, 0, NULL, 0, NULL, 0, NULL, &lower)) return fail(L"restricted token");
     ConvertStringSidToSidW(L"S-1-16-8192", &label.Label.Sid);
     if (!SetTokenInformation(lower, TokenIntegrityLevel, &label, sizeof label + GetLengthSid(label.Label.Sid))) return fail(L"medium level");
+    // What the program makes is then its own and open to it, as for anybody signed in; else what it starts cannot start.
+    TOKEN_OWNER owner;
+    TOKEN_DEFAULT_DACL open = { acl };
+    if (!GetTokenInformation(lower, TokenUser, user, sizeof room, &size)) return fail(L"user");
+    ConvertStringSidToSidW(L"S-1-5-18", &system_id);
+    InitializeAcl(acl, sizeof acl_room, ACL_REVISION);
+    AddAccessAllowedAce(acl, ACL_REVISION, GENERIC_ALL, user->User.Sid);
+    AddAccessAllowedAce(acl, ACL_REVISION, GENERIC_ALL, system_id);
+    owner.Owner = user->User.Sid;
+    if (!SetTokenInformation(lower, TokenOwner, &owner, sizeof owner)) return fail(L"owner");
+    if (!SetTokenInformation(lower, TokenDefaultDacl, &open, sizeof open)) return fail(L"default rights");
     if (!GetTokenInformation(lower, TokenElevation, &elevation, sizeof elevation, &size) || elevation.TokenIsElevated) return fail(L"still elevated");
     if (!CreateProcessAsUserW(lower, words[2], line, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &started)) return fail(L"start");
   } else if (!CreateProcessW(words[2], line, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &started)) return fail(L"start");
