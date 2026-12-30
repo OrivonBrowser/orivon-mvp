@@ -11,9 +11,8 @@
   main build at build time (`out/main/packets/`) and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists `qrwallet.orivonstack.eth`, whose
   folder [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where it comes from.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
-  `orivon-ipfs-node` repository's branch `parity-node-7` at `881c3bf`: reading, add, pin and CAR import (whole or in parts), publishing with sealed keys for a lifetime a caller names, hole punching, and,
-  on every start, the key routes and the routes that put and keep a record somebody else signed and say who provides a content id
-  (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
+  `orivon-ipfs-node` repository's `main` at `a64359b`: reading, add, pin and CAR import (whole or in parts), publishing with sealed keys for a lifetime a caller names, hole punching, and,
+  on every start, the key routes and the routes that put and keep a record somebody else signed and say who provides a content id; a new pin names the CID of that build's folder.
 - `gnosis-light-client/`: Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
   module, `index.js` and `index_bg.wasm`, and the licence), carried by the Helios package's packet as the files of its page, which runs it when
   something reads Gnosis Chain. Its pin file is the package's ([`src/packages/helios/gnosis-light-client.json`](../src/packages/helios/gnosis-light-client.json)); only the fetched files are here.

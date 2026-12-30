@@ -2,7 +2,8 @@
 
 ## Prerequisites
 
-- **Node.js `>=22.13.0`.** CI runs Node 24; either works. (History uses `node:sqlite`, which Node has unflagged from 22.13.)
+- **Node.js `>=22.19.0`.** CI runs Node 24; either works. (An older one builds Orivon, but the unit tests fail before
+  22.16, whose `node:sqlite` is the first of 22 with FTS5, and a dependency asks for 22.19.)
 - **git.**
 
 That is the whole list. **No compiler, no Python, no CMake, no Visual Studio Build Tools.**
@@ -21,12 +22,34 @@ see `check:natives` below.
 ```bash
 git clone https://github.com/OrivonBrowser/orivon-mvp.git
 cd orivon-mvp
-npm install
+npm ci
 npm run dev
 ```
 
-A window should appear. If it does not, read section The `ELECTRON_RUN_AS_NODE` trap before debugging
-anything else.
+`npm ci` installs what `package-lock.json` says and leaves that file alone; `npm install` rewrites some of its flags,
+which differ between versions of npm.
+
+A window should appear. If it does not, read the next section on Linux, and section The `ELECTRON_RUN_AS_NODE` trap on
+any system, before debugging anything else.
+
+## No window on Ubuntu: the sandbox helper
+
+On Ubuntu 24.04, and wherever a program may not make a user namespace, `npm start` prints this and ends with exit code 0
+and no window:
+
+```
+The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.
+```
+
+Chromium then needs its sandbox helper to belong to root, which an install without `sudo` cannot do. CI does the same on
+its Ubuntu runners:
+
+```bash
+sudo chown root:root node_modules/electron/dist/chrome-sandbox
+sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+```
+
+Run it again after an install that brings another version of Electron. The installed `.deb` needs none of this.
 
 ## Enable the pre-commit hook, once
 

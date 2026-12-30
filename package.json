@@ -15,7 +15,7 @@
   "main": "out/main/start.js",
   "desktopName": "orivon.desktop",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "dev": "node scripts/run/dev.mjs",

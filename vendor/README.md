@@ -16,7 +16,7 @@ Why it is here, not reimplemented: [`ADR-0043`](../docs/decisions/ADR-0043-chrom
 
 [`nym-smolmix/`](nym-smolmix/) is the exception: it holds no copy of Nym's source, only the patches to Nym's `smolmix` WebAssembly client (raw
 TCP and UDP, and a send queue that keeps its packets), the notes on its upstream (`UPSTREAM.md`), and the README of the
-published files. `scripts/build-nym-tunnel.mjs` clones the pinned tag outside this repository and builds it; the
+published files. `scripts/build/build-nym-tunnel.mjs` clones the pinned tag outside this repository and builds it; the
 result is published to IPFS and pinned by hash in `resources/nym-tunnel/nym-tunnel.json`.
 
 **What it depends on.** `electron`, `node:crypto`, `node:fs`, `node:path`, `node:stream`,
