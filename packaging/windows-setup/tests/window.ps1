@@ -2,7 +2,9 @@
 #   window.ps1 <process id> read | press <button> | picture <file>      window.ps1 0 ready: only gets itself ready
 param([int]$Id, [string]$Do, [string]$What = '')
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
-Add-Type @'
+# Compiled once, by `ready`: doing it at every start takes over 20 seconds on a slow computer.
+$library = Join-Path $env:TEMP 'setup-window-helper.dll'
+$source = @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
 public static class Win {
   delegate bool Each(IntPtr window, IntPtr data);
@@ -28,6 +30,8 @@ public static class Win {
   public static bool Press(IntPtr dialog, long button) { SetForegroundWindow(dialog); return PostMessage((IntPtr)button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
+if ($Do -eq 'ready') { Remove-Item $library -ErrorAction SilentlyContinue; Add-Type $source -OutputAssembly $library }
+if (Test-Path $library) { Add-Type -Path $library } else { Add-Type $source }
 $began = (Get-Process -Id $PID).StartTime
 function Since { [Math]::Round(((Get-Date) - $began).TotalSeconds, 1) }
 $root = [Windows.Automation.AutomationElement]::RootElement
