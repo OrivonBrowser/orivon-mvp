@@ -10,20 +10,17 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
-### Changed for apps
-
-- **`one-browser-identity-on-every-host`**: new. A page on `accounts.google.com` and `accounts.youtube.com` is told the same Chromium identity as any other page, where it was told Firefox. Apps change nothing. Recheck: apps with a Google sign-in.
-- **`page-chrome-object-as-in-chromium`**: holds on Google's two sign-in hosts too. Apps change nothing. Recheck: none.
-- **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
-
 ## [0.2.2] - 2026-12-30
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
 
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first four are new.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first seven are new.
 
+- **`one-browser-identity-on-every-host`**: new. A page on `accounts.google.com` and `accounts.youtube.com` is told the same Chromium identity as any other page, where it was told Firefox. Apps change nothing. Recheck: apps with a Google sign-in.
+- **`page-chrome-object-as-in-chromium`**: holds on Google's two sign-in hosts too. Apps change nothing. Recheck: none.
+- **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
 - **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
 - **`given-site-is-asked-nothing`**: new. Orivon Search holds the permissions the default profile lists for it with no question. Every other site is asked as before. Apps change nothing. Recheck: none.
 - **`client-id-follows-the-notice`**: new. `clientId()` rejects `unavailable` for a site the default profile gives `install.id` to until the person accepts the telemetry notice that names it. Any other site gets its id as before. Apps change nothing. Recheck: none.
