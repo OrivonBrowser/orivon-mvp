@@ -116,7 +116,7 @@ export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
 /**
  * Whether `bundleHash` is the hash of a packet this build carries for `origin`: what lets the hosts of the browser's own packages share a process
  * (`../integration-host/share-group.ts`). It reads the lists alone, so a package whose files a person added from elsewhere is none, and a site the
- * build vendors is another publisher's code and is none either.
+ * build vendors is another publisher's code and is none either. The icons alone ask it of the sites too, handed in with the packets: a site's pinned icon is what the build vouched for.
  */
 export function carriedPacketsOf (packets: readonly ListedSite[]): (origin: string, bundleHash: string) => boolean {
   const carried = new Set(packets.flatMap(({ site, read }) => {

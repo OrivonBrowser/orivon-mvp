@@ -31,10 +31,12 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Added
 
-- **The new tab's search box shows what it searches with.** Your Web2 and Web3 engines sit side by side with the one in use highlighted, and a green Web3 or orange Web2 pill says the mode. Press either to switch; what you typed stays.
+- **NymVPN comes with Orivon** (GPL-3.0, a program of its own): the tunnel button lists it switched off, and it runs nothing until you open its page or use it. Its page takes a code for free time, or opens Nym's checkout for a plan.
 
 ### Changed
 
+- The tunnel button's list shows an "Open GUI" pill beside the switch of each tunnel that has a page of its own, where it had a small "Open" link.
+- **The new tab's search box shows what it searches with.** Your Web2 and Web3 engines sit side by side with the one in use highlighted, and a green Web3 or orange Web2 pill says the mode. Press either to switch; what you typed stays.
 - **Orivon Search is the Web3 search engine a new tab and the address bar start with**, in place of Explore. An engine you chose yourself stays, and Explore is still in the list.
 
 ## [0.2.2] - 2026-12-29

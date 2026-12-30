@@ -150,7 +150,7 @@ export type SiteInfoCommand =
   | { type: 'openSiteSettings' }
   /** The tunnel list's links to Settings > Tunnels: `everywhere` lands on the browser-wide switch. */
   | { type: 'openTunnelSettings'; everywhere: boolean }
-  /** "Open" on a tunnel's row: its key, never an address. Main looks its package's page up again and ignores a key that is not a listed tunnel with one. */
+  /** "Open GUI" on a tunnel's row: its key, never an address. Main looks its package's page up again and ignores a key that is not a listed tunnel with one. */
   | { type: 'openTunnelPage'; kind: string }
   /** The extensions disclosure's own "Manage" link (docs/planning/extensions-
    * exploration.md): opens the Extensions view of Integrations the same way
