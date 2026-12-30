@@ -279,6 +279,9 @@ used by another. So a refusal is mended by finding what a page or a request show
 host, and never by a string for the host that refuses. To ask Google, open its sign-in page in an Orivon nothing drives and give
 an address nobody has: "Couldn't find this account" means the browser was taken. A browser driven by Playwright is refused whatever
 it says it is, so no spec can ask; [`e2e-one-identity.test.ts`](../../../test/page/e2e-one-identity.test.ts) holds the rule.
+[`e2e-chromium-parity.test.ts`](../../../test/page/e2e-chromium-parity.test.ts) holds the wider one: a page sees what a page in
+Chromium of the same version sees, and each difference left is written down with its reason. What Electron leaves out of the
+requests (the client hints of a document, all but one language) is added in [`install-browser-identity.ts`](install-browser-identity.ts).
 
 **[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
 `pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address

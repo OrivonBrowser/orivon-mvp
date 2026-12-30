@@ -608,6 +608,12 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 - **By hand.** `node scripts/build/fetch-bundled-extensions.mjs --required && node scripts/build/build-e2e.mjs`, then the
   command in the spec's header.
 
+An upgrade that changes the Chromium major also fails
+[`e2e-chromium-parity`](../../test/page/e2e-chromium-parity.test.ts), which compares a page in Orivon with a reference
+recorded from that Chromium. Record it again on Linux with `node scripts/qa/record-chromium-reference.mjs` (it downloads
+the matching Chrome for Testing), then mend or write down, in `test/support/chromium-parity/differences.json`, each
+difference the spec lists.
+
 ## Guards
 
 Twenty-one checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,

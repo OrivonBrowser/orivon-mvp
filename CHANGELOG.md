@@ -15,6 +15,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **`one-browser-identity-on-every-host`**: new. A page on `accounts.google.com` and `accounts.youtube.com` is told the same Chromium identity as any other page, where it was told Firefox. Apps change nothing. Recheck: apps with a Google sign-in.
 - **`page-chrome-object-as-in-chromium`**: holds on Google's two sign-in hosts too. Apps change nothing. Recheck: none.
 
+### Fixed
+
+- A page is told what Chromium tells it: client hints on the request for a page and its frames, every language `navigator.languages` reads in `Accept-Language`, and functions Orivon wraps still read as native.
+
 ## [0.2.2] - 2026-12-30
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
