@@ -29,8 +29,10 @@ one people have cannot install Orivon any more, and then expect the warning.
 | `tests/real.mjs` | The released program with a real release: no warning from Windows, and Orivon runs |
 | `tests/published.mjs` | What the four addresses serve today |
 
-[`windows-setup.yml`](../../.github/workflows/windows-setup.yml) runs them on each Windows there is a runner for, and
-the last two every week against what is published.
+[`windows-setup.yml`](../../.github/workflows/windows-setup.yml) runs them on each Windows there is a runner for, the
+scenarios in four parts side by side (`--part 1/4`; `--only 'Cancel|proxy'` picks some), and the last two every week against
+what is published. `scenarios.mjs` changes the hosts file, the trusted certificates and the registry: never run it on
+a computer somebody uses.
 
 **What it may depend on.** Windows' own libraries, and [`vendor/monocypher/`](../../vendor/monocypher/) for the
 signature. **What must never go in:** a private key; an address or a rule that could sit in the list instead.
