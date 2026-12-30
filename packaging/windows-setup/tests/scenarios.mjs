@@ -460,6 +460,8 @@ const [part, parts] = (options.part ?? '1/1').split('/').map(Number)
 if (!(part >= 1 && part <= parts)) throw new Error(`no part ${options.part}`)
 const mine = scenarios.filter(({ name }, index) => index % parts === part - 1 && (options.only === undefined || options.only.split('|').some((word) => name.includes(word))))
 if (mine.length === 0) throw new Error('no scenario to run')
+// Its first start on a computer compiles it, which may take longer than a scenario's window is up.
+if (mine.some(({ name }) => name.startsWith('window:'))) console.log(`the window helper: ${(await window(0, 'ready')).trim()}`)
 const failed = []
 for (const { name, body: act } of mine) {
   healthy()

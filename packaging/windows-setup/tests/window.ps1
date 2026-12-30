@@ -1,4 +1,5 @@
-# Reads the setup program's window as a screen reader does, or presses one of its buttons. window.ps1 <process id> read | press <button> | picture <file>
+# Reads the setup program's window as a screen reader does, or presses one of its buttons.
+#   window.ps1 <process id> read | press <button> | picture <file>      window.ps1 0 ready: only gets itself ready
 param([int]$Id, [string]$Do, [string]$What = '')
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
 Add-Type @'
@@ -27,11 +28,15 @@ public static class Win {
   public static bool Press(IntPtr dialog, long button) { SetForegroundWindow(dialog); return PostMessage((IntPtr)button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
+$began = (Get-Process -Id $PID).StartTime
+function Since { [Math]::Round(((Get-Date) - $began).TotalSeconds, 1) }
 $root = [Windows.Automation.AutomationElement]::RootElement
+if ($Do -eq 'ready') { "ready after $(Since) s"; exit 0 }
+$ready = Since
 $own = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $Id
 $window = $null
 for ($i = 0; $i -lt 60 -and -not $window; $i++) { $window = $root.FindFirst('Children', $own); if (-not $window) { Start-Sleep -Milliseconds 250 } }
-if (-not $window) { Write-Output 'NO WINDOW'; exit 1 }
+if (-not $window) { "NO WINDOW: looked from $ready s to $(Since) s after this helper's start; the program $(if (Get-Process -Id $Id -ErrorAction SilentlyContinue) { 'runs' } else { 'has ended' })"; exit 1 }
 $dialog = [IntPtr]$window.Current.NativeWindowHandle
 function Read-All { foreach ($e in $window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { "$($e.Current.ControlType.ProgrammaticName -replace 'ControlType\.'): $($e.Current.Name)" } }
 switch ($Do) {
