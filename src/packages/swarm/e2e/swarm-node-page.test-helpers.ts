@@ -8,7 +8,7 @@ import { drawnPage, openPackagePage } from '../../../../test/support/package-gui
 import { waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
-import { SWARM_API_PORT, SWARM_GUI, SWARM_NODE_ENTRY } from '../integration/declaration.js'
+import { SWARM_API_PORT, SWARM_GUI, SWARM_NODE_ENTRY, SWARM_NODE_ID } from '../integration/declaration.js'
 import { SWARM_PACKET } from '../listing.js'
 import { peerCountOf } from '../node/readiness.js'
 
@@ -26,6 +26,20 @@ export async function openSwarmPage (app: ElectronApplication, chrome: Page): Pr
   await openPackagePage(app, chrome, 'orivon.swarm')
   if (!await waitFor(() => drawnPage(app, SWARM_GUI_URL) !== undefined, 60_000)) throw new Error(`the Swarm package's page was not drawn at ${SWARM_GUI_URL}`)
   return drawnPage(app, SWARM_GUI_URL) as Page
+}
+
+/**
+ * Starts the node's page anew, as the next start of the browser does. The page starts with the browser, beside the spec, and what it is lent then is what the browser knows of the sites at that moment; a site over plain
+ * http is written nowhere, so a spec that needs it known registers it first and then starts the page again.
+ */
+export async function restartNodePage (app: ElectronApplication): Promise<void> {
+  const started = await app.evaluate(async (_electron, principal) => {
+    const seam = (globalThis as unknown as { __orivonDevIntegrationHosting?: { end: (principal: string) => Promise<void>, start: (principal: string) => Promise<{ ok: boolean, reason?: string }> } }).__orivonDevIntegrationHosting
+    if (seam === undefined) return { ok: false, reason: 'the hosting hook is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)' }
+    await seam.end(principal)
+    return await seam.start(principal)
+  }, `integration:${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`)
+  expect(started, 'the node\'s page started again').toEqual({ ok: true })
 }
 
 /** The address the node's page is served at. */
