@@ -43,15 +43,17 @@ and no window:
 The SUID sandbox helper binary was found, but is not configured correctly. Rather than run without sandboxing I'm aborting now.
 ```
 
-Chromium then needs its sandbox helper to belong to root, which an install without `sudo` cannot do. CI does the same on
-its Ubuntu runners:
+Chromium then needs its sandbox helper to belong to root, which an install without `sudo` cannot do. `npm start` and
+`npm run dev` print the two commands, with the full path, before they open the browser. CI runs the same two on its
+Ubuntu runners:
 
 ```bash
 sudo chown root:root node_modules/electron/dist/chrome-sandbox
 sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 ```
 
-Run it again after an install that brings another version of Electron. The installed `.deb` needs none of this.
+Run them again after each `npm ci`, and after an `npm install` that brings another version of Electron: both put the
+file back as it was. The installed `.deb` needs none of this.
 
 ## Enable the pre-commit hook, once
 
