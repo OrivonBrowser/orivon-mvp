@@ -2,6 +2,7 @@
 // every one that was ever made, including an app's whose grant is gone, without making an empty one to ask.
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { session } from 'electron'
 import { partitionHash } from '../../broker/grants/origin-hash.js'
 import { embedPartitionFor } from './embed-guard.js'
 import { knownTunnels } from '../route/tunnel-keys.js'
@@ -24,4 +25,14 @@ export function shownPagePartitions (userDataPath: string, appOrigins?: readonly
   const wanted = new Set(appOrigins.flatMap((origin) => [undefined, ...knownTunnels()].map((tunnel) => embedPartitionFor(origin, tunnel))))
   const hashes = new Set(appOrigins.map(partitionHash))
   return made.filter((name) => wanted.has(name) || hashes.has(EARLIER.exec(name)?.[1] ?? ''))
+}
+
+/** Takes everything the pages shown under the grants of the integration `principal` stored, for an integration that is being removed. */
+export async function clearShownPages (userDataPath: string, principal: string): Promise<void> {
+  for (const name of shownPagePartitions(userDataPath, [principal])) {
+    const shown = session.fromPartition(name)
+    await shown.closeAllConnections()
+    await shown.clearStorageData()
+    await shown.clearData()
+  }
 }

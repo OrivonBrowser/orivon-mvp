@@ -4,12 +4,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NymVPN</title>
 <link rel="stylesheet" href="/styles.css">
-<main>
+<main id="main">
   <header>
     <img src="/assets/icon.svg" width="32" height="32" alt="">
     <h1>NymVPN</h1>
   </header>
-  <p class="muted">A tunnel through two Nym gateways.</p>
+  <p id="tagline" class="muted">A tunnel through two Nym gateways.</p>
   <p id="message" class="visually-hidden" role="status"></p>
   <p id="problem" class="error" role="alert"></p>
   <p id="notice" role="status"></p>
@@ -34,11 +34,6 @@
     <h2 id="title-silent">NymVPN is not running</h2>
     <p>Check that it is switched on in Integrations, then try again.</p>
     <button type="button" id="try-again" class="primary">Try again</button>
-  </section>
-
-  <section id="screen-no-subscription" class="card" hidden>
-    <h2 id="title-no-subscription">No active plan</h2>
-    <p id="no-plan-words">Redeem a code or choose a plan below. Either goes on this account.</p>
   </section>
 
   <section id="screen-working" class="card" hidden>
@@ -76,88 +71,51 @@
     <p id="failed-words" class="error"></p>
   </section>
 
-  <section id="free-card" class="card" aria-labelledby="title-free" hidden>
-    <h2 id="title-free">Free for Orivon's first 100 users</h2>
-    <p>One press gives this computer a new account with free time.</p>
-    <p id="free-problem" class="error" role="alert"></p>
-    <button type="button" id="free-button" class="primary">Get it free</button>
+  <section id="renew-card" class="card" aria-labelledby="title-renew" hidden>
+    <h2 id="title-renew"></h2>
+    <button type="button" id="renew" class="primary">Renew</button>
   </section>
 
-  <section id="code-card" class="card" aria-labelledby="title-code" hidden>
-    <h2 id="title-code">Have a code?</h2>
-    <form id="code-form" autocomplete="off">
-      <div class="row">
-        <label class="field">
-          <span>Code</span>
-          <input type="text" id="code" autocomplete="off" autocapitalize="off" spellcheck="false">
-        </label>
-        <button type="submit" id="redeem-button" class="primary">Redeem</button>
+  <section id="pay" aria-labelledby="title-pay" hidden>
+    <div class="bar">
+      <div>
+        <h2 id="title-pay">Get NymVPN</h2>
+        <p id="pay-words" class="muted"></p>
       </div>
-    </form>
-    <p id="code-problem" class="error" role="alert"></p>
-  </section>
-
-  <section id="plan-card" class="card" aria-labelledby="title-plan" hidden>
-    <fieldset>
-      <legend><h2 id="title-plan">Choose a plan</h2></legend>
-      <div class="plans">
-        <label class="plan">
-          <input type="radio" name="plan" id="plan-1" value="1">
-          <span class="plan-name">1 month</span>
-          <span class="plan-price">$8</span>
-        </label>
-        <label class="plan">
-          <input type="radio" name="plan" id="plan-12" value="12" checked>
-          <span class="plan-name">1 year</span>
-          <span class="plan-price">$48</span>
-          <span class="muted">$4 a month</span>
-        </label>
-        <label class="plan">
-          <input type="radio" name="plan" id="plan-24" value="24">
-          <span class="plan-name">2 years</span>
-          <span class="plan-price">$72</span>
-          <span class="muted">$3 a month</span>
-        </label>
-      </div>
-    </fieldset>
-    <p id="pay-account" class="muted" hidden></p>
-    <div class="row">
-      <a id="pay-link" class="button primary" target="_blank" rel="noreferrer" href="https://nym.com/pricing">Continue to payment</a>
-      <a id="nym-link" class="button" target="_blank" rel="noreferrer" href="https://nym.com/pricing">Pay with NYM, 50% off</a>
+      <button type="button" id="have-account">I have an account</button>
+      <button type="button" id="renew-back" hidden>Back</button>
     </div>
-    <p id="waiting" role="status"></p>
-    <ul class="chips" aria-label="Ways to pay">
-      <li>Card</li><li>Apple Pay</li><li>Google Pay</li><li>Binance Pay</li><li>Bitcoin</li><li>Lightning</li><li>Monero</li><li>Zcash</li>
-      <li>Ethereum</li><li>Solana</li><li>USDT</li><li>USDC</li><li>NYM</li><li>GNU Taler</li><li>Cash</li><li>and more</li>
-    </ul>
-    <p class="muted">You choose how to pay on nym.com, which shows the final price with tax.</p>
-    <p id="after-paying">Nym gives you 24 words. Paste them below.</p>
-    <div id="disclosure" class="small" hidden>
-      <p id="disclosure-words"></p>
-      <label class="check"><input type="checkbox" id="no-referral"> Do not use Orivon's code</label>
+    <div id="signin-card" class="card" hidden>
+      <form id="signin" autocomplete="off">
+        <div class="row">
+          <label class="field">
+            <span>NymVPN passphrase (your 24 words)</span>
+            <input type="password" id="passphrase" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </label>
+          <button type="submit" id="signin-button" class="primary">Sign in</button>
+          <button type="button" id="paste">Paste</button>
+        </div>
+      </form>
+    </div>
+    <p id="pay-problem" class="error" role="alert"></p>
+    <p id="pay-note" role="status"></p>
+    <p id="pay-window" role="status" hidden><span id="pay-window-words"></span> <a id="pay-window-link" target="_blank" rel="noreferrer" href="https://nym.com/pricing?ref=orivon"></a></p>
+    <div class="nym">
+      <div id="pay-frame"></div>
+      <p id="pay-cover" class="cover" role="status">Opening Nym's payment page</p>
+      <div id="pay-failed" class="cover" hidden>
+        <p id="pay-failed-words" role="alert"></p>
+        <div class="row">
+          <button type="button" id="pay-again" class="primary">Try again</button>
+          <a id="pay-link" class="button" target="_blank" rel="noreferrer" href="https://nym.com/pricing?ref=orivon">Pay in a tab</a>
+        </div>
+      </div>
+    </div>
+    <p id="disclosure" class="small">This page carries Orivon's code: Orivon earns half of the price of your plan, and you pay the same.</p>
+    <div id="after-paying" class="row" hidden>
+      <button type="button" id="check-again">Paid already? Check again</button>
     </div>
   </section>
-
-  <section id="screen-signed-out" class="card" hidden>
-    <h2 id="title-signed-out">Already have an account?</h2>
-    <form id="signin" autocomplete="off">
-      <div class="row">
-        <label class="field">
-          <span>NymVPN passphrase (your 24 words)</span>
-          <input type="password" id="passphrase" autocomplete="off" autocapitalize="off" spellcheck="false">
-        </label>
-      </div>
-      <div class="row">
-        <button type="submit" id="signin-button" class="primary">Sign in</button>
-        <button type="button" id="paste">Paste</button>
-      </div>
-    </form>
-  </section>
-
-  <div id="after-plan" hidden>
-    <button type="button" id="check-again" class="primary">Check again</button>
-    <p id="tunnel-note" class="muted">If NymVPN is the tunnel of the whole browser, turn it off in the tunnel button first: without a plan it opens no page, nym.com included.</p>
-  </div>
 
   <section id="choose" class="card" aria-label="Countries" hidden>
     <div class="row">

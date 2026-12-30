@@ -1,7 +1,7 @@
 // NymVPN, a site this build carries (src/packages/preinstalled.ts), in a new profile and in one an earlier version left: it is added with nobody asked and its Background execution off, so
 // nothing of it runs until the person uses it; the tunnel button lists it switched off, first of the tunnels, with a way to its own page, and the default tunnel is what it was; Integrations
-// shows its card; and once removed it stays removed. Its page is opened signed out, takes a code and opens Nym's checkout, with every connection that leaves this computer refused and written
-// down, so no request reaches Nym's servers from this spec.
+// shows its card; and once removed it stays removed. Its page, opened signed out, is Nym's payment page (`nym-checkout-fixture.ts`) with Orivon's code, and an account made there is taken over by NymVPN.
+// Every connection that leaves this computer is refused and written down, so no request reaches Nym's servers from this spec.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-nymvpn.test.ts
 import { mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -9,15 +9,17 @@ import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { PREINSTALLED_SITES } from '../../src/packages/preinstalled.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
 import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
-import { ABSENCE_SETTLE_MS, activeTabInfo, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { openTunnelList } from '../support/tunnel-popup.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { answerPublicly, startNymCheckout } from './nym-checkout-fixture.js'
 import { listFixtureSite, recordedOutcome, siteRows, writeListing } from './preinstalled-support.js'
 
 const TEST_TIMEOUT_MS = 600_000
@@ -99,9 +101,10 @@ async function nymInList (app: ElectronApplication, chrome: Page): Promise<{ lis
   return { list: list!, names, id: id! }
 }
 
-it('a new profile has NymVPN added with nothing of it running, listed in the tunnel button switched off with its page to open, which takes a code and opens the payment, shown in Integrations, and gone for good once removed', async () => {
+it('a new profile has NymVPN added with nothing of it running, listed in the tunnel button switched off with its page to open, which is the payment page of Nym with the code of Orivon and takes over the account made there, shown in Integrations, and gone for good once removed', async () => {
   mkdirSync(SHOTS, { recursive: true })
   const rig = await startRig({}, {})
+  const checkout = await startNymCheckout()
   let app: ElectronApplication | undefined
   try {
     app = await launchPhase(rig, { names: {}, env: BUILD })
@@ -116,8 +119,9 @@ it('a new profile has NymVPN added with nothing of it running, listed in the tun
     app = undefined
 
     // The start every computer makes from now on: the browser starts what runs in the background, and NymVPN is not among it.
-    app = await launchPhase(rig, { names: {}, reuse: userData, env: BUILD })
+    app = await launchPhase(rig, { names: {}, reuse: userData, env: BUILD, args: checkout.args })
     await guardNetwork(app)
+    await answerPublicly(app, integrationPrincipal(ORIGIN, 'nymvpn')!)
     await stubNativeDialogs(app)
     await delay(ABSENCE_SETTLE_MS * 8)
     expect(await nymHosts(app), 'no page of NymVPN runs before the person uses it').toEqual([])
@@ -136,26 +140,35 @@ it('a new profile has NymVPN added with nothing of it running, listed in the tun
     await list.locator(`#tunnel-open-${id}`).click()
     let page: Page | undefined
     expect(await waitFor(() => { page = app!.windows().find((window) => !window.isClosed() && window.url() === `${ORIGIN}/gui.html`); return page !== undefined }, 60_000), JSON.stringify(app.windows().map((window) => window.url()))).toBe(true)
-    await expect.poll(async () => await page!.locator('body').innerText(), { timeout: 60_000 }).toContain('Sign in')
     expect(await nymHosts(app), 'opening its page starts it').toContain(`${ORIGIN}/host.html`)
-    await page!.screenshot({ path: `${SHOTS}nymvpn-page.png`, fullPage: true })
-    expect((await askedOutside(app)).filter((each) => /nym|streaming-gateway/.test(each)), 'nothing was sent to Nym by opening its page').toEqual([])
 
-    // The program itself answers the page: it takes the code, finds Nym out of reach (this spec refuses the connection), and says that the code is not lost.
-    await page!.locator('#code').fill('ORIVON-SPEC-CODE')
-    await page!.locator('#redeem-button').click()
-    await expect.poll(async () => await page!.locator('#code-problem').innerText(), { timeout: 180_000 }).toBe('Nym did not answer. Try again: your code is not lost.')
-    expect((await askedOutside(app)).some((each) => /nym|streaming-gateway/.test(each)), 'the code goes to Nym and nowhere before').toBe(true)
-    expect(await page!.locator('#code').inputValue()).toBe('ORIVON-SPEC-CODE')
+    // Its page is Nym's payment page, with Orivon's code and nothing that takes the code off.
+    const shown = page!.locator('#pay-frame > webview')
+    await shown.waitFor({ state: 'attached', timeout: 60_000 })
+    await expect.poll(async () => await page!.locator('#pay-cover').isHidden(), { timeout: 60_000 }).toBe(true)
+    expect(checkout.asked).toContain('/checkout-v2/purchase?planId=kwxf39nnr9a9gue&ref=orivon')
+    const inNym = async <T>(source: string): Promise<T> => await shown.evaluate(async (element, script) => await (element as unknown as { executeJavaScript: (source: string, gesture: boolean) => Promise<never> }).executeJavaScript(script, true), source)
+    expect(await inNym<string>('document.querySelector("h1").textContent')).toBe('How do you want to pay?')
+    expect(await inNym<string>('[typeof orivon, typeof orivonIntegration].join()'), 'Nym\'s page holds nothing of Orivon').toBe('undefined,undefined')
+    expect(await page!.locator('body').innerText()).toContain('Orivon\'s code')
+    expect(await page!.locator('input[type=checkbox]').count(), 'no switch takes the code off').toBe(0)
+    const box = (await shown.boundingBox())!
+    expect(box.height, 'the payment is the screen').toBeGreaterThan(400)
+    // The window's own picture: a page shown inside another is not in that page's screenshot.
+    await page!.screenshot({ path: `${SHOTS}nymvpn-page.png` })
+    expect((await askedOutside(app)).filter((each) => /nymvpn|nymtech|streaming-gateway/.test(each)), 'the program asked Nym nothing yet').toEqual([])
 
-    // The payment opens Nym's checkout in a tab in front, with the plan chosen and Orivon's referral code.
-    await page!.locator('#plan-24').check()
-    // A mouse press at the link: a locator's click waits for a navigation the browser refuses the page.
-    await page!.locator('#pay-link').scrollIntoViewIfNeeded()
-    const link = (await page!.locator('#pay-link').boundingBox())!
-    await page!.mouse.click(link.x + link.width / 2, link.y + link.height / 2)
-    const checkout = 'nym.com/checkout-v2/create-account?planId=on2mqjswoj914qw&ref=orivon'
-    await expect.poll(async () => String((await activeTabInfo(chrome)).address ?? ''), { timeout: 30_000 }).toContain(checkout)
+    // Paying makes an account on Nym's page. NymVPN takes it over by itself: the program is asked to sign in, finds Nym out of reach (this spec refuses the connection), and the page says so.
+    await inNym('document.getElementById("pay").click(); true')
+    await expect.poll(async () => await page!.locator('#pay-problem').innerText(), { timeout: 180_000 }).toContain('Keep the 24 words Nym shows you.')
+    expect((await askedOutside(app)).some((each) => /nymvpn|nymtech|streaming-gateway/.test(each)), 'the program asked Nym for that account').toBe(true)
+    expect(await shown.count(), 'Nym\'s page stays').toBe(1)
+    expect(JSON.stringify(await page!.evaluate(() => ({ ...localStorage })))).not.toContain('abandon')
+    expect(await page!.content(), 'the words are nowhere in the page').not.toContain('abandon')
+
+    // A person with an account signs in beside it.
+    await page!.locator('#have-account').click()
+    await page!.locator('#passphrase').waitFor()
 
     const integrations = await openIntegrations(app, chrome, '/type/tunnel')
     const card = rowNamed(integrations, 'NymVPN')
@@ -175,6 +188,7 @@ it('a new profile has NymVPN added with nothing of it running, listed in the tun
     expect(siteRows(userData, ORIGIN), 'a removed NymVPN never comes back').toEqual([])
   } finally {
     if (app !== undefined) await closeElectron(app)
+    checkout.close()
     await rig.close()
   }
 }, TEST_TIMEOUT_MS)

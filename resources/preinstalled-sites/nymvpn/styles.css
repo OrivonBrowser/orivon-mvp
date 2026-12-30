@@ -41,13 +41,12 @@ a { color: var(--accent) }
 .muted { color: var(--muted) }
 .error { color: var(--error) }
 .small { font-size: .875rem; margin-top: 1rem }
-.card, #after-plan { margin-top: 1rem }
+.card { margin-top: 1rem }
 .card { border: 1px solid var(--line); border-radius: 12px; padding: 20px }
 .card > :first-child, .card > .row:first-child { margin-top: 0 }
 .card > :last-child, .card form:last-of-type > :last-child, #account > .row { margin-bottom: 0 }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .75rem 0 }
 label.field { display: flex; flex-direction: column; gap: .25rem; flex: 1 1 12rem }
-label.check { display: flex; gap: .5rem; align-items: center }
 input[type='password'], input[type='text'], select {
   font: inherit;
   color: inherit;
@@ -58,7 +57,6 @@ input[type='password'], input[type='text'], select {
   padding: 0 .75rem;
   width: 100%;
 }
-input { accent-color: var(--accent) }
 button, .button {
   display: inline-flex;
   align-items: center;
@@ -76,27 +74,21 @@ button, .button {
 }
 button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg) }
 button:disabled { opacity: .6; cursor: default }
-:focus-visible, .plan:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px }
-fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
-legend { padding: 0 }
-.plans { display: flex; flex-wrap: wrap; gap: .5rem; margin: .25rem 0 .75rem }
-.plan {
-  flex: 1 1 8rem;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: .5rem;
-  align-content: start;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: .75rem;
-  cursor: pointer;
-}
-.plan > span { grid-column: 2 }
-.plan > input { grid-row: 1; margin: 0; align-self: center }
-.plan:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
-.plan-price { font-size: 1.5rem; font-weight: 600 }
-.chips { display: flex; flex-wrap: wrap; gap: .25rem; margin: .75rem 0; padding: 0; list-style: none }
-.chips li { border: 1px solid var(--line); border-radius: 999px; padding: 0 .5rem; font-size: .8125rem; color: var(--muted) }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }
+/* Nym's page is the screen: it takes the room everything else leaves, and the window scrolls only when that is too little. */
+main.paying { max-width: none; min-height: 100vh; padding: .75rem 1rem; display: flex; flex-direction: column }
+main.paying header, main.paying #tagline { display: none }
+#pay { flex: 1; display: flex; flex-direction: column }
+.bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: .75rem }
+.bar > div { flex: 1 1 20rem }
+.bar h2, .bar p { margin: 0 }
+#signin-card { margin: 0 0 .75rem }
+#signin-card .row, #after-paying { margin: 0 }
+main.paying .small { margin: .5rem 0 0 }
+.nym { position: relative; flex: 1; min-height: 26rem; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--bg) }
+#pay-frame { position: absolute; inset: 0 }
+#pay-frame > webview { display: flex; width: 100%; height: 100% }
+.cover { position: absolute; inset: 0; margin: 0; padding: 1.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: var(--bg) }
 .words { columns: 3 6.5rem; column-gap: 2.5rem; margin: .75rem 0; padding-left: 2rem; font-family: ui-monospace, monospace; user-select: all }
 .words:empty { margin: 0 }
 .words li { break-inside: avoid }
@@ -104,6 +96,4 @@ legend { padding: 0 }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .75rem 0 }
 dt { color: var(--muted) }
 dd { margin: 0; overflow-wrap: anywhere }
-@media (max-width: 30rem) { .plan { flex-basis: 100% } }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
-#waiting:empty { margin: 0 }

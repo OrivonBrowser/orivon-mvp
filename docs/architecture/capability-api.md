@@ -530,6 +530,9 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > another program; the element's own `will-navigate` names it. One shown page reaches its app
 > with at most 20 notices a second, and the rest are dropped. A page shown from a local pattern
 > is closed when the app's last listener on its port closes.
+>
+> **An integration uses its grant in its package's page** (`package.guiHost`, ADR-0300). The pages shown run in a
+> partition of the integration's own, the page hears the same two events, and it has no `setEmbedScript`.
 
 > **`integrations.list` and `install.id` (ADR-0235-a-site-may-see-installed-integrations) are two
 > grants of their own, each medium risk, each a row in the site's popup that the person can switch
