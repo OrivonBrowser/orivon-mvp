@@ -314,7 +314,8 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     mapping: publishing.mapping,
     settled: publishing.settled,
     yes: publishing.yes,
-    changed: () => { void refreshHeld() },
+    // The node answered the call that changed what it holds, so it is asked even while a start that opens its port is not over: nothing asks again after this, and a page that missed it would never say that visitors cannot open the site.
+    changed: () => { void refreshHeld(true) },
     refusal: host.refusal,
     limit: host.limit,
     unavailable: host.unavailable,
