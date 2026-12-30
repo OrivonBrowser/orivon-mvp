@@ -402,6 +402,8 @@ orivon.app.clientId()                // => Promise<string>  this computer's id f
                                       //   every call and in every profile, different on every other site; needs the
                                       //   `install.id` grant, and rejects `unavailable` while usage statistics are off
 orivon.app.undeclaredResources       // => { openFiles, programs, threads, sharedMemoryBytes }: the safe values
+orivon.app.telemetryNotice           // => number  the version of the telemetry notice this browser asks under, never whether the
+                                      //   person accepted; absent in a browser that does not state it
 orivon.site.*                        // => the same object as orivon.app
 
 // --- integrations: what is installed in this browser (ADR-0235-a-site-may-see-installed-integrations) ---
