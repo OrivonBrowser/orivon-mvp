@@ -84,7 +84,7 @@ cross-site request and `Set-Cookie` from its response (the second found by the r
 first, 2,000 at most). A script inside a cross-site frame can still read and write `document.cookie`: no
 Electron API reaches that, and the `--test-third-party-cookie-phaseout` switch has no effect in this build. A
 request whose top document cannot be read is left alone, so a failure to place a request never breaks it.
-Handler order (signals and cookies at 20, after the sign-in identity headers at 0 and before the verifier's
+Handler order (signals and cookies at 20, before the verifier's
 stamp, which runs last) is *provisional*: whether an extension's request rule could put a stripped header back
 depends on it, and the answer comes with those rules.
 

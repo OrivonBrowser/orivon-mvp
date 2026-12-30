@@ -21,7 +21,6 @@ import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
 import { installSessionStorageHandoff } from './session-storage-handoff.js'
 import { installNotificationFocus } from './notification-focus.js'
-import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
 import { installWebauthnProbe } from './surface/webauthn-probe.js'
 
 /**
@@ -37,9 +36,6 @@ export function exposeOrdinaryTabSurface (): void {
   if (location.protocol === 'chrome-extension:') return
   // First, so no later installer's failure leaves the page with its drag regions: a press on its buttons reaches it.
   installNoDragRegions()
-  // Google's sign-in hosts are shown Firefox's identity, which has no
-  // navigator.userAgentData -- ./sign-in-identity.ts.
-  hideUserAgentDataOnSignInHosts()
   // A test build launched with the passkey probe on answers the page's WebAuthn calls itself -- ./surface/webauthn-probe.ts.
   installWebauthnProbe()
   // A tab out of sight reads as hidden to its page, as in Chrome -- ./page-visibility.ts. Before everything that

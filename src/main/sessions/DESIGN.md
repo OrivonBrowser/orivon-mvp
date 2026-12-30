@@ -236,8 +236,8 @@ independent features registering directly on the same session would fight over w
 handler with an `order`, a `WebRequestFilter` and a URL predicate, and `web-request-compose.ts`'s
 pure logic runs them in order, threading each one's result to the next. Used for
 the sessions a website runs in (`website-sessions.ts`) today: the verifier's partition stamp (`../verifier/verifier-
-subsystem.ts`), the granted-origin CSP (`../install/granted-origin-csp.ts`), the Firefox
-request headers on Google's sign-in hosts (`../shell/sign-in-identity-headers.ts`) the privacy and content-setting handlers, and, on `session.defaultSession` alone, the three
+subsystem.ts`), the granted-origin CSP (`../install/granted-origin-csp.ts`),
+the privacy and content-setting handlers, and, on `session.defaultSession` alone, the three
 `declarativeNetRequest` handlers (`../extensions/dnr-webrequest.ts`) and the extension `webRequest`
 dispatcher (`../extensions/web-request-dispatch.ts`). The embed session
 ([`../embed/embed-host.ts`](../embed/embed-host.ts)), the internal-pages session
