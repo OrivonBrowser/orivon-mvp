@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- **Tabs**: a tab whose page is loaded again after a permission was granted is checked to be on screen and shown again when it is not, so that a page put in place while a question was closing cannot stay hidden behind a white tab.
 - **Graphics**: pages keep WebGL and WebGPU after the graphics process was lost several times, where the third loss took them from every site until Orivon was started again and the sixth ended Orivon. Losses that come five in a minute, or twenty in an hour, still end in drawing without the graphics card.
 
 ### Changed for apps
