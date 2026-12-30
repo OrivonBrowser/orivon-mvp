@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Bookmark } from '../main/browsing/bookmarks.js'
-import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../main/channels.js'
+import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../main/channels.js'
 import type { NewTabCommand } from '../main/newtab/newtab-ipc.js'
 import { exposeOrdinaryTabSurface } from './ordinary-tab.js'
 import { inMainFrame } from './frame.js'
@@ -54,6 +54,11 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
     onUpdateChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_UPDATE_CHANGED_CHANNEL, () => { listener() }) },
     /** The update button's press: main asks about the release on offer in this window. It takes no argument, so the page names no release. */
     askUpdate: (): void => { send({ type: 'askUpdate' }) },
+    /** The mode a search is made in and the engine of each mode, as `{ mode, web3, web2 }` (src/main/newtab/newtab-search.ts); the page checks the shape. */
+    getSearch: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getSearch' }),
+    onSearchChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_SEARCH_CHANGED_CHANNEL, () => { listener() }) },
+    /** Puts searches in the other mode, for the whole browser. It takes no argument, so the page names no engine. */
+    toggleSearchMode: (): void => { send({ type: 'toggleSearchMode' }) },
     hideFeatured: async (id: string): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'hideFeatured', id }),
     unpinFeatured: async (id: string): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'unpinFeatured', id }),
     showHiddenFeatured: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'showHiddenFeatured' }),

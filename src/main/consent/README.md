@@ -40,7 +40,7 @@ question.
 [`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
 [`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
 [`../../protocols/address.ts`](../../protocols/address.ts) (the displayed address of a protocol
-origin, and the served address of the Explore search in `./missing-provider-sheet.ts`), [`resolution/record-keys.ts`](../../protocols/resolution/record-keys.ts) (`RECORD_KEYS`, the text key
+origin, and the served address of the search in `./missing-provider-sheet.ts`), [`resolution/record-keys.ts`](../../protocols/resolution/record-keys.ts) (`RECORD_KEYS`, the text key
 an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s

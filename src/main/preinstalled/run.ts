@@ -290,6 +290,7 @@ async function tryLater (deps: PreinstallDeps, again: boolean, listed: ListedSit
       continue
     }
     const one: ListedSite = { ...listed, site: onlyId(listed.site, id) }
+    const cutShort = deps.record.cutShortOf(key) > 0
     if (!deps.record.start(key)) {
       noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
       continue
@@ -309,7 +310,7 @@ async function tryLater (deps: PreinstallDeps, again: boolean, listed: ListedSit
       deps.log?.(`[preinstalled] ${origin} runs a later version than this build carries, so ${id} is not added from the build's files`)
       continue
     }
-    const outcome = await attempt(deps, one, origin, deps.record.triesOf(key) + 1, loaded)
+    const outcome = await attempt(deps, one, origin, deps.record.triesOf(key) + 1, loaded, cutShort)
     timings.push(`${new URL(origin).host}#${id} ${String((deps.now ?? Date.now)() - tried)} ms (${outcome})`)
     leave?.()
     if (outcome === 'skipped') {

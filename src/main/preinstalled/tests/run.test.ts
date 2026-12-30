@@ -7,7 +7,7 @@ import type { Integration } from '../../../contracts/index.js'
 import type { InstallRunner, InstallRunResult } from '../../integrations/install-runner.js'
 import { createRig, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
-import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, createPreinstallRecord } from '../record.js'
+import { MAX_CUT_SHORT, MAX_PREINSTALL_TRIES, createPreinstallRecord, laterKey } from '../record.js'
 import { createPreinstaller } from '../run.js'
 import type { PreinstalledSite } from '../sites.js'
 import { readPacketFolder } from '../store.js'
@@ -72,6 +72,20 @@ describe('adding the sites a build lists', () => {
     record.start(ORIGIN)
     expect(await createPreinstaller({ ...withSites(base, [listed]), settle }).run()).toEqual([{ origin: ORIGIN, outcome: 'present' }])
     expect(settle).toHaveBeenCalledWith(listed.site, ORIGIN)
+  })
+
+  it('sets how the row of a later id starts when the try before was cut short after it was added, and leaves one the profile held before any try', async () => {
+    const held: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Already added.' }] }
+    for (const cutShort of [true, false]) {
+      const { base, record } = setup(held)
+      const settle = vi.fn()
+      const listed = await listedFrom(rig(), ['trade'], { later: ['trade'], starts: { trade: { aheadOf: 'other' } } })
+      record.finish(ORIGIN, 'installed', true)
+      if (cutShort) record.start(laterKey(ORIGIN, 'trade'))
+      await createPreinstaller({ ...withSites(base, [listed]), settle, holdsRows: () => true }).run()
+      expect(record.outcomeOf(laterKey(ORIGIN, 'trade'))).toBe('present')
+      expect(settle).toHaveBeenCalledTimes(cutShort ? 1 : 0)
+    }
   })
 
   it('leaves the rows of a site the profile held before any try as they are', async () => {

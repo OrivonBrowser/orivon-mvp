@@ -6,7 +6,7 @@ The new tab's own choices: `featured-state.ts` holds a profile's Featured choice
 profile was given first (the newcomer pin), the entries the person unpinned and the ones they hid. `featured-store.ts`
 keeps that value in `<userData>/new-tab.json` (memory only in a private session). The new tab reads and changes it
 through [`newtab-ipc.ts`](newtab-ipc.ts), its one command channel: the bookmarks that are web addresses, the Featured
-choices, the background picture, the update button, navigating the tab that asks, and its Widgets row (the list, placing, moving and removing a widget, answered by `newtab-widgets.ts`, and told to the dashboards that asked by `newtab-widget-watch.ts` when the person's widgets change); the entries themselves and their order are data shipped with the
+choices, the background picture, the update button, the search mode with the engine of each mode (`newtab-search.ts`, which reads what the address bar reads) and the switch of it, navigating the tab that asks, and its Widgets row (the list, placing, moving and removing a widget, answered by `newtab-widgets.ts`, and told to the dashboards that asked by `newtab-widget-watch.ts` when the person's widgets change); the entries themselves and their order are data shipped with the
 page, in [`../../renderer/newtab/featured/featured.json`](../../renderer/newtab/featured/featured.json).
 `background-image.ts` says what file may become the background picture (five formats, told by their leading bytes by the reader's `sniffImageType`, up to 20 MB);
 `background-store.ts` copies a chosen file into `<userData>/new-tab-background` and answers what the page draws given the
