@@ -30,7 +30,7 @@ import type { SecureDnsValue } from './secure-dns.js'
 import { createNat64 } from '../../broker/adapters/nat64.js'
 import { createStorageAccessAsker } from './storage-access.js'
 
-/** After the sign-in identity headers (order 0), before anything that must run last (RUN_LAST). */
+/** Before anything that must run last (RUN_LAST). */
 const PRIVACY_ORDER = 20
 const HTTPS_ORDER = 10
 
