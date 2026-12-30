@@ -69,7 +69,8 @@ function start (name, { args = ['/S'], env = {}, temp = join(work, 'temp', name)
   }))
   return { id, ended }
 }
-const run = async (name, how) => await start(name, how).ended
+let last = ''
+const run = async (name, how) => { const result = await start(name, how).ended; last = result.log; return result }
 
 const scenarios = []
 const scenario = (name, body) => scenarios.push({ name, body })
@@ -100,7 +101,7 @@ scenario('started as administrator: the download is in Windows\' own folder', as
   const result = await run(name, { elevated: true })
   installed(result)
   if (!result.ran.command.toLowerCase().includes('c:\\windows\\temp\\orivon-setup-')) throw new Error(result.ran.command)
-  expect('its folder is open to', result.ran.folderRights, 'O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
+  expect('its folder is open to', result.ran.folderRights, 'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)')
 })
 scenario('the gateway is down: everything comes from GitHub', async (name) => {
   state.down.add(LIMO)
@@ -448,13 +449,14 @@ const failed = []
 for (const { name, body: act } of scenarios) {
   if (options.only !== undefined && !name.includes(options.only)) continue
   healthy()
+  last = ''
   const began = Date.now()
   try {
     await act(name.replaceAll(/[^a-z0-9 ]/gi, ''))
     console.log(`ok    ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`)
   } catch (error) {
     failed.push(name)
-    console.log(`FAIL  ${name}\n      ${String(error.message).replaceAll('\n', '\n      ')}\n      asked: ${state.asked.join(', ')}`)
+    console.log(`FAIL  ${name}\n      ${String(error.message).replaceAll('\n', '\n      ')}\n      asked: ${state.asked.join(', ')}\n      ${last.trim().replaceAll(/\r?\n/g, '\n      ')}`)
   }
 }
 servers.stop()

@@ -50,7 +50,7 @@ jobs:
           ./packaging/windows-setup/build.ps1 -Out built/setup-test.exe -TestKeys (Resolve-Path keys).Path
           Copy-Item keys/first.pem, keys/spare.pem built/
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\tests\package.c advapi32.lib && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package-admin.exe packaging\windows-setup\tests\package.c advapi32.lib /link /MANIFEST:EMBED `"/MANIFESTUAC:level='requireAdministrator' uiAccess='false'`" && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\start-as.exe packaging\windows-setup\tests\start-as.c"
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\tests\package.c advapi32.lib /link /MANIFEST:EMBED `"/MANIFESTUAC:level='asInvoker' uiAccess='false'`" && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package-admin.exe packaging\windows-setup\tests\package.c advapi32.lib /link /MANIFEST:EMBED `"/MANIFESTUAC:level='requireAdministrator' uiAccess='false'`" && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\start-as.exe packaging\windows-setup\tests\start-as.c"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # A newer compiler on the runner makes other bytes from the same source: said, not failed. The committed file stays.
