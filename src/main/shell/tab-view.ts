@@ -48,7 +48,6 @@ import { releaseOriginDocument, trackDocumentOrigin } from './tab-origin-livenes
 import { giveFramesChromeObject } from './frame-chrome-object.js'
 import { watchLoadFailure } from './load-failure.js'
 import { trackInflightUrl } from './inflight-url.js'
-import { wireSignInIdentity } from './sign-in-identity-tab.js'
 import { watchAppTab } from './app-tab-watch.js'
 import { wireTabSignals } from './tab-signals.js'
 import { readableNow } from '../reader/reader-signal.js'
@@ -184,7 +183,6 @@ export function wireView (id: string, record: TabRecord): void {
   // not the tab's. A parked view acting on a navigation would swap the tab
   // it no longer shows.
   const shown = (): boolean => record.view === view
-  wireSignInIdentity(wc) // ./sign-in-identity-tab.ts's own header says why this runs here.
   giveFramesChromeObject(wc)
   trackInflightUrl(wc, record, shown)
   wc.on('page-title-updated', () => { record.host.emitState() })

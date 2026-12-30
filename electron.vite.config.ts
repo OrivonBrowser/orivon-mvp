@@ -243,8 +243,8 @@ export default defineConfig({
     // is not load-bearing (different id, `enforce: 'post'` besides).
     plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), strictInPage(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
-    // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
-    // reads this same compiled-in flag for its test-only host seam, so the
+    // Mirrors main's own `define` above: src/preload/surface/webauthn-probe.ts
+    // reads this same compiled-in flag for its test-only half, so the
     // flag must reach the preload bundle for an ordinary build to fold that
     // branch away, as it does main's dev-grant code.
     define: {
