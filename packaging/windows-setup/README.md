@@ -25,9 +25,9 @@ one people have cannot install Orivon any more, and then expect the warning.
 | `src/log.c` | `%TEMP%\Orivon-Setup.log`, the last run |
 | `src/setup.rc`, `setup.manifest`, `setup.ico` | Version, icon, no administrator, sharp on any screen |
 | `build.ps1` | Builds it with Microsoft's compiler, the same bytes each time for one version of the compiler |
-| `test/scenarios.mjs` | Everything that can go wrong on the way, with the program built for a test key |
-| `test/real.mjs` | The released program with a real release: no warning from Windows, and Orivon runs |
-| `test/published.mjs` | What the four addresses serve today |
+| `tests/scenarios.mjs` | Everything that can go wrong on the way, with the program built for a test key |
+| `tests/real.mjs` | The released program with a real release: no warning from Windows, and Orivon runs |
+| `tests/published.mjs` | What the four addresses serve today |
 
 [`windows-setup.yml`](../../.github/workflows/windows-setup.yml) runs them on each Windows there is a runner for, and
 the last two every week against what is published.

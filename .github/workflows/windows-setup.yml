@@ -2,7 +2,7 @@ name: Windows setup
 
 # Proves the Windows setup program, Orivon-Setup.exe (packaging/windows-setup/README.md): the committed file is what the
 # source builds, Defender finds nothing in it, and the same source with a test key gets through every scenario of
-# packaging/windows-setup/test/scenarios.mjs, then installs a published Orivon, on each Windows there is a runner for.
+# packaging/windows-setup/tests/scenarios.mjs, then installs a published Orivon, on each Windows there is a runner for.
 # Every week the committed file does that against the published addresses, which can never be changed in it. It never
 # publishes: the release workflow attaches the committed file. A branch named setup-run/<word> runs it without a pull request.
 on:
@@ -46,17 +46,17 @@ jobs:
           ./packaging/windows-setup/build.ps1 -Out built/again.exe
           if ((Get-FileHash built/Orivon-Setup.exe).Hash -ne (Get-FileHash built/again.exe).Hash) { throw 'two builds of one source differ' }
           Remove-Item built/again.exe
-          node packaging/windows-setup/test/make-test-key.mjs keys
+          node packaging/windows-setup/tests/make-test-key.mjs keys
           ./packaging/windows-setup/build.ps1 -Out built/setup-test.exe -TestKeys (Resolve-Path keys).Path
           Copy-Item keys/first.pem, keys/spare.pem built/
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\test\package.c user32.lib"
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\tests\package.c user32.lib"
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       # A newer compiler on the runner makes other bytes from the same source: said, not failed. The committed file stays.
       - name: The committed file is this source's
         shell: pwsh
-        run: node packaging/windows-setup/test/same-build.mjs built/Orivon-Setup.exe
+        run: node packaging/windows-setup/tests/same-build.mjs built/Orivon-Setup.exe
 
       - name: Defender, with today's definitions, finds nothing in it
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH += ';C:\Program Files\Git\usr\bin'
-          node packaging/windows-setup/test/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out"
+          node packaging/windows-setup/tests/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -138,7 +138,7 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH += ';C:\Program Files\Git\usr\bin'
-          node packaging/windows-setup/test/real.mjs --setup "$PWD\built\setup-test.exe" --out "$PWD\out" --private-key "$PWD\built\first.pem" --version 0.2.1
+          node packaging/windows-setup/tests/real.mjs --setup "$PWD\built\setup-test.exe" --out "$PWD\out" --private-key "$PWD\built\first.pem" --version 0.2.1
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
@@ -163,8 +163,8 @@ jobs:
           node-version: '24'
 
       - name: Every address built into the program gives a signed list, and the list's addresses the package
-        run: node packaging/windows-setup/test/published.mjs
+        run: node packaging/windows-setup/tests/published.mjs
 
       - name: The program people have installs the newest Orivon
         if: always()
-        run: node packaging/windows-setup/test/real.mjs --setup "$PWD/packaging/windows-setup/Orivon-Setup.exe" --out "$PWD/out"
+        run: node packaging/windows-setup/tests/real.mjs --setup "$PWD/packaging/windows-setup/Orivon-Setup.exe" --out "$PWD/out"
