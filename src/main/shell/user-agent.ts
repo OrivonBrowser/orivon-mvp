@@ -64,7 +64,8 @@ export function withClientHints (
   const present = Object.keys(headers).filter((name) => Object.hasOwn(hints, name.toLowerCase()))
   if (!wanted && present.length === 0) return headers
   const kept = Object.fromEntries(Object.entries(headers).filter(([name]) => !present.includes(name)))
-  return wanted ? { ...kept, ...hints } : kept
+  // Ahead of the rest, where Chromium sends them: a request keeps the order it is given here.
+  return wanted ? { ...hints, ...kept } : kept
 }
 
 /**

@@ -50,6 +50,10 @@ describe('the client hints of a document request', () => {
     expect(clientHintHeaders('152.0.0.0', 'darwin')['sec-ch-ua-platform']).toBe('"macOS"')
   })
 
+  it('goes ahead of the other headers, where Chromium sends it', () => {
+    expect(Object.keys(sent('https://a.test/'))).toEqual(['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform', 'Accept'])
+  })
+
   it('goes to https and to this computer', () => {
     for (const url of ['https://example.com/', 'http://localhost:8080/', 'http://app.localhost/', 'http://127.0.0.1/a', 'http://[::1]:3000/']) {
       expect(sent(url), url).toEqual({ Accept: 'text/html', ...hints })
