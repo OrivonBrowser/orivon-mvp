@@ -312,6 +312,10 @@ switch them on in Settings, Developer; Orivon then reads those networks from the
 which see the accounts your wallet reads and the transactions you send on them, and nothing about the sites you visit. The Do Not Track
 and Global Privacy Control signals send no data of their own; Global Privacy Control is on by default.
 
+The Windows setup program, `Orivon-Setup.exe`, is not the browser: while you run it, it asks `latest.orivon.eth.limo`,
+`github.com` and `orivonstack.com` for the newest version and downloads it, sending nothing but the request itself. It
+keeps a log on your computer, in your temporary folder, and sends it nowhere.
+
 We do not control what those servers do with the connection. They see your IP address, as any
 server you connect to does, and they have their own privacy policies.
 

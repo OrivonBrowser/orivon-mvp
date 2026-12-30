@@ -91,6 +91,16 @@ Settings.
   from packet captures, not from source; the release checklist's traffic observation is where it
   is verified (`docs/development/release-checklist.md`).
 
+## The Windows setup program
+
+`Orivon-Setup.exe` is a separate program a person runs to install Orivon; the browser never starts it.
+
+| Flow | What leaves | To whom | When | Code |
+|---|---|---|---|---|
+| Find and download the installer | The request itself, with `User-Agent: Orivon-Setup/1`; through Windows' proxy settings, answering a proxy's challenge with the account signed in to Windows | `latest.orivon.eth.limo`, `github.com` (the releases `latest` and `windows-setup`) and `orivonstack.com` for the signed list `orivon-setup.txt`; then the addresses that list names for the package, `latest.orivon.eth.limo` and `github.com` | Only while the person runs it | `packaging/windows-setup/src/main.c`, `packaging/windows-setup/src/http.c` |
+
+It keeps a log of the last run in `%TEMP%\Orivon-Setup.log`, on the person's own computer, and sends it nowhere.
+
 ## What is not listed because it does not exist
 
 No analytics SaaS, no automatic crash upload, no advertising identifier, no remote configuration.

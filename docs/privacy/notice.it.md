@@ -306,6 +306,10 @@ I suggerimenti di ricerca mentre digiti non inviano nulla finché non li attivi 
 Track e Global Privacy Control non inviano dati propri; Global Privacy Control è attivo in modo
 predefinito.
 
+Il programma di installazione per Windows, `Orivon-Setup.exe`, non è il browser: mentre lo esegui, chiede a
+`latest.orivon.eth.limo`, `github.com` e `orivonstack.com` la versione più recente e la scarica, senza inviare altro che
+la richiesta stessa. Tiene un registro sul tuo computer, nella cartella dei file temporanei, e non lo invia a nessuno.
+
 Non controlliamo che cosa facciano quei server con la connessione. Vedono il tuo indirizzo IP,
 come ogni server a cui ti colleghi, e hanno proprie informative sulla privacy.
 

@@ -591,6 +591,12 @@ what they know, since files, keys and grants belong to the website.
   of a host reaches nothing); the engine's other requests with no page, such as a certificate fetch or a lookup for the proxy's host, are not
   measured for a host either.
 - **A program Orivon starts.** Anything a spawned process dials is that process's own business.
+- **The Windows setup program** (`packaging/windows-setup/`) is not part of the browser and is outside this scan and the
+  tunnel. When a person runs it, it asks `https://latest.orivon.eth.limo/orivon-setup.txt`, the `orivon-setup.txt` of the
+  GitHub releases `latest` and `windows-setup`, and `https://orivonstack.com/orivon-setup.txt` in that order until one is
+  signed by a key it holds, then downloads the package from the addresses that list names. It sends nothing but the
+  request itself (User-Agent `Orivon-Setup/1`), through Windows' own proxy settings, and keeps a log in
+  `%TEMP%\Orivon-Setup.log`.
 - **Code that passes `fetch` in.** The gateways, IPFS, Swarm and ENS readers, the loader's bundle reader and the store of the bundles
   integrations run from (`main/integrations/integration-bundles.ts`) receive a `fetch`; the file that builds it is the row above
   (`entry.ts`, `loader/electron/fetch.ts`). The check an install makes of a feed uses the score provider client's fetch,

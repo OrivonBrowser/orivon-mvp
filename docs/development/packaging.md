@@ -6,7 +6,8 @@ Orivon is packaged for three systems by [`electron-builder`](https://www.electro
 | System | Package | Signed |
 |---|---|---|
 | Linux (x64) | `orivon_<version>_amd64.deb` and `Orivon-<version>-x86_64.AppImage` | no (Linux packages are not) |
-| Windows (x64) | `Orivon-Setup-<version>-x64.exe`, an NSIS installer | no: SmartScreen warns on first run |
+| Windows (x64) | `Orivon-Setup.exe`, a small program that downloads the installer and starts it (section The Windows setup program) | no: SmartScreen warns on first run; what it downloads is checked against a signed list |
+| Windows (x64) | `Orivon-Setup-<version>-x64.exe`, an NSIS installer (the offline installer) | no: SmartScreen warns on first run |
 | Windows (x64), Microsoft Store | `Orivon-Store-<version>-x64.appx` | no: the Store signs it after upload (section The Microsoft Store package) |
 | macOS | `Orivon-<version>-arm64.dmg` (Apple silicon) and `Orivon-<version>-x64.dmg` (Intel) | yes on a release: Developer ID and notarized (ad hoc in a pull request's build and in `npm run package:mac`) |
 
@@ -112,6 +113,12 @@ a published release beside them.
    `gh release edit <tag> --draft`, then `gh release edit <tag> --tag <new tag> --target main --draft=false`
    (to keep the same tag name, delete the tag first: `git push origin :refs/tags/<tag>`).
 
+The Windows leg also attaches `packaging/windows-setup/Orivon-Setup.exe` unchanged, after checking it against its
+`.sha256` (it says so in a notice and adds nothing while the file is not committed), so it is in the release, in
+`ipfs.json` and in the release's IPFS folder. winget, the one-line installer and the browser's own updater keep using
+the versioned installer. The standing `windows-setup` release (section The Windows setup program) is published by hand
+and builds nothing: the workflow skips it.
+
 A pull request that changes `electron-builder.yml`, `build/`, `scripts/release/smoke-packaged.mjs`, the start probe or the
 workflow runs the same build and launch, and keeps the packages for seven days as workflow
 artifacts instead of attaching them (the Store package, 30 days, in every run). Actions > Release > Run workflow does the same on demand.
@@ -165,7 +172,8 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
   `ipns://` address, and a `.eth` name whose contenthash is that address, always opens the newest full
   release, the one the update check offers; each release's own CID stays in its description. That address opens
   the release's files, the same blocks, plus an `index.html` that starts the download of the
-  package for the visitor's system (the `.exe` on Windows, the Apple silicon or Intel `.dmg` on
+  package for the visitor's system (`Orivon-Setup.exe` on Windows when the release has it, else the
+  versioned installer, the Apple silicon or Intel `.dmg` on
   macOS, the `.deb` on Linux) and lists every file; on a phone, an unknown system or without
   JavaScript it is only the list. The page asks search engines not to index it. Each file is also
   there under its name with `latest` in place of the version (`Orivon-Setup-latest-x64.exe`,
@@ -173,9 +181,9 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
   to it opens the newest full release whatever its version; the page lists only the real names. The
   release's `ipfs.json` is there too, with the SHA-256 of each file and the release's CID, and so
   are `orivon-update.json` and `orivon-update.json.sig` when the release is signed (section Signed
-  updates). The pinner downloads those two on every run, so the name moves once more when a release
-  is signed after it was pinned, and leaves them out, saying so in its log, when the list's hashes
-  are not those of `ipfs.json` or a file is over 64 KiB. The
+  updates). `orivon-setup.txt` is there too when the release carries it. The pinner downloads all three on every
+  run, so the name moves once more when a release is signed after it was pinned, and leaves a list out,
+  saying so in its log, when its hashes are not those of `ipfs.json` or a file is over 64 KiB. The
   pinner composes that folder in the node's MFS and pins it as `orivon-latest-release`, so its
   CID differs from the release's.
 - **Anyone can pin a release too.** The CID depends only on the files and the flags in
@@ -721,6 +729,28 @@ Whatever a person wrote above the marker stays, and a re-run replaces everything
 before the marker existed is converted at its `### On IPFS` heading. The changelog's entries are published as written, so
 they follow the same rules as any release text: shipped items only.
 
+## The Windows setup program
+
+`Orivon-Setup.exe` ([`packaging/windows-setup/`](../../packaging/windows-setup/)) is one file whose bytes never change once
+released: Windows trusts a file by its hash, and a new installer each release starts from nothing. It reads the signed
+list `orivon-setup.txt`, downloads the release's Windows installer, checks its SHA-256 and starts it. The list is
+written and signed by [`setup-list.mjs`](../../scripts/release/setup-list.mjs), and its words can gain but never change.
+The program asks these addresses for it, in order:
+
+1. `https://latest.orivon.eth.limo/orivon-setup.txt`
+2. the GitHub release `latest`
+3. the GitHub release with the tag `windows-setup`, a standing pre-release that always holds the last signed list and the
+   program
+4. `https://orivonstack.com/orivon-setup.txt`
+
+It trusts two Ed25519 keys, built into it:
+[`build/update-signing-key.pub.pem`](../../build/update-signing-key.pub.pem) and
+[`build/spare-signing-key.pub.pem`](../../build/spare-signing-key.pub.pem). The browser does not trust the spare one.
+`node scripts/release/sign-update.mjs` (section Signed updates) signs the list; with the spare key it signs that list
+alone. `--upload` attaches it to the release and to `windows-setup`, which it creates when absent (never marked latest),
+adds the committed program there when it is missing, and refuses to go on when the one there has another hash. A list
+there that is newer than the tag being signed is kept.
+
 ## Signed updates
 
 Orivon installs a release by itself only when the list of its packages, `orivon-update.json`, has an
@@ -742,8 +772,9 @@ node scripts/release/sign-update.mjs v<x.y.z> --verify
 
 [`sign-update.mjs`](../../scripts/release/sign-update.mjs) downloads the five packages (into `--dir`,
 or a temporary folder), refuses unless each one's SHA-256 is the one in the release's `ipfs.json`,
-signs, and attaches `orivon-update.json` and `orivon-update.json.sig`. A re-run of the workflow
-replaces the packages and leaves the old list, which then matches nothing: sign again. A release
+signs, and attaches `orivon-update.json`, `orivon-update.json.sig` and the setup program's `orivon-setup.txt` (section The
+Windows setup program). `--verify` checks the lists on the release and in `windows-setup`. A re-run of the workflow
+replaces the packages and leaves the old lists, which then match nothing: sign again. A release
 with no list is not installed by itself.
 
 **Serving.** The browser reads the two files and the packages from
@@ -764,7 +795,8 @@ touches the updater, the installers or the packaging, and on a pushed branch nam
 **Windows.** The installer is unsigned. On first run SmartScreen shows "Windows protected your
 PC": **More info**, then **Run anyway**. It installs for the current user into
 `%LOCALAPPDATA%\Programs\Orivon`, needs no administrator, and lets the person choose another
-folder. Silent install: `Orivon-Setup-<version>-x64.exe /S`. A person who would rather not see the warning installs
+folder. `Orivon-Setup.exe` passes its arguments to the installer it starts. Silent install:
+`Orivon-Setup-<version>-x64.exe /S`. A person who would rather not see the warning installs
 from the Microsoft Store instead (section The Microsoft Store package).
 
 **macOS.** A release's apps are signed with a Developer ID Application certificate, run with the
