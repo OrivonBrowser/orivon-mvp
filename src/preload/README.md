@@ -23,7 +23,7 @@ change here that breaks one fails a test that names it. A new or changed capabil
 ([README](../../test/app-behaviours/README.md)); CI fails a capability kind that has no line in the catalogue's coverage table.
 
 **What it depends on.** `electron` (via `require`: these are CommonJS),
-[`src/contracts/`](../contracts/) for types, and, from `expose-shim-globals.ts` only,
+[`src/contracts/`](../contracts/) for types, the version of the telemetry notice in [`src/telemetry/consent.ts`](../telemetry/consent.ts) (pure), and, from `expose-shim-globals.ts` only,
 `orivon-shim/globals.js`: the one shim file with no `electron` import and no
 free identifier, so it can run in a preload and go to `contextBridge.executeInMainWorld`
 unchanged (A151). `child-host.ts` imports `orivon-shim/worker/host.js`

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 // it is replaced outright, and `electron` is mocked first for the modules
 // the subsystem imports around it (same reasoning as tabs.test.ts).
 vi.mock('electron', () => ({}))
+// No site is given anything here: every question is drawn (`given-sites.test.ts` covers the ones that are not).
+vi.mock('../given-sites-wiring.js', () => ({ givenSitesOf: () => ({ request: (ask: unknown) => ask }) }))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn(async () => ({ response: 1, checkboxChecked: false })) }))
 vi.mock('../../children/child-host.js', () => ({ isChildHostFor: (contents: { forChild?: boolean }) => contents.forChild === true }))
 

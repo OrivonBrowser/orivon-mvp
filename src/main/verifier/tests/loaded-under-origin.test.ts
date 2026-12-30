@@ -15,7 +15,7 @@ vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id)
 const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
 vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin) }))
 
-const { loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
+const { loadedAsNamed, loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
 const { documentLoads, uncheckedHttpsIn } = await import('../document-loads-store.js')
 
 const CHECKED = { pointers: [], servedFrom: { source: 'ipfs', checks: 'verified' } } as unknown as SiteProvenance
@@ -164,5 +164,28 @@ describe('loadedUnderOrigin: a page whose bytes the word of an installed reader 
     expect(await loadedUnderOrigin(SHOP, plain.id)).toBe('checked')
     provenance.mockResolvedValue(null)
     expect(await loadedUnderOrigin(SHOP, plain.id)).toBe('unchecked-https')
+  })
+})
+
+describe('loadedAsNamed: whether the page is the one its name leads to', () => {
+  const hop = (proven: boolean): unknown => ({ step: 'contenthash', provenance: { via: 'integration', provider: 'names', proven } })
+  const served = (source: string, checks: string, proven = true): SiteProvenance => ({ pointers: [hop(proven)], servedFrom: { source, checks } }) as unknown as SiteProvenance
+
+  it.each<[string, SiteProvenance | null, boolean]>([
+    ['files an integration read, under a proven name', served('https://reader.example#node', 'unchecked'), true],
+    ['files checked against hashes, under a proven name', served('ipfs', 'verified'), true],
+    ['the same under a name a node only said', served('https://reader.example#node', 'unchecked', false), false],
+    ['a web server the name gave', served('https', 'unchecked'), false],
+    ['nothing served', null, false]
+  ])('for %s', async (_what, mount, named) => {
+    provenance.mockResolvedValue(mount)
+    expect(await loadedAsNamed(SHOP, undefined)).toBe(named)
+    expect(await loadedAsNamed(SHOP, open(`${OTHER}/`, 'checked').id)).toBe(named)
+  })
+
+  it('is no for a document that came over plain HTTP whatever the mount says, and for a site the verifier does not serve', async () => {
+    provenance.mockResolvedValue(served('ipfs', 'verified'))
+    expect(await loadedAsNamed(SHOP, open(`${SHOP}/`, 'unchecked-http').id)).toBe(false)
+    expect(await loadedAsNamed('https://shop.example', undefined)).toBe(false)
   })
 })

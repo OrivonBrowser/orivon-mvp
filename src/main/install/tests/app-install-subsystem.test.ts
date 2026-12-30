@@ -17,6 +17,8 @@ afterEach(() => { routeNothing(); setOwnReadDecider(undefined); setOwnRequests(u
 // unconditionally, once broker/loader are both present, to register the
 // default session's one granted-origin CSP handler -- a bare fake webRequest
 // is enough, since no test here inspects what got registered.
+// No site is given anything here: every question is drawn (`../../consent/tests/given-sites.test.ts` covers the ones that are not).
+vi.mock('../../consent/given-sites-wiring.js', () => ({ givenSitesOf: () => ({ install: (ask: unknown) => ask, update: (ask: unknown) => ask }) }))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn(async () => ({ response: 1, checkboxChecked: false })) }))
 const fetched = vi.hoisted(() => ({ calls: [] as Array<{ url: string, headers: Record<string, string>, cache?: string | undefined }> }))
 vi.mock('electron', () => ({

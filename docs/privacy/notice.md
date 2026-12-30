@@ -1,6 +1,6 @@
 # Privacy notice
 
-Notice version: 6
+Notice version: 7
 
 Orivon Browser keeps your browsing history on your computer. This page says what leaves it, why, and
 what you can do about it. It is written for the person using the browser; the engineering list
@@ -14,8 +14,9 @@ behind it is [`outbound-requests.md`](outbound-requests.md), and an Italian vers
 > - It counts **time**: how long the browser is in use, and how long on Web3, Web2.5 and other
 >   sites. It names a site only when the site is a public Web3 or Web2.5 one. For integration
 >   packages you added through a Featured site, it also counts which are installed and on how many days each was used.
-> - It sends **no page addresses, no search text, no history, and your IP address is never written
->   to disk**.
+> - Its reports hold **no page addresses, no search text, no history, and your IP address is never written
+>   to disk**. The one place searches are sent from is **Orivon Search**, our search engine: with telemetry on, that site
+>   turns its own statistics on, and they hold the words searched there.
 > - It goes to **our own server** (`telemetry.orivonstack.com`), run by us, with no analytics
 >   company in between.
 > - You can **see exactly what is sent**, **turn it off at any time**, and **delete what we hold**
@@ -71,7 +72,7 @@ added any other way (by typing its address, with Add from a site, or one that co
 answered a call Orivon asked of it, or when its package page was opened; a day counts once however often that happens, and a package with no integration that is ever asked a call counts only by
 its page. A package you remove stays in that month's report as not installed.
 
-What stays out, said plainly. No page addresses, no paths, no search text, no page titles, no
+What stays out of the reports, said plainly. No page addresses, no paths, no search text, no page titles, no
 bookmarks, no passwords, no file names, no list of the order or the times of your visits, no
 advertising identifier. The site report does name public Web3 and Web2.5 sites and the seconds
 spent on each over a month; it is the closest thing to browsing information we send. It is sent under your install ID, so
@@ -82,7 +83,17 @@ A site you allow can get an id for this computer. While telemetry is on, a site 
 "Recognise this computer on this site") can get an id for this computer on that site alone, made from your install ID with a one-way keyed
 hash. It is different for every site, the same in every profile on this computer, and the site cannot work out your install ID from it. Our
 server, which receives your install ID, can make the same id, to confirm that an id belongs to an install that sends usage statistics. With
-telemetry off, no site gets one.
+telemetry off, no site gets one. Orivon Search (`search.orivon.eth`) is allowed this from the start, without asking you, but
+gets an id only if you accepted this version of the notice. It uses it for one thing, to tell that you did, and neither keeps nor sends the id: the row
+is under the key in the address bar when you are on that site, and switching it off there stops it.
+
+**Orivon Search's own statistics.** Orivon Search is the search engine Orivon starts with for Web3, a site we publish. When it can tell that you accepted this version of
+the notice, it turns its own usage statistics on without asking you a second time. It then sends our server for them (`search-api.orivonstack.com`), for each search made on it: the
+words typed and a code made from them, the tab and the filters used, codes of the results shown, how long the search took and how much it downloaded; for each result opened, which one
+and at what place; and that you came back to the results, or searched again. They go under a random number the site makes, replaced every 30 days, and never under
+your install ID, so they are not joined to the reports above and **Delete my data** does not reach them. The server keeps the words only of a search that found nothing, and only when they
+look like a name or are one to four plain words. A search made on any other engine is never sent to us. You can turn them off, or see their details, at the foot of any page of Orivon Search and in
+its Settings, and your answer there always counts before this one. With telemetry off, or if you refused this part, the site asks you before it sends anything.
 
 Sent when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and at the start of a month once more to close the previous month's totals. Nothing is sent from a development build, from a private window, or
 when `ORIVON_TELEMETRY=off` is set. Nothing is sent before you choose. The browser ignores
@@ -103,9 +114,10 @@ to enter; so your answer is a clear act, not a box left as it was found. The win
 while you have not answered. You can
 change your mind at any time with the switch in Settings; withdrawing is as easy as agreeing,
 and nothing in the browser gets worse for it. If you answered no, nothing asks you again for six
-months. If you agreed and this notice later changes what is sent, nothing is sent under the new
-version until you answer again: the next time Orivon starts, the same window asks you, with a
-line saying what changed.
+months. If you agreed and this notice later changes, what it adds is not sent until you answer again: the next time Orivon starts, the same window
+asks you, with a line saying what changed. If what is added is apart from the reports, as Orivon Search's statistics are, a no there refuses that alone, and
+you are not asked about it again: what you had agreed to goes on as it was, before and after you answer, until you turn telemetry off in Settings. If the reports themselves
+come to hold more than you agreed to, nothing at all is sent until you answer.
 
 **Is an identifier personal data?** Yes, we treat it so. We cannot tell who you are from it, but
 with it we can find your rows, which is why it is protected like personal data and why you can ask

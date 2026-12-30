@@ -191,6 +191,14 @@ ask for it: the questions about a camera, notifications and the like belong to `
 flag is `consent-notes.json` (memory only in a private session), a file of its own because the settings table lists every key it
 holds on the Settings page. Both subsystems install the same note, and the first one installed is the one used.
 
+**[`given-sites.ts`](given-sites.ts) answers for the sites the default profile gives permissions to** ([ADR-0300](../../../docs/decisions/ADR-0300-the-default-profile-gives-named-sites-named-permissions.md)).
+It wraps the four prompts and nothing below them, so the flows, the grants and the records are the ones an answered question makes. The answer is never half the person's: a question half answered
+from the list would show the other half and read their dismissal of it as an answer to both. The groups of a declared code that the list lacks are the exception, since leaving one off the first question refuses nothing. A capability needs no memory of its own, since a switch-off is a declined
+capability the flows already leave out of the question. A code grant leaves none when it is revoked, so [`given-record.ts`](given-record.ts) notes each group once the site holds it, at the
+start and on every change of its grants: a group that is in the record and not held was taken back. The two resets a person can ask for (the site's data deleted, every site's permissions
+cleared) forget the record, and a call that misses that only makes the site ask.
+`loadedAsNamed` says whether the page is the site's: it trusts the integrations that read pages, as every question here does, and asks more of the name than `loadedUnderOrigin`, which only says what a grant records.
+
 **[`broad-grants.ts`](broad-grants.ts): a broad grant is one the risk table calls broad.** A grant given while a site's
 files were checked is asked about once more the first time the site loads from a server, if it is high risk. `isBroadGrant`
 asks `../../standards/risk-table.ts` for the grant's risk and answers from the broad risk (8), the table the prompts read, so

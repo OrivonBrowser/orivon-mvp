@@ -21,7 +21,7 @@ export type GrantsChangeListener = (origin: string, scope?: GrantsChangeScope) =
  * `other` is a listener that names none (a test's).
  */
 export type GrantsListenerKind =
-  | 'claims' | 'series' | 'wallet' | 'hid-approvals' | 'hid-revocation' | 'integration-hosts' | 'scheme-routing' | 'internal-pages' | 'router' | 'marks' | 'route-forget' | 'other'
+  | 'claims' | 'series' | 'wallet' | 'hid-approvals' | 'hid-revocation' | 'integration-hosts' | 'scheme-routing' | 'internal-pages' | 'router' | 'marks' | 'route-forget' | 'given-sites' | 'other'
 
 export interface GrantsChangeEmitter {
   /** Returns the unsubscribe. `kind` says what the listener is, for the line logged when it throws. */

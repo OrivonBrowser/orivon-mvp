@@ -8,7 +8,16 @@ import type { ConsentState } from './disclosure.js'
  * under an older version no longer counts, so nothing is sent until the person chooses again. The
  * notice's bug-report section is not under it: a report is agreed to one at a time, in full view.
  */
-export const NOTICE_VERSION = 6
+export const NOTICE_VERSION = 7
+
+/**
+ * The oldest notice whose acceptance still covers every report sent: a notice after it added something apart from the reports, which a person can refuse and keep the rest. An acceptance
+ * from here on goes on counting until the person withdraws it, whatever they answer to what was added. Raise it to `NOTICE_VERSION` with any change to what a report holds.
+ */
+export const REPORTS_NOTICE_VERSION = 6
+
+/** The notice that added the statistics of the sites the default profile lets read whether telemetry is on (`../../resources/default-profile/site-permissions.json`): they follow an acceptance of it, or of a later one. */
+export const SITES_NOTICE_VERSION = 7
 
 export type ConsentSource = 'welcome' | 'settings'
 
@@ -21,6 +30,8 @@ export interface ConsentRecord {
   readonly everAccepted: boolean
   /** When "Delete my data" was last asked: every profile forgets what it counted before reading on. Absent until then. */
   readonly erasedAtMs?: number
+  /** The newest notice the person refused while an earlier acceptance went on counting: what it added is off, and it is not asked again. */
+  readonly refusedNotice?: number
 }
 
 export const UNDECIDED: ConsentRecord = { state: 'undecided', atMs: 0, noticeVersion: 0, source: 'welcome', everAccepted: false }
@@ -45,17 +56,29 @@ export function parseConsentRecord (raw: string | undefined): ConsentRecord {
   const source: ConsentSource = obj['source'] === 'settings' ? 'settings' : 'welcome'
   const everAccepted = obj['state'] === 'accepted' || obj['everAccepted'] === true
   const erasedAtMs = typeof obj['erasedAtMs'] === 'number' && Number.isFinite(obj['erasedAtMs']) ? obj['erasedAtMs'] : undefined
-  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted, ...(erasedAtMs === undefined ? {} : { erasedAtMs }) }
+  const refusedNotice = typeof obj['refusedNotice'] === 'number' && Number.isFinite(obj['refusedNotice']) ? obj['refusedNotice'] : undefined
+  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted, ...(erasedAtMs === undefined ? {} : { erasedAtMs }), ...(refusedNotice === undefined ? {} : { refusedNotice }) }
 }
 
 export function serializeConsentRecord (record: ConsentRecord): string {
   return JSON.stringify(record, null, 2)
 }
 
-/** What counts now: an acceptance given under another notice version reads as no choice. */
-export function effectiveConsent (record: ConsentRecord, noticeVersion: number = NOTICE_VERSION): ConsentState {
-  if (record.state === 'accepted' && record.noticeVersion !== noticeVersion) return 'undecided'
+/** What counts now, for the reports: an acceptance given under a notice that does not cover them, or under one this build does not know, reads as no choice. */
+export function effectiveConsent (record: ConsentRecord, noticeVersion: number = NOTICE_VERSION, reportsVersion: number = REPORTS_NOTICE_VERSION): ConsentState {
+  if (record.state === 'accepted' && (record.noticeVersion < reportsVersion || record.noticeVersion > noticeVersion)) return 'undecided'
   return record.state
+}
+
+/** Whether the person's live acceptance is of `noticeVersion` or a later one, so that it covers what that notice added. */
+export function acceptedNotice (record: ConsentRecord, noticeVersion: number): boolean {
+  return effectiveConsent(record) === 'accepted' && record.noticeVersion >= noticeVersion
+}
+
+/** The record after a No to a changed notice: an earlier acceptance that covers the reports goes on, with the new notice refused. Undefined when there is none, so the No is one to everything. */
+export function refuseUpdate (record: ConsentRecord, noticeVersion: number = NOTICE_VERSION): ConsentRecord | undefined {
+  if (effectiveConsent(record, noticeVersion) !== 'accepted' || record.noticeVersion >= noticeVersion) return undefined
+  return { ...record, refusedNotice: noticeVersion }
 }
 
 export function recordChoice (state: 'accepted' | 'declined', atMs: number, source: ConsentSource, noticeVersion: number = NOTICE_VERSION, previous: ConsentRecord = UNDECIDED): ConsentRecord {
@@ -79,15 +102,19 @@ export function shouldOfferAtWelcome (record: ConsentRecord, nowMs: number, noti
 export const NOTICE_CHANGES: Readonly<Record<number, string>> = {
   4: 'The usage report names your country, from your time zone, instead of EU, US or other, and both reports are also sent when Orivon starts.',
   5: 'The usage report also names the app your installer was named for, if it was named for one, such as freetube.',
-  6: 'A new packages report names the integration packages you added through a Featured site, whether each is still installed, and on how many days of the month you used it. A site you allow can also get an id for this computer, made from your install ID and different for every site.'
+  6: 'A new packages report names the integration packages you added through a Featured site, whether each is still installed, and on how many days of the month you used it. A site you allow can also get an id for this computer, made from your install ID and different for every site.',
+  7: 'Orivon Search (search.orivon.eth), our search engine, also turns its own statistics on: the words searched there, the results it showed and the ones opened, under a random number and never under your install ID. You can turn them off on its page.'
 }
 
+/** Said with the changes when a No would leave an earlier acceptance as it is (`refuseUpdate`). */
+export const REFUSAL_KEEPS_EARLIER = 'If you deny, only this is refused: what you agreed to before goes on as it is, until you turn it off in Settings.'
+
 /**
- * An acceptance given under an older notice is asked again at the next start; a refusal waits out its six months.
+ * An acceptance given under an older notice is asked again at the next start, once for each notice; a refusal waits out its six months.
  * One given under a newer notice (a newer build shares this file) is left alone: this build sends nothing under it.
  */
 export function renewalDue (record: ConsentRecord, noticeVersion: number = NOTICE_VERSION): boolean {
-  return record.state === 'accepted' && record.noticeVersion < noticeVersion
+  return record.state === 'accepted' && Math.max(record.noticeVersion, record.refusedNotice ?? 0) < noticeVersion
 }
 
 /** The sentences for the versions after the one the person agreed to, up to the current one, oldest first. */
