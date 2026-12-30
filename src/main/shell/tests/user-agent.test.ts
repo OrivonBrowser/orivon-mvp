@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chromeBrands, chromeUserAgent, clientHintHeaders, withClientHints } from '../user-agent.js'
+import { acceptLanguages, chromeBrands, chromeUserAgent, clientHintHeaders, withClientHints } from '../user-agent.js'
 
 describe('chromeUserAgent -- what every tab reports itself as', () => {
   it('is the plain Chrome string for Linux, with the reduced x.0.0.0 version Chrome itself sends', () => {
@@ -67,5 +67,17 @@ describe('the client hints of a document request', () => {
 
   it('replaces a value already there rather than sending two', () => {
     expect(sent('https://example.com/', { 'Sec-CH-UA': 'old' })).toEqual(hints)
+  })
+})
+
+describe('acceptLanguages -- the list navigator.languages reads, each once', () => {
+  it('drops the repeats of the system list, the locale first', () => {
+    expect(acceptLanguages('en-GB', ['en-GB', 'en', 'en'])).toBe('en-GB,en')
+    expect(acceptLanguages('en-US', ['en-US', 'en-US', 'en', 'en'])).toBe('en-US,en')
+    expect(acceptLanguages('it', ['it-IT', 'it'])).toBe('it,it-IT')
+  })
+
+  it('leaves out an empty entry', () => {
+    expect(acceptLanguages('', ['fr', ''])).toBe('fr')
   })
 })

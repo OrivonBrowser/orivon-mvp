@@ -66,3 +66,11 @@ export function withClientHints (
   const kept = Object.fromEntries(Object.entries(headers).filter(([name]) => !present.includes(name)))
   return wanted ? { ...kept, ...hints } : kept
 }
+
+/**
+ * The languages a session asks for in `Accept-Language`: Chromium's own locale, then the system's, each once. It is
+ * the list `navigator.languages` reads, which Electron takes from the system and offers no way to change.
+ */
+export function acceptLanguages (locale: string, system: readonly string[]): string {
+  return [...new Set([locale, ...system].filter((code) => code !== ''))].join(',')
+}
