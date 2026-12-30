@@ -22,7 +22,7 @@ registers Electron's own `onBeforeRequest`/`onBeforeSendHeaders`/`onHeadersRecei
 it covers, composing every registered handler through `web-request-compose.ts`'s pure ordering
 logic; see this file's Design notes below. `own-listener-media-gate.ts` is `ADR-0069`'s Electron half:
 it cancels a loopback image or media request from a page that holds a `tcp.listen` grant when the
-port is not one its own listeners hold, on the default session and each session an app is served
+port is not one its own listeners hold (a `fetch`, beacon or socket may also go where a connect grant says), on the default session and each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
 `local-node-port-gate.ts` and `app-socket-gate.ts` cancel requests no page may make (`DESIGN.md`): to a port Orivon holds here, and an app's socket outside its grant. `own-port-question.ts` holds the ports; embedded pages ask it too. A package page's tab passes once, back to it.

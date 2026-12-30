@@ -246,6 +246,11 @@ export function connectSrcFor (granted: readonly Pattern[]): ConnectSrcPolicy {
   return emit(granted.map(translate))
 }
 
+/** Whether a source `connectSrcFor` emits for `granted` names `host` and `port`: what a gate that stands beside the policy may let through. */
+export function connectSrcAdmits (granted: readonly Pattern[], host: string, port: number | string): boolean {
+  return connectSrcFor(granted).sources.some((source) => source === `${host}:${port}` || source === `${host}:*`)
+}
+
 /** Omission reasons the `https:` scheme source covers: each names reach the grant really holds. */
 const COVERED_BY_HTTPS_SCHEME: ReadonlySet<ConnectSrcOmissionReason> = new Set<ConnectSrcOmissionReason>([
   'host-any-public-unicast', 'host-ipv6-literal', 'port-range-too-wide', 'over-budget'

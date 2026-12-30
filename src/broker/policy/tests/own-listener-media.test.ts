@@ -87,6 +87,40 @@ describe('ownListenerMediaVerdict -- a page may load media from a loopback port 
   })
 })
 
+describe('ownListenerMediaVerdict -- a request the page makes itself goes to a port it was granted a connection to', () => {
+  const connects = { tcp: ['127.0.0.1:5002', 'localhost:*'], https: ['127.0.0.1:5003'] }
+  const asked = (url: string, over: Partial<OwnListenerMediaRequest> = {}): string => ownListenerMediaVerdict(request({ url, connects, holdsPort: () => false, ...over }))
+
+  it.each(['http://127.0.0.1:5002/api', 'https://127.0.0.1:5002/api', 'ws://127.0.0.1:5002/', 'http://localhost:9/x', 'https://127.0.0.1:5003/x'])('allows %s', (url) => {
+    expect(asked(url)).toBe('allow')
+  })
+
+  it.each([
+    ['another port of a granted host', 'http://127.0.0.1:5001/x'],
+    ['an https grant asked in the clear', 'http://127.0.0.1:5003/x'],
+    ['an https grant asked as a socket', 'wss://127.0.0.1:5003/x'],
+    ['another spelling of a granted port', 'http://[::1]:5002/x'],
+    ['another loopback address', 'http://127.0.0.2:5002/x']
+  ])('cancels %s', (_what, url) => {
+    expect(asked(url)).toBe('cancel')
+  })
+
+  it('opens nothing here for a grant of any public host, or of a port range too wide for the page policy to list', () => {
+    expect(asked('http://127.0.0.1:5002/', { connects: { tcp: ['*:*', '127.0.0.1:1-65535'], https: ['*:*'] } })).toBe('cancel')
+    expect(asked('https://127.0.0.1:5002/', { connects: { tcp: [], https: ['*:*'] } })).toBe('cancel')
+  })
+
+  it('opens nothing for a request no connect grant governs', () => {
+    expect(ownListenerMediaVerdict(request({ url: 'http://127.0.0.1:5002/a.png', holdsPort: () => false }))).toBe('cancel')
+  })
+
+  it('allows a page a WebSocket to its own loopback origin, and to no other', () => {
+    const own = { document: { kind: 'web', origin: 'http://localhost:3000' }, connects: { tcp: [], https: [] } } as const
+    expect(asked('ws://localhost:3000/hot', own)).toBe('allow')
+    expect(asked('ws://localhost:3001/hot', own)).toBe('cancel')
+  })
+})
+
 describe('requestingDocumentOf -- which page a request belongs to', () => {
   const frame = (url: string, parent: FrameLike | null = null): FrameLike => ({ url, parent })
 

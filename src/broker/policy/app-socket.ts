@@ -3,7 +3,7 @@
 // none), so the session itself refuses the rest. Pure; the Electron half is ../../main/sessions/app-socket-gate.ts.
 
 import type { Pattern } from '../../contracts/index.js'
-import { connectSrcFor } from './connect-src.js'
+import { connectSrcAdmits } from './connect-src.js'
 import { originFromUrl } from './origin.js'
 
 const DEFAULT_PORTS: Readonly<Record<string, string>> = { 'ws:': '80', 'wss:': '443' }
@@ -22,5 +22,5 @@ export function appSocketAllowed (url: string, appOrigin: string, connectPattern
   const port = socket.port === '' ? DEFAULT_PORTS[socket.protocol] : socket.port
   if (port === undefined) return false
   if (originFromUrl(`${socket.protocol === 'wss:' ? 'https' : 'http'}://${socket.host}`) === appOrigin) return true
-  return connectSrcFor(connectPatterns).sources.some((source) => source === `${socket.hostname}:${port}` || source === `${socket.hostname}:*`)
+  return connectSrcAdmits(connectPatterns, socket.hostname, port)
 }

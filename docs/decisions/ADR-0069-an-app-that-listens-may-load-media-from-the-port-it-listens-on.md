@@ -16,7 +16,8 @@ media request from that page to a port its own listeners do not hold, before it 
 gate reads the same listener table `web.embed`'s local pattern reads (ADR-0047). A loopback
 request that names no page (the browser's own fetch of a tab icon) is left alone, since no page can read what it fetches. `connect-src` is not widened (the
 page's `fetch` already goes through the broker) and neither is `frame-src` (`web.embed` is that
-grant).
+grant). A request `connect-src` governs (a worker's `fetch`, a beacon, a WebSocket) also passes the gate
+to a port one of the origin's connect grants names.
 
 The widening is made only for the documents the gate can attribute: a granted origin's document
 and worker script on the shared session, and an app served from its own cache partition. A local

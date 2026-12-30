@@ -13,6 +13,11 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 ### Changed for apps
 
 - **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
+- **`listening-app-keeps-its-own-requests`**: new. An app that listens reaches the ports of this computer its `tcp.connect` grant names by a worker's `fetch` and a beacon too, where they were refused once it held a `tcp.listen` grant. Apps change nothing. Recheck: apps that serve and connect on this computer.
+
+### Fixed
+
+- A site that may both serve and connect on this computer no longer loses its own requests to the programs you allowed it to reach.
 
 ## [0.2.2] - 2026-12-30
 
