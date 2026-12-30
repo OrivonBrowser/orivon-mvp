@@ -6,10 +6,11 @@
 #include <shlobj.h>
 #include <stdio.h>
 #include <string.h>
+#include <wchar.h>
 
-enum { ROUNDS = 4, SPARE_BYTES = 64 * 1024 * 1024 };
+enum { ROUNDS = 4, SPARE_BYTES = 64 * 1024 * 1024, MAX_TAG_CHARS = 24 };
 
-static wchar_t folder[MAX_PATH + 64], path[MAX_PATH + 64 + MAX_NAME_CHARS];
+static wchar_t folder[MAX_PATH + 64], path[MAX_PATH + 64 + MAX_NAME_CHARS + MAX_TAG_CHARS + 1];
 static HANDLE held = INVALID_HANDLE_VALUE;     // the checked package, open so that nothing can change it before it starts
 
 static BOOL elevated(void) {
@@ -45,6 +46,28 @@ static BOOL make_folder(void) {
   if (!made) { log_line("no folder can be made for the download: error %lu", GetLastError()); folder[0] = 0; }
   if (use) LocalFree(attributes.lpSecurityDescriptor);
   return made;
+}
+
+// The app this program's own file name asks for: "freetube" in "Orivon-Setup.freetube.exe", also as "Orivon-Setup.freetube (1).exe",
+// the name a browser gives a second download. Empty for any other name. Orivon decides what the word means.
+static void own_tag(wchar_t out[MAX_TAG_CHARS + 1]) {
+  wchar_t own[1024];
+  out[0] = 0;
+  DWORD length = GetModuleFileNameW(NULL, own, COUNT(own));
+  if (length < 5 || length >= COUNT(own) || _wcsicmp(own + length - 4, L".exe") != 0) return;
+  wchar_t *end = own + length - 4;
+  if (end[-1] == L')') {
+    wchar_t *at = end - 1;
+    while (at > own && at[-1] >= L'0' && at[-1] <= L'9') at--;
+    if (at < end - 1 && at > own && at[-1] == L'(') end = at - 1;
+    while (end > own && end[-1] == L' ') end--;
+  }
+  wchar_t *start = end;
+  while (start > own && ((start[-1] >= L'a' && start[-1] <= L'z') || (start[-1] >= L'0' && start[-1] <= L'9'))) start--;
+  size_t size = (size_t)(end - start);
+  if (start == own || start[-1] != L'.' || size < 2 || size > MAX_TAG_CHARS) return;
+  wmemcpy(out, start, size);
+  out[size] = 0;
 }
 
 void package_clean(void) {
@@ -106,7 +129,10 @@ Outcome package_download(const Release *release, uint64_t *needed) {
     log_line("%llu bytes are free and %llu are needed", (unsigned long long)room.QuadPart, (unsigned long long)*needed);
     return OUTCOME_NO_SPACE;
   }
-  swprintf_s(path, COUNT(path), L"%s\\%hs", folder, release->name);
+  wchar_t tag[MAX_TAG_CHARS + 1];
+  own_tag(tag);
+  int stem = (int)strlen(release->name) - 4;           // the list's reader holds every name to ".exe"
+  swprintf_s(path, COUNT(path), L"%s\\%.*hs%s%s.exe", folder, stem, release->name, tag[0] ? L"." : L"", tag);
   InterlockedExchange64(&g_progress.done, 0);
   InterlockedExchange64(&g_progress.total, (LONG64)release->size);
 
@@ -153,7 +179,7 @@ static Outcome refused(DWORD error) {
 }
 
 Outcome package_start(const Release *release, const wchar_t *own_arguments, HANDLE *process) {
-  static wchar_t command[MAX_PATH + 64 + MAX_NAME_CHARS + MAX_TEXT + 32768];
+  static wchar_t command[COUNT(path) + MAX_TEXT + 32768];
   wchar_t listed[MAX_TEXT];
   wchar_t *home = NULL;
   STARTUPINFOW startup = { sizeof startup };

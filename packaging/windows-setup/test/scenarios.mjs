@@ -224,6 +224,17 @@ scenario('DLLs planted beside the program are never loaded', async (name) => {
   const shown = start(name, { setup, args: [], env: { SETUP_TEST_WAIT: '2000' } })
   installed(await shown.ended)
 })
+scenario('a tag in the program\'s own name reaches the installer\'s', async (name) => {
+  const folder = join(work, 'tagged')
+  mkdirSync(folder, { recursive: true })
+  for (const [own, wanted] of [['Orivon-Setup.freetube.exe', '.freetube.exe'], ['Orivon-Setup.freetube (2).exe', '.freetube.exe'], ['Orivon-Setup (2).exe', '-x64.exe'], ['Orivon.Setup.exe', '-x64.exe'], ['a.b.exe', '-x64.exe']]) {
+    healthy()
+    copyFileSync(options.setup, join(folder, own))
+    const result = await run(name, { setup: join(folder, own) })
+    installed(result)
+    if (!result.ran.command.includes(`${wanted}"`)) throw new Error(`${own}: ${result.ran.command}`)
+  }
+})
 scenario('a person with no administrator rights', async (name) => {
   const folder = 'C:\\setup-person'
   mkdirSync(folder, { recursive: true })

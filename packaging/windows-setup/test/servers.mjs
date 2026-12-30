@@ -24,8 +24,8 @@ function certificate (dir) {
   return { key: readFileSync(join(dir, 'site.key')), cert: readFileSync(join(dir, 'site.pem')) }
 }
 
-/** Starts answering. `rules` maps "host/path" to (request, response); `down` holds the names that refuse a connection. */
-export async function startServers (dir) {
+/** Starts answering for `names`. `rules` maps "host/path" to (request, response); `down` holds the names that refuse a connection. */
+export async function startServers (dir, names = NAMES) {
   const pair = certificate(dir)
   const context = createSecureContext(pair)
   const state = { rules: new Map(), down: new Set(), asked: [] }
@@ -42,7 +42,7 @@ export async function startServers (dir) {
   server.on('tlsClientError', () => {})
   await new Promise((resolve) => server.listen(443, '127.0.0.1', resolve))
   const before = readFileSync(HOSTS_FILE, 'utf8')
-  appendFileSync(HOSTS_FILE, `\r\n${NAMES.map((name) => `127.0.0.1 ${name}`).join('\r\n')}\r\n`)
+  appendFileSync(HOSTS_FILE, `\r\n${names.map((name) => `127.0.0.1 ${name}`).join('\r\n')}\r\n`)
   execFileSync('ipconfig', ['/flushdns'], { stdio: 'pipe' })
   return {
     state,
