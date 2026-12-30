@@ -5,6 +5,7 @@ import { choiceOf, serializeInstalled } from '../entry-codec.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { Integration } from '../../../contracts/index.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
+import { MAX_NAMESPACES } from '../../../loader/manifest/integration-values.js'
 import { RegistryStore, RegistryStoreError, readInstalledEntries, readInstalledFile, readInstalledFileIfPresent, routableResolverRow } from '../registry-store.js'
 import { LOOPBACK, builtIn, cryptoDeclaration, installed, profile, resolverDeclaration, seeded } from './support.js'
 
@@ -32,6 +33,19 @@ describe('the registry files', () => {
     expect(filesIn(userData)).toEqual(['builtins.json', 'installed.json'])
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'builtins.json'), 'utf8'))).toMatchObject({ version: 1 })
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8'))).toMatchObject({ version: 1 })
+    expect(new RegistryStore(userData, { writable: true, log: quiet }).load()).toEqual({ choices, installed: rows, handBack: [] })
+  })
+
+  it('are never written larger than they are read back, and stay as they were', () => {
+    const userData = profile()
+    const store = new RegistryStore(userData, { writable: true, log: quiet })
+    const { entries, choices, installed: rows } = entriesFor()
+    store.save(choices, entries)
+    // Each row holds its whole declaration, so a resolver of many long endings is as many copies of it.
+    const endings = Array.from({ length: MAX_NAMESPACES }, (_, i) => `.${String(i).padStart(4, 'a')}${'x'.repeat(59)}`)
+    const large = ['one', 'two'].flatMap((id) => seeded(installed(resolverDeclaration(id, endings), endings[0] as string)).flatMap((row) => row.builtIn ? [] : endings.map((key) => ({ ...row, key }))))
+    expect(large).toHaveLength(MAX_NAMESPACES * 2)
+    expect(() => { store.save(choices, [...entries, ...large]) }).toThrow(RegistryStoreError)
     expect(new RegistryStore(userData, { writable: true, log: quiet }).load()).toEqual({ choices, installed: rows, handBack: [] })
   })
 

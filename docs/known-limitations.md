@@ -211,6 +211,11 @@ servers for data. None of them is trusted to be right; each of them sees what it
   written it, so a name sold since its last write opens nothing here until its new holder writes it. A wrapped name with no
   record on Ethereum is asked of og.limo (`OG.LIMO websites`): og.limo then sees the name and your address, its answer is not
   proven, and it is not asked from a tunnel's tab. A sub-name is never asked of og.limo.
+- **A name of Unstoppable Domains is not proven.** Its records are on chains Orivon runs no light client of, so two servers of
+  different companies must say the same thing; both of them lying together could open another site. Those two servers see which
+  name you open (as a hash of it) and your address, and the names are not asked from a tunnel's tab. A `.og` name opens from
+  Unstoppable Domains only when the Linagee registry and og.limo have no site for it. No `.888` name opens: a web address whose
+  last part is a number is read as an IP address.
 - **Orivon's own reads of those servers follow your name resolvers.** The gateways, Ethereum servers and DNS-over-HTTPS servers named
   above are found by name, so a name resolver you placed above Orivon (the built-in engine) for the top-level domain of one (`.dev`, `.io`, `.link`, or every
   other name) decides it for the verifier as it does for a page: the resolver's address is used, and a name it does not answer goes

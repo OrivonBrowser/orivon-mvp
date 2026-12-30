@@ -1,8 +1,8 @@
 // Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the index of the
 // section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/packages` every package, `/package/<name>` one package's
 // Info, `/health`, `/loading` and `/unpacked` (`/models` opens Nodes with the model code chosen); under `/type/extension`, the details of an extension and its keyboard shortcuts;
-// `/type/network-node?code=<code>`, the Nodes page with that code chosen; and `/type/link-scheme?scheme=<scheme>`, the Link
-// schemes page with that scheme chosen. Pure.
+// `/type/network-node?code=<code>`, the Nodes page with that code chosen; `/type/link-scheme?scheme=<scheme>`, the Link
+// schemes page with that scheme chosen; and `/type/name-resolution?ending=<.ending>`, Name resolution with that ending chosen. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import { isPackageName } from '../../../integrations/package-name.js'
@@ -13,8 +13,8 @@ import type { Place as ExtensionPlace } from './types/extensions/router.js'
 export type Place =
   /** The list of the section's places: the address of the section itself. */
   | { readonly view: 'index' }
-  /** `extension` is the place under the Extensions type, absent for its list; `code` is the code the Nodes page has chosen and `scheme` the link scheme the Link schemes page has chosen, each absent for the first. */
-  | { readonly view: 'type', readonly type: IntegrationType, readonly extension?: ExtensionPlace, readonly code?: string, readonly scheme?: string }
+  /** `extension` is the place under the Extensions type, absent for its list; `code` is the code the Nodes page has chosen `scheme` the link scheme the Link schemes page has chosen and `ending` the ending Name resolution has chosen, each absent for the first. */
+  | { readonly view: 'type', readonly type: IntegrationType, readonly extension?: ExtensionPlace, readonly code?: string, readonly scheme?: string, readonly ending?: string }
   | { readonly view: 'entry', readonly id: string }
   /** Every package, as cards. */
   | { readonly view: 'packages' }
@@ -38,11 +38,16 @@ const CODED_TYPE: IntegrationType = 'network-node'
 /** The type whose page chooses one of its schemes, by the `scheme` of the address. */
 const SCHEMED_TYPE: IntegrationType = 'link-scheme'
 
+/** The type whose page chooses one of the endings it lists together, by the `ending` of the address. */
+const ENDED_TYPE: IntegrationType = 'name-resolution'
+
 /** The code `/models` chooses on the Nodes page. */
 const MODELS_CODE = 'LLM_0_1'
 
 /** A link scheme as the browser writes it, without its colon (RFC 3986). */
 const SCHEME_NAME = /^[a-z][a-z0-9+.-]{0,63}$/u
+/** An ending as a resolver declares it: a dot and one label. */
+const ENDING = /^\.[a-z0-9-]{1,63}$/u
 
 export function pathFor (place: Place): string {
   switch (place.view) {
@@ -51,7 +56,8 @@ export function pathFor (place: Place): string {
       if (place.extension !== undefined) return extensionPathFor(place.extension.view, place.extension.id ?? undefined)
       return place.code !== undefined ? `${SECTION_PATH}/type/${place.type}?code=${encodeURIComponent(place.code)}`
         : place.scheme !== undefined ? `${SECTION_PATH}/type/${place.type}?scheme=${encodeURIComponent(place.scheme)}`
-          : `${SECTION_PATH}/type/${place.type}`
+          : place.ending !== undefined ? `${SECTION_PATH}/type/${place.type}?ending=${encodeURIComponent(place.ending)}`
+            : `${SECTION_PATH}/type/${place.type}`
     case 'entry': return `${SECTION_PATH}/entry/${encodeURIComponent(place.id)}`
     case 'packages': return `${SECTION_PATH}/packages`
     case 'package': return `${SECTION_PATH}/package/${encodeURIComponent(place.name)}`
@@ -101,6 +107,9 @@ export function placeFor (pathname: string, search = ''): Resolved {
   } else if (first === 'type' && second === SCHEMED_TYPE) {
     const scheme = new URLSearchParams(search).get('scheme')
     place = scheme !== null && SCHEME_NAME.test(scheme) ? { view: 'type', type: SCHEMED_TYPE, scheme } : { view: 'type', type: SCHEMED_TYPE }
+  } else if (first === 'type' && second === ENDED_TYPE) {
+    const ending = new URLSearchParams(search).get('ending')
+    place = ending !== null && ENDING.test(ending) ? { view: 'type', type: ENDED_TYPE, ending } : { view: 'type', type: ENDED_TYPE }
   } else if (first === 'type' && (INTEGRATION_TYPES as readonly string[]).includes(second ?? '')) place = { view: 'type', type: second as IntegrationType }
   else if (first === 'health') place = { view: 'health' }
   else if (first === 'loading') place = { view: 'loading' }

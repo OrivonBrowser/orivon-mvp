@@ -26,6 +26,7 @@ import { ProtocolAddresses } from '../../src/protocols/address.js'
 import { NameRouter } from '../../src/protocols/name-router.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
+import { ENDINGS } from '../../src/packages/unstoppable/integration/endings.js'
 
 // What a spec needs to name a shortcut the way this platform binds and shows it.
 export { bindingOf, keyCapsOf, shownBinding } from './key-bindings.js'
@@ -353,10 +354,10 @@ export async function asPage<T> (
 
 /**
  * Every fixture name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves a top-level domain through the rows of the resolvers it
- * carries (no descriptor of core names `.eth`, `.og` or `.wei`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
+ * carries (no descriptor of core names `.eth`, `.og`, `.wei` or an ending of Unstoppable Domains), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
  */
 const NAMES_ON_ROWS = new NameRouter()
-NAMES_ON_ROWS.setGroups(['.eth', '.og', '.wei'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
+NAMES_ON_ROWS.setGroups(['.eth', '.wei', ...ENDINGS.map((ending) => `.${ending}`)].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
 const ADDRESSES_ON_IPFS = new ProtocolAddresses([], NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 

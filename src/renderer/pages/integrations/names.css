@@ -1,0 +1,10 @@
+/* Name resolution: the endings of a resolver that serves many, as links in rows that wrap, over the chosen one's group. Its palette is play.css's (`--pwo-*`). */
+
+.integrations-body {
+  .endings { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 18px; padding: 0; list-style: none; }
+  .ending { display: inline-block; padding: 3px 9px; border: 1px solid var(--pwo-line); border-radius: 6px; background: var(--pwo-panel); color: var(--pwo-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; text-decoration: none; }
+  .ending:hover { border-color: var(--pwo-acc); }
+  .ending:focus-visible { outline: 2px solid var(--pwo-acc); outline-offset: 2px; }
+  .ending.off { color: var(--pwo-dim); text-decoration: line-through; }
+  .ending[aria-current='true'] { border-color: var(--pwo-acc); background: var(--pwo-acc); color: var(--pwo-onacc); }
+}

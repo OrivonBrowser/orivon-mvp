@@ -10,9 +10,15 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed for apps
+
+- **`name-resolution` integrations** may list up to 256 `namespaces`, where they could list 32. Recheck: none.
+
 ### Added
 
 - **The new tab's search box shows what it searches with.** Your Web2 and Web3 engines sit side by side with the one in use highlighted, and a green Web3 or orange Web2 pill says the mode. Press either to switch; what you typed stays.
+- **Names of Unstoppable Domains open in Orivon**: `name.crypto`, `name.x`, `name.wallet` and names under 143 more endings open the website
+  their records name. Two servers must agree on a record, and the page information says the name is not proven. A `.888` name does not open.
 
 ### Changed
 

@@ -11,7 +11,7 @@ import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from '../../protoco
 import { isFixedReservedScheme } from '../../protocols/reserved-names.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
-import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText, present, requiredText, sha256, skip, standardCode, stringList } from './integration-values.js'
+import { MAX_NAMESPACES, address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText, present, requiredText, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './manifest.js'
 import { readNameCallContracts } from './name-call-contracts.js'
@@ -209,7 +209,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),
   'name-resolution': (raw, path) => {
-    const namespaces = stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true)
+    const namespaces = stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true, MAX_NAMESPACES)
     const codes = stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be ${orList(NAMES_CODES)}, got ${describeValue(item)}`) })
     // The names of a namespace load through its resolver's lookup code, so a row that answers payments or owners alone would answer nothing else for the whole group.
     const companion = codes?.find((code) => COMPANION_CODES.includes(code))

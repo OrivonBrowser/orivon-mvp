@@ -155,7 +155,9 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       const lines = namesRow?.detail.split('\n') ?? []
       // One line for each name resolver the packets and the installed resolver hold, then the two lines that say how the ending picks.
       const answerers = lines.slice(0, -2)
-      const listed = readInstalledEntries(profileOf(app)).filter((entry) => isPacketRow(entry) && entry.declaration?.type === 'name-resolution' && entry.origin !== undefined)
+      // A resolver has a row for each ending it serves, and one line in the question whatever their number.
+      const packetRows = readInstalledEntries(profileOf(app)).filter((entry) => isPacketRow(entry) && entry.declaration?.type === 'name-resolution' && entry.origin !== undefined)
+      const listed = [...new Map(packetRows.map((entry) => [entry.id, entry])).values()]
       const builtIn = listed.map((entry) => `Answered by ${entry.name} (${(entry.declaration?.hosting ?? 'page') === 'page' ? 'a hidden page of' : 'a hidden program of'} ${new URL(entry.origin as string).host}) for ${endingsWords(entry.declaration?.type === 'name-resolution' ? entry.declaration.namespaces : undefined)} · Integration `)
       check(`the build lists a name resolver (${JSON.stringify(builtIn)})`, builtIn.length > 0)
       check(`the question names each resolver of the build with the endings it serves, and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.length === builtIn.length + 1 && builtIn.every((line) => answerers.some((each) => each.startsWith(line))) && answerers.some((line) => line.startsWith(fixtureLine)))

@@ -71,7 +71,7 @@ describe('the committed map', () => {
   it('sends a change under the name relay to the specs of the route folder and the web3 specs', () => {
     const committed = JSON.parse(readFileSync(new URL('../../../test/impact-map.json', import.meta.url), 'utf8')) as typeof MAP
     expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(tokensFor(committed, 'src/main/route/proxy-mirror/pac-fetch.ts'))
-    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3', 'packages/helios', 'packages/ipfs', 'packages/og', 'packages/wei', 'packages/swarm', 'packages/wallet', 'packages/search', 'packages/extensions', 'packages/ens'])
+    expect(tokensFor(committed, 'src/main/route/name-relay/relay-opener.ts')).toEqual(['@core', 'shell-pages', 'sites', 'web3', 'packages/helios', 'packages/ipfs', 'packages/og', 'packages/wei', 'packages/unstoppable', 'packages/swarm', 'packages/wallet', 'packages/search', 'packages/extensions', 'packages/ens'])
   })
 
   it('keeps a change under a core prefix running the specs that moved from the areas it selected into a package\'s own e2e folder', () => {

@@ -77,7 +77,7 @@ export interface PinnedContract {
   readonly what: string
 }
 
-/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's, OG.LIMO's, the launch contract, Wei Name Service's and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
+/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's, OG.LIMO's, the launch contract, Wei Name Service's, Unstoppable Domains' and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
 const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419', what: 'Chainlink ETH / USD price feed' },
   { address: '0xf4030086522a5beea4988f8ca5b36dbc97bee88c', what: 'Chainlink BTC / USD price feed' },
@@ -101,6 +101,10 @@ const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0xb07bbc4c05c62879c10df7caf655621493931d64', what: "the implementation of Linagee's registrars of .og sub-names" },
   { address: '0xceed65944b60d67676411a8d3ec72ee38d022a93', what: 'the contract that registers a name and writes its site in one transaction' },
   { address: '0x0000000000696760e15f265e828db644a0c242eb', what: "Wei Name Service's .wei contract" },
+  { address: '0x578853aa776eef10cee6c4dd2b5862bdce767a8b', what: "Unstoppable Domains' reader contract on Ethereum" },
+  { address: '0x91edd8708062bd4233f4dd0fce15a7cb4d500091', what: "Unstoppable Domains' reader contract on Polygon" },
+  { address: '0x78c4b414e1abdf0de267deda01dffd4cd0817a16', what: "Unstoppable Domains' reader contract on Base" },
+  { address: '0x3756b465bd9cb1ab75ccaf6dabea3ff8637b9e1e', what: "Unstoppable Domains' reader contract on Sonic" },
   { address: '0x45a1502382541cd610cc9068e88727426b696293', what: "Swarm's postage stamp contract" },
   { address: '0xdbf3ea6f5bee45c02255b2c26a16f300502f68da', what: 'the xBZZ token' },
   { address: '0x0000000000000000000000000000000000000000', what: 'the zero address' }

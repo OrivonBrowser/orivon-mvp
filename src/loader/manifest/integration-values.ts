@@ -17,8 +17,10 @@ const CIDV0 = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/
 const MAX_PATH_LENGTH = 1024
 const MAX_TEXT = 200
 
-/** AI-chosen: the longest list of codes, record types, namespaces or schemes one declaration carries. Provisional until a real declaration needs more. */
+/** AI-chosen: the longest list of codes, record types or schemes one declaration carries. Provisional until a real declaration needs more. */
 export const MAX_LIST = 32
+/** The most namespaces one name resolver serves. A registrar sells names under well over a hundred endings; each is a row of the registry, which holds 1024 (`MAX_ROWS` in `src/main/integrations/entry-codec.ts`). */
+export const MAX_NAMESPACES = 256
 
 export type Fields = Record<string, unknown>
 

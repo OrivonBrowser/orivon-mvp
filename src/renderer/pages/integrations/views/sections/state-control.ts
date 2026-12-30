@@ -13,7 +13,12 @@ function switchFor (rows: readonly IntegrationRow[], ctx: PageContext): HTMLElem
   const input = h('input', {
     type: 'checkbox',
     checked: on,
-    onchange: () => { for (const row of rows) command(ctx, 'setState', { id: row.id, key: row.key, state: input.checked ? 'on' : 'off' }) }
+    onchange: () => {
+      const state = input.checked ? 'on' : 'off'
+      // A name resolver may serve well over a hundred endings, so its rows go in one request, saved once.
+      if (rows.length > 1 && rows.every((row) => row.type === 'name-resolution')) command(ctx, 'setState', { id: rows[0]?.id, keys: rows.map((row) => row.key), state })
+      else for (const row of rows) command(ctx, 'setState', { id: row.id, key: row.key, state })
+    }
   })
   input.setAttribute('aria-label', `${rows[0]?.name ?? 'It'} is ${on ? 'on' : 'off'}`)
   input.dataset['focus'] = `${rows[0]?.id ?? ''}:state`
