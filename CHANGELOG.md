@@ -12,6 +12,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- A site that may both serve and connect on this computer no longer loses its own requests to the programs you allowed it to reach.
 - **Tabs**: a tab whose page is loaded again after a permission was granted is checked to be on screen and shown again when it is not, so that a page put in place while a question was closing cannot stay hidden behind a white tab.
 - **Graphics**: pages keep WebGL and WebGPU after the graphics process was lost several times, where the third loss took them from every site until Orivon was started again and the sixth ended Orivon. After a third loss in a short while they may have to be loaded again two minutes later. Losses that come five in a minute, or twenty in an hour, still end in drawing without the graphics card.
 
@@ -19,10 +20,6 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 - **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
 - **`listening-app-keeps-its-own-requests`**: new. An app that listens reaches the ports of this computer its `tcp.connect` grant names by a worker's `fetch` and a beacon too, where they were refused once it held a `tcp.listen` grant. Apps change nothing. Recheck: apps that serve and connect on this computer.
-
-### Fixed
-
-- A site that may both serve and connect on this computer no longer loses its own requests to the programs you allowed it to reach.
 
 ## [0.2.2] - 2026-12-30
 
