@@ -16,6 +16,7 @@ import type { MirrorSources } from '../seed-builtins.js'
 import { installIpfsPacket } from './ipfs-packet.test-helpers.js'
 import { installed, profile } from './support.js'
 
+const SEARCH = engineRow('orivon-search')
 const EXPLORE = engineRow('explore')
 const DUCK = engineRow('duckduckgo')
 const BRAVE = engineRow('brave')
@@ -57,17 +58,17 @@ function settingsOf (values: Record<string, unknown>): MirrorSources['settings']
 const DEFAULTS = { 'search.mode': 'web3', 'search.web3Engine': EXPLORE, 'search.engine': DUCK, 'network.route.kind': 'nym' }
 
 describe('the engines the browser comes with, once the package\'s site is added', () => {
-  it('are one row for each engine, the Web3 one first, all of the type search under one key and held by one site', () => {
+  it('are one row for each engine, the Web3 ones first, all of the type search under one key and held by one site', () => {
     const rows = open().entries().filter((row) => row.type === 'search')
-    expect(rows.map((row) => row.name)).toEqual(['Explore', ...SHIPPED_WEB2.map((declaration) => declaration.name)])
+    expect(rows.map((row) => row.name)).toEqual(['Orivon Search', 'Explore', ...SHIPPED_WEB2.map((declaration) => declaration.name)])
     expect(rows.every((row) => !row.builtIn && row.key === 'search' && row.origin === SEARCH_SITE)).toBe(true)
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length)
   })
 
   it('make the first row the default, and open every engine', () => {
     const service = open()
-    expect(defaultOf(service)).toBe(EXPLORE)
-    expect(web3EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual([EXPLORE])
+    expect(defaultOf(service)).toBe(SEARCH)
+    expect(web3EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual([SEARCH, EXPLORE])
     expect(web2EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual(SHIPPED_WEB2.map((declaration) => engineRow(declaration.id)))
   })
 
@@ -90,7 +91,7 @@ describe('the engines the browser comes with, once the package\'s site is added'
 
   it('are drawn with the icon vetted for them, and with none while there is none', () => {
     const service = open()
-    const icons = new Map([[EXPLORE, 'data:image/svg+xml;base64,AAAA']])
+    const icons = new Map([[SEARCH, 'data:image/svg+xml;base64,AAAA']])
     expect(web3EnginesOf(service.entries(), serves, icons)[0]?.iconUrl).toBe('data:image/svg+xml;base64,AAAA')
     expect(web2EnginesOf(service.entries(), serves, icons).every((engine) => engine.iconUrl === undefined)).toBe(true)
     expect(web3EnginesOf(service.entries(), serves)[0]?.iconUrl).toBeUndefined()
@@ -288,6 +289,7 @@ describe('the last engine of a mode', () => {
 
   it('is not turned off in the Web3, and the row stays on', async () => {
     const service = open()
+    expect(await switching(service)(SEARCH, 'off')).toEqual({ ok: true })
     expect(await switching(service)(EXPLORE, 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
     expect(rowOf(service, EXPLORE)?.state).toBe('on')
     expect(web3EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual([EXPLORE])
@@ -299,7 +301,8 @@ describe('the last engine of a mode', () => {
     for (const id of [...WEB2.slice(1)].reverse()) expect(await turn(id, 'off')).toEqual({ ok: true })
     expect(await turn(WEB2[0] as string, 'off')).toEqual({ ok: false, reason: 'last-web2-engine' })
     expect(web2EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual([WEB2[0]])
-    expect(await turn(EXPLORE, 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
+    expect(await turn(EXPLORE, 'off')).toEqual({ ok: true })
+    expect(await turn(SEARCH, 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
     expect(await turn(WEB2[1] as string, 'on')).toEqual({ ok: true })
     expect(await turn(WEB2[0] as string, 'off')).toEqual({ ok: true })
   })
@@ -330,6 +333,8 @@ describe('the last engine of a mode', () => {
     const choices = { mode: 'web3', web3Engine: other, engine: DUCK }
     expect(chosenRow(service.entries(), choices)?.id).toBe(other)
     expect(await switching(service)(other, 'off')).toEqual({ ok: true })
+    expect(chosenRow(service.entries(), choices)?.id).toBe(SEARCH)
+    expect(await switching(service)(SEARCH, 'off')).toEqual({ ok: true })
     expect(chosenRow(service.entries(), choices)?.id).toBe(EXPLORE)
     expect(await switching(service)(EXPLORE, 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
   })

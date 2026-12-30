@@ -1,12 +1,12 @@
-// How the search package declares itself: one manifest, `orivon.search`, that lists the nine engines of `./engines.ts` and describes the package as a person
+// How the search package declares itself: one manifest, `orivon.search`, that lists the ten engines of `./engines.ts` and describes the package as a person
 // reads it on the shelf. Imported by the package's packet, which the build turns into the files of the package's site.
 import { SEARCH_ENGINES } from './engines.js'
 
 /** The package's name in a manifest: the id of its site's manifest, and the name `orivon://integrations` groups its engines under. */
 export const SEARCH_APP_ID = 'orivon.search'
 export const SEARCH_NAME = 'Default search'
-export const SEARCH_SUMMARY = 'The search engines the address bar can use, Web3 Explore among them.'
-export const SEARCH_VERSION = '1.0.0'
+export const SEARCH_SUMMARY = 'The search engines the address bar can use, Orivon Search among them.'
+export const SEARCH_VERSION = '1.1.0'
 
 /** The one page of the site: a site needs an entry, and nothing in it runs. */
 export const SEARCH_ENTRY = 'index.html'

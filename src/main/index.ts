@@ -18,6 +18,7 @@ import { foundDomains } from './route/tunnel-domains-subsystem.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './newtab/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
+import { newTabSearch } from './newtab/newtab-search.js'
 import { applyThemeSetting } from './settings/settings-appliers.js'
 import { startInternalPages } from './pages/start-internal-pages.js'
 import { installShortcuts } from './shortcuts/install-shortcuts.js'
@@ -376,7 +377,7 @@ export function boot (runtime: Runtime): void {
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk), () => ctx.dashboard, () => ctx.newTabWidgets)
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk), () => ctx.dashboard, () => ctx.newTabWidgets, newTabSearch(shell))
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()

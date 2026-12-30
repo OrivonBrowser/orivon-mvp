@@ -77,7 +77,7 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
       : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }), ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), ...(packet.ownWallet === undefined ? {} : { ownWallet: packet.ownWallet }), bundleHash: '', publisher: packet.publisher }, true)),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), ...(packet.findsProviders === undefined ? {} : { findsProviders: packet.findsProviders }), ...(packet.ownWallet === undefined ? {} : { ownWallet: packet.ownWallet }), bundleHash: '', publisher: packet.publisher }, true)),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -134,7 +134,7 @@ export function carriedPacketsOf (packets: readonly ListedSite[]): (origin: stri
 export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAdd[] {
   return packets.flatMap(({ site }) => {
     try {
-      return [{ origin: originOf(site), ids: site.ids }]
+      return [{ origin: originOf(site), ids: site.ids, ...(site.findsProviders === undefined ? {} : { findsProviders: site.findsProviders }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it adds nothing.
       return []

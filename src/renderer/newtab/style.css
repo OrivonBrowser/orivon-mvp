@@ -1,3 +1,6 @@
+/* The Web2 / Web3 mark's colours and shape, for the pill in the search box: the one file every surface that draws the mark loads. */
+@import '../pages/shared/web3-marks.css';
+
 /* The new-tab dashboard's own stylesheet -- a separate Vite entry from
    the chrome view (electron.vite.config.ts), so these tokens are
    deliberately a small, literal duplicate of style.css's palette rather
@@ -132,22 +135,90 @@ input:focus-visible {
   text-shadow: var(--text-on-picture-shadow);
 }
 
+/* The box is the form: the engine switch at its start, the field, and the mode's pill at its end. */
 .search-form {
   width: 100%;
-}
-.search-input {
-  width: 100%;
   height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 0 6px;
   border-radius: 22px;
   border: 1px solid var(--wborder);
   background: var(--wsurface);
+}
+/* Their room is kept until main says what is searched with, so the field never moves under the person's typing. */
+.search-form:not([data-search-mode]) .search-switch,
+.search-form:not([data-search-mode]) .search-mode-place { visibility: hidden; }
+.search-mode-place { flex: none; display: inline-flex; }
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: none;
   color: var(--wink);
-  padding: 0 20px;
+  padding: 0;
   font: inherit;
   font-size: 15px;
 }
 .search-input::placeholder { color: var(--wink-dim); }
-:root[data-away] .search-input:focus-visible { outline: none; caret-color: transparent; }
+/* The field fills the box, so the box is what looks focused. */
+.search-input:focus-visible { outline: none; }
+.search-form:has(.search-input:focus-visible) { outline: 2px solid var(--waccent); outline-offset: 2px; }
+:root[data-away] .search-form { outline: none; }
+:root[data-away] .search-input { caret-color: transparent; }
+
+/* Web2 on the left and Web3 on the right, always: only the highlight moves. */
+.search-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 2px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--wink) 6%, transparent);
+  transition: background-color 150ms ease;
+}
+.search-switch:hover { background: color-mix(in srgb, var(--wink) 12%, transparent); }
+.search-switch-arrows { width: 14px; height: 14px; flex: none; color: var(--wink-dim); }
+.search-switch:hover .search-switch-arrows { color: var(--wink); }
+.search-engine {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  /* A light plate in both themes, dimmed or not: the engines' marks are drawn for one, and a dark mark on the dark box would not be seen. */
+  background: #fff;
+  opacity: 0.45;
+  transform: scale(0.8);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+.search-engine > * { width: 18px; height: 18px; object-fit: contain; color: rgba(0, 0, 0, 0.7); }
+[data-search-mode='web2'] .search-engine[data-mode='web2'],
+[data-search-mode='web3'] .search-engine[data-mode='web3'] {
+  opacity: 1;
+  transform: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* The page is far narrower than the window beside a side panel or in a split view, down to some 180px. The field keeps its room there: the pill goes first,
+   since the switch says the mode too, and then the engine not in use, which leaves the one in use as the switch. */
+@media (max-width: 360px) {
+  .search-mode-place { display: none; }
+}
+@media (max-width: 270px) {
+  .search-switch-arrows,
+  [data-search-mode='web2'] .search-engine[data-mode='web3'],
+  [data-search-mode='web3'] .search-engine[data-mode='web2'] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-switch, .search-engine { transition: none; }
+}
 
 .tile-section {
   width: 100%;

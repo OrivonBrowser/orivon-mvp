@@ -4,13 +4,14 @@ import { FEATURED, iconUrl } from './featured.js'
 import { pictureUrlOf, readBackground, readBrightness, type PageBackground } from './background-model.js'
 import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
+import { startSearchSwitch, type SearchSwitchShell } from './search-switch.js'
 import { startWidgets, type WidgetsShell } from './widgets.js'
 import { readUpdate, updateLabel, type PageUpdate } from './update-model.js'
 
-// The dashboard's whole job: a search box, the featured apps, real bookmark tiles and the widgets the person added -- see
+// The dashboard's whole job: a search box that says what it searches with, the featured apps, real bookmark tiles and the widgets the person added -- see
 // index.html's own header for the scope note.
 
-interface OrivonNewTab extends WidgetsShell {
+interface OrivonNewTab extends WidgetsShell, SearchSwitchShell {
   getBookmarks: () => Promise<Bookmark[]>
   navigate: (input: string) => void
   getFeatured: () => Promise<unknown>
@@ -49,6 +50,8 @@ if (shell === undefined) document.documentElement.dataset['background'] = 'orivo
 
 const searchForm = document.querySelector<HTMLFormElement>('#search-form')
 const searchInput = document.querySelector<HTMLInputElement>('#search-input')
+const searchSwitch = document.querySelector<HTMLButtonElement>('#search-switch')
+const searchModeMark = document.querySelector<HTMLButtonElement>('#search-mode-mark')
 const bookmarksSection = document.querySelector<HTMLElement>('#bookmarks-section')
 const bookmarksGrid = document.querySelector<HTMLDivElement>('#bookmarks-grid')
 const featuredGrid = document.querySelector<HTMLDivElement>('#featured-grid')
@@ -95,6 +98,9 @@ if (shell !== undefined) {
   // Every row that main fills in; the page says it is settled once each has answered, or failed to.
   const drawing: Array<Promise<unknown>> = []
   drawing.push(startBackground(shell))
+  if (searchForm !== null && searchSwitch !== null && searchModeMark !== null) {
+    drawing.push(startSearchSwitch(shell, { form: searchForm, button: searchSwitch, pill: searchModeMark }))
+  }
   if (featuredGrid !== null && showHiddenButton !== null) drawing.push(startFeatured(shell, featuredGrid, showHiddenButton))
 
   if (widgetsSection !== null && widgetsGrid !== null && widgetsEmpty !== null) {

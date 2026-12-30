@@ -147,6 +147,11 @@ export interface PacketRowStart {
    * starts it, so a key the person gave to an app, an installed integration or the system's app is left to them. Ignored for a row that starts off.
    */
   readonly active?: true
+  /**
+   * The declaration of this packet whose row it is placed directly ahead of, where the two share a key: a row a later build adds lands last, and the first engine on is the one a mode searches with
+   * until the person chooses. Every other row keeps its place, so one the person moved ahead of the named row stays ahead of both. Nothing moves while the named row is not there, is off, or already stands after it.
+   */
+  readonly aheadOf?: string
 }
 
 /** One package of the list a build pre-installs (`../../packages/preinstalled.ts`). */
@@ -169,6 +174,8 @@ export interface PacketListing {
   readonly later?: readonly string[]
   /** How the rows of some of those declarations start, by declaration id; a declaration left out starts as any added row does. */
   readonly starts?: Readonly<Record<string, PacketRowStart>>
+  /** The id among `ids` of the search engine that finds the site that provides a standard by its code: where the missing-provider sheet looks for one while the engine is on. */
+  readonly findsProviders?: string
   /**
    * The packet is the build's own wallet: the answer the build gives its install question may give the person's keys, addresses or payments. Without it, a packet that would be given any is not added, and
    * the person adds it (`../integrations/build-answer.ts`). The mark is read from the compiled list alone, never from a packet's files.
