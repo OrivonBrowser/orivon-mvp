@@ -18,6 +18,7 @@ vi.mock('electron', () => ({
     on: vi.fn((event: string, handler: () => void) => { if (event === 'before-quit') beforeQuitHandlers.push(handler) })
   },
   ipcMain: {
+    handle: vi.fn(),
     on: vi.fn((channel: string, handler: (event: unknown) => void) => { onHandlers.set(channel, handler) })
   }
 }))

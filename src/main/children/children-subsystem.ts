@@ -5,7 +5,7 @@
 import { app, ipcMain, session } from 'electron'
 import type { WebContents } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { CHILD_HOST_CONNECT_CHANNEL } from '../channels.js'
+import { CHILD_HOST_ANSWERS_CHANNEL, CHILD_HOST_CONNECT_CHANNEL } from '../channels.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { joinProfile } from '../route/profile-guests.js'
 import { profilePartitionFor } from '../route/site-partition.js'
@@ -66,6 +66,7 @@ export const childrenSubsystem: Subsystem = {
     ipcMain.on(CHILD_HOST_CONNECT_CHANNEL, (event) => {
       registry.connect(event).catch((error: unknown) => { console.error('[children] a child-host connect failed', error) })
     })
+    ipcMain.handle(CHILD_HOST_ANSWERS_CHANNEL, (event) => registry.answers(event))
     // Every host this process ever opened, whatever origin: nothing may
     // outlive the process (ADR-0046's own scope is one running app).
     app.on('before-quit', () => { if (!quitHeld()) void registry.closeAll().catch((error: unknown) => { console.error('[children] close all failed:', error) }) })

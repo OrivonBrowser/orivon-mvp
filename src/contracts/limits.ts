@@ -19,12 +19,12 @@
  *
  * How often an origin may call a file has no value here, and no rate: a call that names a file (`fs.*` without a
  * dialog, and `DirectoryHandle`'s) or works on an open file handle is answered as fast as the browser can serve it, and
- * is never refused 'limit' for being too many or too soon. Only a few run at once; the rest wait in the page, in order,
- * and a call's time limit starts when it is sent. The browser also bounds what waits on its side by the bytes it holds,
- * not by number, so only a page holding hundreds of megabytes of waiting calls is refused; one that waits there past its
- * time rejects 'timeout'. A synchronous call blocks its own page and takes no turn. Every other call keeps its rate and
- * is refused 'limit' past it, or, on an open socket, answered late first. An app has nothing to detect: handle 'limit'
- * and 'timeout' as before.
+ * is never refused 'limit' for being too many or too soon. Only a few run at once; the rest wait in the page, in order.
+ * It has no time limit: it waits for the disk and is answered when that is done, late on a busy computer. The browser
+ * also bounds what waits on its side by the bytes it holds, not by number, so only a page holding hundreds of megabytes
+ * of waiting calls is refused. A synchronous call blocks its own page and takes no turn. Every other call keeps its rate
+ * and is refused 'limit' past it, or, on an open socket, answered late first. An app has nothing to detect: handle
+ * 'limit' as before.
  */
 export const LIMITS = {
   /**

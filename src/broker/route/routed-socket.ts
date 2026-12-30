@@ -29,7 +29,9 @@ export async function dialThroughRoute (route: Route, host: string, port: number
   return wrapRouted(socket, host, port)
 }
 
+/** Wraps `socket`, whose own side stays open from here on once the far end has ended its own, as a direct dial's does. */
 export function wrapRouted (socket: Socket, host: string, port: number): DialedSocket {
+  socket.allowHalfOpen = true
   return {
     readable: socketReadable(socket),
     writable: socketWritable(socket),

@@ -85,8 +85,7 @@ function toWriteFailed (handleId: string, code: OrivonErrorCode, error?: unknown
 
 /**
  * True for the write() rejection `../../adapters/socket-streams.ts` produces
- * when OUR OWN writable already ended on its own -- the peer FIN leaves
- * behind under `allowHalfOpen: false` (docs/open-questions.md A69). A
+ * when OUR OWN writable is over already: our end was sent under this write. A
  * dedicated code from that adapter's own up-front `socket.writable` check,
  * not an inference from an error's `name`/`code` -- see that file's header.
  * Distinct from a genuine transport failure (ECONNRESET, EPIPE, ...), which
@@ -144,7 +143,7 @@ export function createPortSink (options: PortSinkOptions): PortSink {
   }
 
   // `notifyHandle: false` skips onSinkFailed for two cases where it would be
-  // the wrong caller to notify: A69's peer-FIN case (this direction's own
+  // the wrong caller to notify: our side already ended (this direction's own
   // failure, not the whole handle's) and handleAbort below, which reaches
   // the whole handle through `onAbort` instead -- onSinkFailed's CloseReason
   // ('failed') means the wire is already dead, exactly wrong for an abort.
@@ -161,6 +160,10 @@ export function createPortSink (options: PortSinkOptions): PortSink {
     // always carries a real error alongside its mapped code.
     onSinkFailed?.(code, error ?? new Error(`write sink failed: ${code}`))
   }
+
+  // A connection that breaks with no write under way: once the peer has ended, no read is left to tell of it, and the app would go on
+  // being told that what it writes is sent.
+  writer.closed.catch((error: unknown) => { if (!ended) fail(mapError(error), error) })
 
   function closeWriterOnceDrained (): void {
     // The `ending` guard is load-bearing: pendingCount reaching zero is the
@@ -221,7 +224,7 @@ export function createPortSink (options: PortSinkOptions): PortSink {
         (error: unknown) => {
           if (stopped) return
           pendingCount--
-          // A69: the writable ended on its own, not the transport -- fail
+          // The writable was over, not the transport -- fail
           // only this direction, with the code for "you wrote after your
           // own writable already ended", never the whole handle.
           // The writing side is over, so the handle may be released once the reading side ends too.

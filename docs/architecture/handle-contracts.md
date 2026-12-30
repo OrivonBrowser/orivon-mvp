@@ -303,8 +303,9 @@ particular broker or preload implements them.
   `WriteAckMessage` (including a heartbeat) or a `WriteFailedMessage`, and is cleared the
   instant nothing is outstanding on that handle. **It is not a whole-port idle timeout**: a
   socket with no write in flight (an ordinary request/response pause, or a choked peer between
-  writes) has nothing armed and cannot trip it. Firing it is terminal for the write direction:
-  both streams error and `closed` rejects with `'timeout'`. Deliberately more than double the
+  writes) has nothing armed and cannot trip it. When it runs out the page asks the browser for
+  a sign of life, and goes on waiting while there is none: a busy browser is no dead transport. Once the browser has answered twice, 15 s
+  apart, with nothing on the port, the write direction is dead: both streams error and `closed` rejects with `'timeout'`. Deliberately more than double the
   heartbeat interval, so a heartbeat has a real chance to land first (`src/contracts/tests/ipc.test.ts`
   asserts the ratio).
 - **No sequence number.** A `MessagePort` delivers in order without loss on this path, a

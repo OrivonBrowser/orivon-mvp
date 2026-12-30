@@ -156,6 +156,7 @@ describe('createSocketPort -- write side', () => {
     await tick()
     expect(fatal).not.toHaveBeenCalled()
     expect(settled).not.toHaveBeenCalled()
+    await expect(socketPort.write(new Uint8Array([1])), 'nothing would answer another').rejects.toMatchObject({ code: 'closed' })
 
     port.emit({ kind: 'end', handleId: HANDLE })
     await expect(socketPort.closed).resolves.toBeUndefined()

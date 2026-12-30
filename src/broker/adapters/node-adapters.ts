@@ -77,7 +77,12 @@ export const CLOSE_DRAIN_TIMEOUT_MS = 30_000
  * Releases a real Node socket per handle-contracts.ts's CloseReason table:
  *
  *   'closed'/'sessionEnded'  FIN, buffered writes flushed -- socket.end()
- *                            waits for the flush before resolving.
+ *                            waits for the flush before resolving. The
+ *                            relay then lets go of the socket, so the system
+ *                            answers whatever else the peer sends with a
+ *                            reset, as after close() in any program.
+ *                            A flush the deadline cuts short is a reset: a FIN
+ *                            would pass a cut stream off as a whole one.
  *   'revoked'/'aborted'      RST, buffered data discarded on both sides --
  *                            resetAndDestroy() is Node's explicit "send an
  *                            RST" API; destroy() alone does not guarantee
@@ -93,7 +98,8 @@ export const CLOSE_DRAIN_TIMEOUT_MS = 30_000
 export function destroySocket (
   socket: Socket,
   reason: CloseReason,
-  drainTimeoutMs: number = CLOSE_DRAIN_TIMEOUT_MS
+  drainTimeoutMs: number = CLOSE_DRAIN_TIMEOUT_MS,
+  cut: () => void = () => { resetIncoming(socket) }
 ): Promise<void> {
   switch (reason) {
     case 'closed':
@@ -101,14 +107,13 @@ export function destroySocket (
       return new Promise((resolve) => {
         let settled = false
         let timer: ReturnType<typeof setTimeout> | undefined
-        function finish (destroy: boolean): void {
+        function finish (unsent: boolean): void {
           if (settled) return
           settled = true
           if (timer !== undefined) clearTimeout(timer)
           // Only on the deadline. A socket that ended cleanly has already
-          // sent its FIN, and destroying it afterwards is how a clean close
-          // turns into an RST the peer reads as a failure.
-          if (destroy) socket.destroy()
+          // sent its FIN, and a reset after it would read as a failure.
+          if (unsent) cut()
           resolve()
         }
         timer = setTimeout(() => { finish(true) }, drainTimeoutMs)
@@ -150,9 +155,12 @@ export const DIAL_TIMEOUT_MS = 30_000
  */
 export const DIAL_STAGGER_MS = 250
 
-/** A TCP connection to `address`, leaving from `localPort` when the app chose one. */
-export function openTcp (address: string, port: number, localPort: number | undefined): Socket {
-  return netConnect(localPort === undefined ? { host: address, port } : { host: address, port, localPort })
+/**
+ * A TCP connection to `address`, leaving from `localPort` when the app chose one. `allowHalfOpen` leaves our side open once the peer
+ * has ended its own, as handle-contracts.md's close table has it: a server reads a request to its end and then answers it.
+ */
+export function openTcp (address: string, port: number, localPort: number | undefined, allowHalfOpen = false): Socket {
+  return netConnect({ host: address, port, allowHalfOpen, ...(localPort === undefined ? {} : { localPort }) })
 }
 
 /**
@@ -184,7 +192,7 @@ export function isPortRefusal (error: unknown): boolean {
  */
 function dialOne (address: string, port: number, signal: AbortSignal, localPort?: number): Promise<DialedSocket> {
   return new Promise((resolve, reject) => {
-    const socket = openTcp(address, port, localPort)
+    const socket = openTcp(address, port, localPort, true)
     const onAbort = (): void => {
       socket.destroy()
       reject(fail('revoked', 'the dial was abandoned'))
@@ -330,9 +338,13 @@ export async function bindTcpServer (
   return { servers: sockets, address: { address, port } }
 }
 
-/** Stops `server` listening; a server already closed counts as stopped. */
+/**
+ * Stops `server` listening; a server already closed counts as stopped. The port is let go of in the call. The connections it took
+ * are not waited for, as `server.close()`'s own callback would: each is a handle of its own, which the app may keep for as long as
+ * it likes, and which stays open when its peer has ended.
+ */
 export async function closeServer (server: Server): Promise<void> {
-  await new Promise<void>((resolve) => { server.close(() => resolve()) })
+  server.close()
 }
 
 /**
@@ -392,7 +404,7 @@ export function resetConnection (raw: Socket, socket?: Socket): void {
 /** `destroySocket` for a TLS connection, whose abrupt reasons need the raw socket under it. */
 export async function destroySecureSocket (raw: Socket, socket: Socket, reason: CloseReason): Promise<void> {
   if (reason === 'revoked' || reason === 'aborted') { resetConnection(raw, socket); return }
-  await destroySocket(socket, reason)
+  await destroySocket(socket, reason, CLOSE_DRAIN_TIMEOUT_MS, () => { resetConnection(raw, socket) })
 }
 
 /**
@@ -415,15 +427,22 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * queued raw for the app's next read.
  */
 export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, taken, family, ownsIpv4, chosen) => {
-  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, taken, family, ownsIpv4, chosen)
-  const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
+  const { servers, address } = await bindTcpServer(ranges, signal, scope, { allowHalfOpen: true }, taken, family, ownsIpv4, chosen)
+  const waiting = new Set<Socket>()
+  const accepts = createAcceptQueue<Socket, DialedSocket>((socket) => { waiting.delete(socket); return wrapAccepted(socket) })
   let hasRoom = (): boolean => true
 
   for (const bound of servers) {
     bound.on('connection', (socket) => {
       // A read already waiting takes it at once, with no queue to bound.
       if (accepts.ended || (!accepts.reading && (accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT || !hasRoom()))) { resetIncoming(socket); return }
-      if (!accepts.reading) guardWaiting(socket, () => { accepts.drop(socket) })
+      if (!accepts.reading) {
+        waiting.add(socket)
+        guardWaiting(socket, () => { waiting.delete(socket); accepts.drop(socket) })
+        // A peer that left without a word: our side, open still, would keep its place in the queue. One that sent anything first does not
+        // end until that is read.
+        socket.once('end', () => { if (waiting.has(socket)) socket.destroy() })
+      }
       accepts.push(socket)
     })
     // A listening socket dying underneath us (EMFILE on a later accept, for

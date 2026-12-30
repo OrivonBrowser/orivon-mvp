@@ -10,6 +10,7 @@ import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import type { CodeGrantAnswer, UseCall, UseCtx, UseRouter } from '../../use-contracts.js'
+import { FILE_CALL_METHODS } from '../../../shared/file-turns.js'
 import { mayCarryNoBudget } from '../control-methods.js'
 import { handleControlRequest } from '../ipc.js'
 import { isRequestEnvelope } from '../ipc-validation.js'
@@ -43,8 +44,12 @@ describe('the methods that may carry no budget', () => {
     for (const method of ['use.request', 'use.call', 'pay.request', 'door.request']) expect(mayCarryNoBudget(method), method).toBe(true)
   })
 
-  it('are not a stream\'s open or read, a long poll, a dial, a file or a capability grant: each of those has a bound of its own to keep', () => {
-    for (const method of ['use.stream', 'use.next', 'use.cancel', 'pay.status', 'door.wait', 'net.connect', 'net.connectSecure', 'net.lookup', 'net.cancel', 'fs.readFile', 'fs.userSelected', 'app.requestGrant', 'app.nextOpenUrl', 'web.evaluate', 'trust.websiteScore', 'secrets.decrypt']) {
+  it('are every call on a file, which waits for its disk as long as that takes', () => {
+    for (const method of FILE_CALL_METHODS) expect(mayCarryNoBudget(method), method).toBe(true)
+  })
+
+  it('are not a stream\'s open or read, a long poll, a dial, a file picker or a capability grant: each of those has a bound of its own to keep', () => {
+    for (const method of ['use.stream', 'use.next', 'use.cancel', 'pay.status', 'door.wait', 'net.connect', 'net.connectSecure', 'net.lookup', 'net.cancel', 'fs.userSelected', 'fs.watchNext', 'app.requestGrant', 'app.nextOpenUrl', 'web.evaluate', 'trust.websiteScore', 'secrets.decrypt']) {
       expect(mayCarryNoBudget(method), method).toBe(false)
     }
   })
@@ -54,7 +59,7 @@ describe('the envelope', () => {
   it('accepts NO_BUDGET on a method that may carry none, and refuses it on every other', () => {
     expect(isRequestEnvelope({ id: 'a', method: 'use.call', payload: undefined, timeoutMs: NO_BUDGET })).toBe(true)
     expect(isRequestEnvelope({ id: 'a', method: 'door.request', payload: undefined, timeoutMs: NO_BUDGET })).toBe(true)
-    for (const method of ['fs.readFile', 'net.connect', 'use.stream', 'door.wait', 'app.requestGrant', 'not-a-method']) {
+    for (const method of ['fs.userSelected', 'net.connect', 'use.stream', 'door.wait', 'app.requestGrant', 'not-a-method']) {
       expect(isRequestEnvelope({ id: 'a', method, payload: undefined, timeoutMs: NO_BUDGET }), method).toBe(false)
     }
   })
@@ -67,7 +72,7 @@ describe('the envelope', () => {
 
   it('answers invalid, and never reaches the broker, for a method that may carry none and was sent one', async () => {
     const w = world()
-    const response = await handleControlRequest(w.broker, frameFor(APP), unbudgeted('fs.readFile', { path: '/x' }), w.transport)
+    const response = await handleControlRequest(w.broker, frameFor(APP), unbudgeted('fs.userSelected', {}), w.transport)
     expect(response).toMatchObject({ ok: false, code: 'invalid' })
   })
 })

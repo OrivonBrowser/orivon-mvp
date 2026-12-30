@@ -116,6 +116,15 @@ export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set
   }
 }
 
+/**
+ * Puts what a preload loads with `import()` in its own file: the sandboxed preload's `require()` loads no other, so the
+ * shell a forked child runs `/bin/sh` with would not be found. Each entry is a build of its own (`isolatedEntries`),
+ * which this asks for; what is loaded late still runs late.
+ */
+export function preloadInOneFile (): Plugin {
+  return { name: 'orivon:preload-in-one-file', outputOptions: (options) => ({ ...options, inlineDynamicImports: true }) }
+}
+
 /** One expression evaluating to the `buffer` package's exports: the copy the shim's own `buffer` module imports, bundled whole. */
 async function bufferPackageExpression (): Promise<string> {
   const entry = createRequire(resolve(shimRoot, 'src/shim/polyfills/buffer.ts')).resolve('buffer/')
@@ -241,7 +250,7 @@ export default defineConfig({
     // decides a bare Node specifier is a builtin with nothing to bundle --
     // its own header has the full reasoning. Order after pageBufferPackage
     // is not load-bearing (different id, `enforce: 'post'` besides).
-    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), strictInPage(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
+    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), strictInPage(), wrapSandboxedPreloadBody(), preloadInOneFile(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
     // Mirrors main's own `define` above: src/preload/surface/webauthn-probe.ts
     // reads this same compiled-in flag for its test-only half, so the

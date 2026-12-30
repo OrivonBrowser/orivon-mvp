@@ -388,7 +388,7 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
-/** A budget a timer can hold, or `NO_BUDGET` on a method that waits for a person or a wallet (`mayCarryNoBudget`); no other infinite or oversized number is a budget. */
+/** A budget a timer can hold, or `NO_BUDGET` on a method that waits for a person, a wallet or a disk (`mayCarryNoBudget`); no other infinite or oversized number is a budget. */
 function isBudget (method: string, timeoutMs: unknown): boolean {
   if (typeof timeoutMs !== 'number') return false
   if (timeoutMs === NO_BUDGET) return mayCarryNoBudget(method)

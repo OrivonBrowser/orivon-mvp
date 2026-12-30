@@ -192,7 +192,7 @@ describe('a WASIX program in an app tab', () => {
   it('[app:wasix-no-file-grant-no-files] reaches no file of a site that holds no file grant', async () => {
     const view = await openBare()
     const result = await run(view, MAIN, ['touch'])
-    expect(result.stdout).toBe('read Permission denied\ncreate Permission denied\n')
+    expect(result.stdout).toBe('read No such file or directory\ncreate Permission denied\n')
   }, 60_000)
 
   it('[app:wasix-starts-no-os-process] starts no program of the operating system, whatever it forks and runs', async () => {

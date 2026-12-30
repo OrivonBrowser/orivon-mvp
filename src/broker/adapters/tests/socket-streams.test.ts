@@ -14,7 +14,7 @@
 // `finished()`-driven code at all, survives the same churn.
 
 import { EventEmitter } from 'node:events'
-import { createServer, type Server, type Socket } from 'node:net'
+import { connect, createServer, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { dialTcp } from '../node-adapters.js'
 import { socketReadable, socketWritable, WRITABLE_ALREADY_ENDED_CODE } from '../socket-streams.js'
@@ -144,7 +144,26 @@ describe('socketReadable / socketWritable -- basic correctness', () => {
     await expect(reader.read()).rejects.toMatchObject({ code: 'ECONNRESET' })
   })
 
-  it('rejects a write after the peer FIN auto-ended our writable with WRITABLE_ALREADY_ENDED_CODE', async () => {
+  it('leaves our side open once the peer has ended its own', async () => {
+    let heard = ''
+    const ended = new Promise<void>((resolve) => {
+      server = createServer({ allowHalfOpen: true }, (socket) => { socket.end(); socket.on('data', (chunk) => { heard += String(chunk) }).once('end', () => { resolve() }) })
+    })
+    port = await new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', () => { resolve((server.address() as { port: number }).port) })
+    })
+
+    const dialed = await dialTcp(['127.0.0.1'], port, neverAborts())
+    expect((await dialed.readable.getReader().read()).done).toBe(true)
+    const writer = dialed.writable.getWriter()
+    await writer.write(new TextEncoder().encode('after your end'))
+    await writer.close()
+    await ended
+    expect(heard).toBe('after your end')
+    await dialed.destroy('closed')
+  })
+
+  it('rejects a write after our writable ended with WRITABLE_ALREADY_ENDED_CODE', async () => {
     server = createServer((socket) => { socket.end() })
     port = await new Promise((resolve) => {
       server.listen(0, '127.0.0.1', () => {
@@ -153,14 +172,16 @@ describe('socketReadable / socketWritable -- basic correctness', () => {
       })
     })
 
-    const dialed = await dialTcp(['127.0.0.1'], port, neverAborts())
-    const reader = dialed.readable.getReader()
+    // As a secure connection is opened: with no half that stays open.
+    const socket = connect({ host: '127.0.0.1', port })
+    await new Promise((resolve) => { socket.once('connect', resolve) })
+    const reader = socketReadable(socket).getReader()
     await reader.read() // waits for the peer's FIN (done: true)
     await new Promise((resolve) => setTimeout(resolve, 20))
 
-    const writer = dialed.writable.getWriter()
+    const writer = socketWritable(socket).getWriter()
     await expect(writer.write(new Uint8Array([1]))).rejects.toMatchObject({ code: WRITABLE_ALREADY_ENDED_CODE })
-    await dialed.destroy('failed')
+    socket.destroy()
   })
 
   it('a local destroy() with no error and no prior end/error reports the readable as a clean end, not an AbortError', async () => {

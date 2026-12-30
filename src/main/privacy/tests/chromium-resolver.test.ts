@@ -64,6 +64,12 @@ describe('chromiumResolvers: the broker\'s names resolved by Chromium', () => {
     await expect(resolveLookup('gone.example')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve gone.example', platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
   })
 
+  it.each(['net::ERR_INTERNET_DISCONNECTED', 'net::ERR_DNS_TIMED_OUT', 'net::ERR_NAME_RESOLUTION_FAILED'])('a lookup that did not finish (%s) is one to try again, not a name that does not exist', async (said) => {
+    const { resolveHost, resolveLookup } = chromiumResolvers(failing(said))
+    await expect(resolveHost('there.example')).rejects.toMatchObject({ code: 'unreachable', platformCode: 'EAI_AGAIN' })
+    await expect(resolveLookup('there.example')).rejects.toMatchObject({ code: 'unreachable', platformCode: 'EAI_AGAIN' })
+  })
+
   it('leaves the connect policy in charge of the answers: a public name Chromium resolves to loopback or a private address is still refused', async () => {
     for (const address of ['127.0.0.1', '10.0.0.5', '192.168.1.50', '169.254.169.254', '::1']) {
       const { resolveHost } = chromiumResolvers(answering([{ address, family: address.includes(':') ? 'ipv6' : 'ipv4' }]))

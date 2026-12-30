@@ -12,12 +12,25 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- **An app's file work no longer fails because the computer is busy.** A call was given up after 15 seconds, and a database or `git` stopped half way. A connection that was written to meanwhile was ended too.
+- **An app can answer after the other side has finished sending**, as many network programs expect. The connection was closed on both sides, and the answer was lost.
+- **A connection an app closes is closed for the other side too.** What the other side sent after that was taken and thrown away for some ten seconds; it is refused at once now.
+- **Orivon no longer stops answering on Windows when it was started with a low priority**, by the task scheduler for example. A site that used every processor stood above the browser, and all tabs froze.
 - A site that may both serve and connect on this computer no longer loses its own requests to the programs you allowed it to reach.
 - **Tabs**: a tab whose page is loaded again after a permission was granted is checked to be on screen and shown again when it is not, so that a page put in place while a question was closing cannot stay hidden behind a white tab.
 - **Graphics**: pages keep WebGL and WebGPU after the graphics process was lost several times, where the third loss took them from every site until Orivon was started again and the sixth ended Orivon. After a third loss in a short while they may have to be loaded again two minutes later. Losses that come five in a minute, or twenty in an hour, still end in drawing without the graphics card.
 
 ### Changed for apps
 
+- **`tcp-answer-after-the-peer-has-ended`**: new. A connection stays open for writing after the other end has ended its side, plain, secure and through a tunnel, where the browser ended both. An app that uses `orivon.net` itself closes the socket once it has read it to its end; `net` and `tls` of `orivon-shim` do it as Node does. Recheck: apps that call `orivon.net` without the shim.
+- **`file-calls-wait-for-the-disk`**, **`file-call-whose-answer-is-lost-fails`**: new. A file call is never given up after 15 seconds; it is answered when the disk is. An app that counted on `timeout` sets a time of its own. Recheck: apps with a picked folder on a network drive.
+- **`connections-outlast-a-busy-browser`**: new. A write that waits while the whole browser stands still for over 15 seconds no longer ends its connection as `timeout`. Apps change nothing. Recheck: none.
+- **`file-calls-have-no-rate`**: no longer speaks of a time limit, since there is none. Apps change nothing. Recheck: none.
+- **`lookup-nobody-answered-may-be-tried-again`**: new. A lookup with no answer has the platform code `EAI_AGAIN`, where it had Chromium's own error text. Apps that read that text look for `EAI_AGAIN`. Recheck: apps that say they are offline by a failed lookup.
+- **`tcp-closed-port-refuses-where-granted`**: new; it says what was so already. Apps change nothing. Recheck: none.
+- **`wasix-no-file-grant-no-files`**: a program of a site with no files permission sees an empty folder, where every call failed `EACCES`: looking a name up is `ENOENT`, and making, renaming or removing one is `EACCES`. Recheck: ports whose programs start without the files permission.
+- **`wasix-files-stay-in-the-site`**, **`wasix-quota-is-a-full-disk`**, **`wasix-program-held-to-the-patterns`**, **`wasix-waiting-call-hears-a-withdrawn-grant`**, **`wasix-datagrams-again-after-a-new-grant`**, **`wasix-star-grant-leaves-this-computer-shut`**, **`wasix-program-through-the-tunnel`**, **`wasix-program-in-a-site-from-ipfs`**: new; what a program built for WASIX may count on in a site. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not the ones it started (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
 - **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
 - **`listening-app-keeps-its-own-requests`**: new. An app that listens reaches the ports of this computer its `tcp.connect` grant names by a worker's `fetch` and a beacon too, where they were refused once it held a `tcp.listen` grant. Apps change nothing. Recheck: apps that serve and connect on this computer.
 

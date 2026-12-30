@@ -126,33 +126,47 @@ async function grantsSignatureFor (origin: string, broker: Broker): Promise<stri
   }
 }
 
-const HOST_READY_TIMEOUT_MS = 5000
+/** How long after its document loaded a host that has said nothing is asked for a sign of life, and between two such questions. */
+const HOST_LIFE_MS = 5000
 
 /**
  * Waits for the host's own preload to report itself ready
  * (`CHILD_HOST_READY_CHANNEL`, sent once `src/preload/child-host.ts` has
  * built `orivon` and wired `ChildHost.addPage` with nothing throwing) --
- * W2: without this, a preload that threw partway through (the
+ * W2: without this, a preload that failed partway through (the
  * sandboxed-bundling faults `src/preload/README.md`'s own Design notes
  * measure) left a host with no `CHILD_HOST_PAGE_CHANNEL` listener at all,
  * silently, and every page routed through it hung forever with no error
- * anywhere. Bounded, so a preload that never gets there fails the build
- * instead of hanging it.
+ * anywhere.
+ *
+ * No limit of time: on a busy computer a renderer takes long to start, and it still starts. What ends the wait is the report, the
+ * host's end, a preload that threw, or a renderer that answers after its document has loaded and has still reported nothing: the
+ * preload ran before the document did, so its report is not on its way. `loaded` is that load.
  */
-function waitForReady (webContents: WebContents): Promise<void> {
+function waitForReady (webContents: WebContents, loaded: Promise<unknown>): Promise<void> {
   return new Promise((resolve, reject) => {
     let settled = false
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      reject(new Error("orivon: the child host's own preload never reported ready"))
-    }, HOST_READY_TIMEOUT_MS)
-    webContents.ipc.once(CHILD_HOST_READY_CHANNEL, () => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const settle = (error?: Error): void => {
       if (settled) return
       settled = true
       clearTimeout(timer)
-      resolve()
-    })
+      if (error === undefined) resolve()
+      else reject(error)
+    }
+    webContents.ipc.once(CHILD_HOST_READY_CHANNEL, () => { settle() })
+    webContents.on('preload-error', (_event, _path, error) => { settle(new Error("orivon: the child host's own preload threw", { cause: error })) })
+    webContents.on('render-process-gone', (_event, details) => { settle(new Error(`orivon: the child host died before it was ready: ${details.reason}`)) })
+    webContents.on('destroyed', () => { settle(new Error('orivon: the child host was closed before it was ready')) })
+    const ask = (): void => {
+      if (settled) return
+      timer = setTimeout(() => {
+        // A renderer that is only slow answers late, and is waited for; one that is gone is heard above.
+        webContents.executeJavaScript('0').then(() => { settle(new Error("orivon: the child host's own preload never reported ready")) }, ask)
+      }, HOST_LIFE_MS)
+    }
+    // A load that fails ends the build by itself.
+    loaded.then(ask, () => { settle(new Error('orivon: the child host did not load')) })
   })
 }
 
@@ -288,11 +302,14 @@ export function createChildHostPool (
       // Registered BEFORE the load, never after: the preload can send its
       // ready ping at `document-start`, well before `loadURL`'s own promise
       // settles on `did-finish-load` -- awaiting `loadURL` first would race
-      // it and, having missed it, time out for good (measured live).
+      // it and miss it (measured live).
       // Awaited together, so a failed load never leaves the ready wait to reject later with nothing listening, which
       // would end the browser.
-      const ready = waitForReady(webContents)
-      await Promise.all([webContents.loadURL(wellKnownUrl(origin)), ready])
+      let begun!: (load: Promise<unknown>) => void
+      const ready = waitForReady(webContents, new Promise((resolve) => { begun = resolve }))
+      const load = webContents.loadURL(wellKnownUrl(origin))
+      begun(load)
+      await Promise.all([load, ready])
     } catch (error) {
       if (!webContents.isDestroyed()) webContents.close()
       throw error

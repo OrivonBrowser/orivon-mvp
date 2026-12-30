@@ -49,7 +49,7 @@ that is tied to the running browser: which origins (apps and websites) the perso
 | `integration-identity.ts` | Pure: an integration principal taken apart |
 | `tunnel-targets.ts`, `tunnel-gone.ts` | Pure: each installed tunnel's route target; the words for one that cannot be used |
 | `third-party-tunnels.ts` | What the routes ask of the tunnel integrations and no more |
-| `socks-server.ts` | `startSocksServer`: the password-only loopback SOCKS5 server, CONNECT and UDP ASSOCIATE ([`DESIGN.md`](DESIGN.md)) |
+| `socks-server.ts`, `socks-associate.ts`, `socks-reply.ts` | `startSocksServer`: a loopback SOCKS5 server ([`DESIGN.md`](DESIGN.md)) |
 | `socket-flush.ts` | Waiting on a slow client, and closing it after what is queued has left |
 | `integration-tunnel-server.ts` | The `socks-server.ts` a tunnel integration is reached through |
 | `integration-test-seam.ts` | Test only: `ORIVON_TEST_INTEGRATION_SERVERS` maps a declared name to a port, after its pattern check |
