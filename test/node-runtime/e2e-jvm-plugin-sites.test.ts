@@ -2,7 +2,7 @@
 // loopback, the address typed into the bar, and the browser's own question answered on its panel. Nothing is granted by a test hook.
 //
 // Opt-in, and reported as skipped otherwise: the sites are made outside this repository, by orivon-jvm-wasm's tests/site/build.mjs,
-// and ORIVON_JVM_SITES names the folder it wrote, which holds sites.json.
+// with PACKAGES naming orivon-jvm-wasm 0.1.1 or later, and ORIVON_JVM_SITES names the folder it wrote, which holds sites.json.
 //
 //   ORIVON_JVM_SITES=<folder> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-jvm-plugin-sites.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -261,6 +261,20 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
   }, TEST_MS * 2)
 
   const JAVA = 'orivon-plugins/orivon-jvm-wasm'
+  /** The site `console` with `vmArgs` as the options its Java starts with. */
+  const withOptions = (vmArgs: string[]): string => altered('console', (folder) => {
+    const file = join(folder, JAVA, 'site.json')
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, vmArgs }))
+  })
+  it('a heap larger than a program can have: Java starts with the most there can be and says so', async () => {
+    const { view, said } = await open(withOptions(['-Xmx3900m']))
+    const output = await until(view, '#output', 'What is your name? ')
+    expect(output).toMatch(/warning: -Xmx3900m is more than a WebAssembly program can have in one piece: the heap gets 1900 MB/)
+    expect(output).toContain('What is your name? ')
+    expect(await shown(view, '#status')).toBe('Java is running.')
+    expect(red(said)).toEqual([])
+  }, TEST_MS)
+
   const FAULTS: ReadonlyArray<{ readonly what: string, readonly folder: () => string, readonly says: RegExp }> = [
     { what: 'a jar with no main class', folder: () => siteOf('broken'), says: /^Java ended with code 1\.\nno main manifest attribute, in nomain\.jar/ },
     {
@@ -288,12 +302,9 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
       says: /^Java could not be started: .*\/lib\/modules could not be read: it could not be unpacked, so it is damaged or did not arrive whole/
     },
     {
-      what: 'too little memory for the heap it is given',
-      folder: () => altered('console', (folder) => {
-        const file = join(folder, JAVA, 'site.json')
-        writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, vmArgs: ['-Xmx3900m', '-Xms3900m'] }))
-      }),
-      says: /^Java ended with code 1\.\n[\s\S]*(?:memory|heap)/i
+      what: 'a heap that begins larger than it may grow',
+      folder: () => withOptions(['-Xms1g', '-Xmx512m']),
+      says: /^Java ended with code 1\.\n[\s\S]*heap/i
     }
   ]
   it.each(FAULTS)('says what happened in the page: $what', async ({ folder, says }) => {
