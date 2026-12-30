@@ -87,7 +87,7 @@ typedef enum {
   GET_CANCELLED
 } GetResult;
 GetResult http_get_small(const char *url, BOOL briefly, uint8_t *out, size_t capacity, size_t *length);
-GetResult http_get_into(const char *url, HANDLE file, uint64_t *at, uint64_t size, BOOL may_leave_when_slow);
+GetResult http_get_into(const char *url, HANDLE file, uint64_t *at, uint64_t size, DWORD slow_after_ms);
 
 // package.c
 Outcome package_download(const Release *release, uint64_t *needed);

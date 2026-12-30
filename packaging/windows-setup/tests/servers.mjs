@@ -83,5 +83,8 @@ export function file (bytes, { ranges = true, breakAt, perSecond, silent = false
   }
 }
 
-export const page = (text, status = 200) => (_request, response) => { response.writeHead(status, { 'content-type': 'text/html' }); response.end(text) }
+export const page = (text, status = 200, length = true) => (_request, response) => {
+  response.writeHead(status, { 'content-type': 'text/html', ...(length ? { 'content-length': Buffer.byteLength(text) } : {}) })
+  response.end(text)
+}
 export const redirect = (to) => (_request, response) => { response.writeHead(302, { location: to }); response.end() }

@@ -101,8 +101,8 @@ static Outcome do_job(Job *job) {
   if (!job->release.has_package) return OUTCOME_NOT_FOR_THIS_SYSTEM;
   if (job->release.store[0] && !job->past_smart_app_control && smart_app_control_on()) return OUTCOME_SMART_APP_CONTROL;
   Outcome outcome = package_download(&job->release, &job->needed);
-  if (outcome != OUTCOME_STARTED) return outcome;
   if (g_progress.cancelled) return OUTCOME_CANCELLED;
+  if (outcome != OUTCOME_STARTED) return outcome;
   outcome = package_start(&job->release, job->arguments, &job->process);
   if (outcome == OUTCOME_STARTED && job->process) WaitForInputIdle(job->process, 20000);
   return outcome;

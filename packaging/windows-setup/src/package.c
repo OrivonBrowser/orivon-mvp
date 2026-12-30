@@ -12,6 +12,8 @@ enum {
   ROUNDS = 4,                            // times every source may fail in a row before the download is given up
   MOST_ROUNDS = 400,
   PATIENCE_MS = 5 * 60 * 1000,           // how long a lost connection is waited for: a computer that slept, another network
+  SLOW_AFTER_MS = 30000,                 // when a source that works better is known of
+  SLOW_AT_LAST_MS = 5 * 60 * 1000,       // when the others have only failed so far
   PROGRESS_BYTES = 1024 * 1024,          // a round that got this much further is no failure, on however poor a line
   SPARE_BYTES = 64 * 1024 * 1024,
   MAX_TAG_CHARS = 24
@@ -32,7 +34,8 @@ static BOOL elevated(void) {
   return known && state.TokenIsElevated;
 }
 
-// Folders an earlier run could not remove, because the computer was switched off: gone after a day.
+// Folders an earlier run could not remove, because the computer was switched off: gone after a day. Only files of this name are
+// deleted, so that nobody can lead an administrator's run to another.
 static void sweep(const wchar_t *base) {
   wchar_t pattern[MAX_PATH + 64], inside[MAX_PATH + 96], one[MAX_PATH + 400];
   WIN32_FIND_DATAW found, content;
@@ -85,6 +88,7 @@ static BOOL make_folder(void) {
     DWORD n = GetWindowsDirectoryW(base, MAX_PATH);
     if (n == 0 || n > MAX_PATH) return FALSE;
     wcscat_s(base, COUNT(base), base[n - 1] == L'\\' ? L"Temp\\" : L"\\Temp\\");
+    sweep(base);
     if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(L"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", SDDL_REVISION_1,
                                                               &attributes.lpSecurityDescriptor, NULL)) return FALSE;
     BOOL made = make_folder_in(base, &attributes);
@@ -232,8 +236,12 @@ Outcome package_download(const Release *release, uint64_t *needed) {
         if (state[i].bad || state[i].slow != (pass == 1)) continue;
         if (g_progress.cancelled) return OUTCOME_CANCELLED;
         any = TRUE;
-        BOOL better = FALSE;             // is there one it would be worth leaving this one for
-        for (int j = 0; j < release->sources; j++) if (j != i && !state[j].bad && !state[j].slow && !state[j].failed) better = TRUE;
+        DWORD slow_after = 0;
+        for (int j = 0; j < release->sources; j++) {
+          if (j == i || state[j].bad) continue;
+          if (!state[j].slow && !state[j].failed) slow_after = SLOW_AFTER_MS;
+          else if (slow_after == 0) slow_after = SLOW_AT_LAST_MS;
+        }
         if (whole_only) at = 0;
         uint64_t from = at;
         HANDLE file = open_patiently(GENERIC_WRITE, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL);
@@ -244,10 +252,10 @@ Outcome package_download(const Release *release, uint64_t *needed) {
         }
         InterlockedExchange(&g_progress.stage, STAGE_DOWNLOADING);
         log_line("downloading from %s, at %llu", release->source[i], (unsigned long long)at);
-        GetResult result = http_get_into(release->source[i], file, &at, release->size, better);
+        GetResult result = http_get_into(release->source[i], file, &at, release->size, slow_after);
         CloseHandle(file);
         kept = whole_only ? 0 : at;
-        state[i].failed = result == GET_LOST || result == GET_REFUSED;
+        state[i].failed = (result == GET_LOST || result == GET_REFUSED) && at < from + PROGRESS_BYTES;
         if (result == GET_CANCELLED) return OUTCOME_CANCELLED;
         if (result == GET_NO_SPACE) return OUTCOME_NO_SPACE;
         if (result == GET_LOST) lost = TRUE;

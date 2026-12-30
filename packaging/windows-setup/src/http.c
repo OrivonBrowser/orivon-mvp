@@ -20,8 +20,7 @@ static const Waits BRIEF = { 5000, 5000, 5000, 10000 }, FOR_LIST = { 15000, 1000
 
 enum {
   LIST_MS = 45000,                       // the longest one small file may take, however steadily it trickles
-  SLOW_WINDOW_MS = 30000,                // how long a source is watched before it is called slow
-  SLOW_BYTES = 30 * 100 * 1024,          // under 100 KB a second over that time
+  SLOW_BYTES_PER_MS = 100,               // under 100 KB a second a source is slow
   CHUNK = 256 * 1024,
   MOST_PROXY_ANSWERS = 4, MOST_SENDS = 10
 };
@@ -184,41 +183,60 @@ static BOOL header(HINTERNET request, DWORD which, wchar_t *out, DWORD chars) {
   return WinHttpQueryHeaders(request, which, WINHTTP_HEADER_NAME_BY_INDEX, out, &size, WINHTTP_NO_HEADER_INDEX);
 }
 
-// Whether the answer can be the file from `*at` on, or the whole of it, in which case `*at` goes back to 0. A page of a few
-// kilobytes that stands in for the file is told by its length, before it costs anything already downloaded.
-static BOOL answer_fits(const Answer *answer, uint64_t *at, uint64_t size) {
+// Whether the answer can be the file from `at` on, or the whole of it, in which case `*begin` is 0.
+static BOOL answer_fits(const Answer *answer, uint64_t at, uint64_t size, uint64_t *begin) {
   wchar_t text[128];
   unsigned long long start, total;
   if (answer->status == 206) {
     if (!header(answer->request, WINHTTP_QUERY_CONTENT_RANGE, text, COUNT(text))) return FALSE;
     int found = swscanf_s(text, L"bytes %llu-%*llu/%llu", &start, &total);
-    return found >= 1 && start == *at && (found < 2 || total == size);
+    *begin = at;
+    return found >= 1 && start == at && (found < 2 || total == size);
   }
   if (header(answer->request, WINHTTP_QUERY_CONTENT_LENGTH, text, COUNT(text)) && _wcstoui64(text, NULL, 10) != size) return FALSE;
-  *at = 0;
+  *begin = 0;
   return TRUE;
 }
 
-// Adds to `file` from `*at` on, so that a download that broke off goes on where it stopped, at this source or the next.
-GetResult http_get_into(const char *url, HANDLE file, uint64_t *at, uint64_t size, BOOL may_leave_when_slow) {
+// The first bytes of an answer that starts the file over. A page that stands in for the package often says no length, and is told
+// by not being a program, before it costs anything already downloaded.
+static GetResult read_head(HINTERNET request, uint8_t *out, size_t capacity, DWORD *got) {
+  *got = 0;
+  while (*got < 2) {
+    DWORD more;
+    if (!read_some(request, out + *got, capacity - *got, &more)) return GET_LOST;
+    if (more == 0) return GET_REFUSED;
+    *got += more;
+  }
+  return out[0] == 'M' && out[1] == 'Z' ? GET_ENDED : GET_REFUSED;
+}
+
+// Adds to `file` from `*at` on, so that a download that broke off goes on where it stopped, at this source or the next. A source that
+// is slow over `slow_after_ms` is left; 0 never leaves it.
+GetResult http_get_into(const char *url, HANDLE file, uint64_t *at, uint64_t size, DWORD slow_after_ms) {
   static uint8_t buffer[CHUNK];
   Answer answer;
   LARGE_INTEGER place;
+  uint64_t begin;
+  DWORD got = 0;
   GetResult result = ask(url, *at, &FOR_PACKAGE, &answer);
   if (result != GET_ENDED) return result;
-  if (!answer_fits(&answer, at, size)) {
-    log_line("%s: answers with something else than the package", url);
+  if (!answer_fits(&answer, *at, size, &begin)) result = GET_REFUSED;
+  else if (begin == 0) result = read_head(answer.request, buffer, sizeof buffer, &got);
+  if (result != GET_ENDED) {
+    if (!g_progress.cancelled) log_line("%s: %s", url, result == GET_LOST ? "broke off at once" : "answers with something else than the package");
     answer_close(&answer);
-    return GET_REFUSED;
+    return g_progress.cancelled ? GET_CANCELLED : result;
   }
+  *at = begin;
   place.QuadPart = (LONGLONG)*at;
   if (!SetFilePointerEx(file, place, NULL, FILE_BEGIN) || !SetEndOfFile(file)) { answer_close(&answer); return GET_REFUSED; }
 
   ULONGLONG window = GetTickCount64();
   uint64_t window_at = *at;
   for (;;) {
-    DWORD got, written = 0;
-    if (!read_some(answer.request, buffer, sizeof buffer, &got)) {
+    DWORD written = 0;
+    if (got == 0 && !read_some(answer.request, buffer, sizeof buffer, &got)) {
       if (!g_progress.cancelled) log_line("%s: broke off at %llu of %llu, error %lu", url, (unsigned long long)*at, (unsigned long long)size, GetLastError());
       result = GET_LOST;
       break;
@@ -236,11 +254,12 @@ GetResult http_get_into(const char *url, HANDLE file, uint64_t *at, uint64_t siz
       break;
     }
     *at += got;
+    got = 0;
     InterlockedExchange64(&g_progress.done, (LONG64)*at);
     if (*at == size || g_progress.cancelled) break;
     ULONGLONG now = GetTickCount64();
-    if (now - window >= SLOW_WINDOW_MS) {
-      if (may_leave_when_slow && *at - window_at < SLOW_BYTES) {
+    if (slow_after_ms > 0 && now - window >= slow_after_ms) {
+      if (*at - window_at < (uint64_t)slow_after_ms * SLOW_BYTES_PER_MS) {
         log_line("%s: slow, %llu bytes in %llu s; trying the next source", url, (unsigned long long)(*at - window_at), (now - window) / 1000);
         result = GET_SLOW;
         break;

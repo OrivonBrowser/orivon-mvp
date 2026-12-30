@@ -203,13 +203,23 @@ scenario('a package that trickles is left', async (name) => {
   installed(result)
   if (result.seconds > 90) throw new Error(`took ${result.seconds} s`)
 })
-scenario('a small page in place of the package costs nothing downloaded', async (name) => {
-  state.rules.set(AT_LIMO, file(payload, { breakAt: 15 * MB }))
+for (const [kind, length] of [['a small page', true], ['a page that says no length', false]]) {
+  scenario(`${kind} in place of the package costs nothing downloaded`, async (name) => {
+    state.rules.set(AT_LIMO, file(payload, { breakAt: 15 * MB }))
+    let asked = 0
+    state.rules.set(BEHIND_GITHUB, (request, response) => (++asked < 3 ? page('<html>blocked by your organisation</html>', 200, length) : file(payload))(request, response))
+    const result = await run(name)
+    installed(result)
+    if (!result.asked.at(-1).includes('bytes=') || !result.log.includes('something else than the package')) throw new Error(result.log)
+  })
+}
+scenario('the gateway crawls and GitHub breaks off once: back to GitHub', async (name) => {
+  state.rules.set(AT_LIMO, file(payload, { perSecond: 20 * 1024 }))
   let asked = 0
-  state.rules.set(BEHIND_GITHUB, (request, response) => (++asked < 3 ? page('<html>blocked by your organisation</html>') : file(payload))(request, response))
+  state.rules.set(BEHIND_GITHUB, (request, response) => file(payload, ++asked === 1 ? { breakAt: 12 * MB } : {})(request, response))
   const result = await run(name)
   installed(result)
-  if (!result.asked.at(-1).includes('bytes=') || !result.log.includes('something else than the package')) throw new Error(result.log)
+  if (result.seconds > 120) throw new Error(`took ${result.seconds} s`)
 })
 scenario('the network goes away for half a minute in the middle', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
@@ -260,7 +270,7 @@ scenario('arguments the list gives come before the person\'s', async (name) => {
   if (!result.ran.command.endsWith('" --from-setup /S')) throw new Error(result.ran.command)
 })
 scenario('a file that is no program is not started', async (name) => {
-  const text = Buffer.from('not a program at all\n'.repeat(1000))
+  const text = Buffer.from(`MZ${'not a program at all\n'.repeat(1000)}`)
   state.rules.set(LISTS[0], file(Buffer.from(signSetupList(setupListBody(VERSION, describe(text), REPO), key))))
   state.rules.set(AT_LIMO, file(text))
   refused(await run(name))
