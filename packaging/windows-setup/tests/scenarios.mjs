@@ -1,5 +1,5 @@
 // Runs the setup program through everything that can go wrong on the way, on a throwaway Windows machine as administrator.
-//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>] [--part <1..n>/<n>]
+//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>|<word>] [--part <1..n>/<n>]
 // The program under test is the shipped source with other keys in it (build.ps1 -TestKeys); nothing else differs.
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
@@ -38,7 +38,11 @@ const BEHIND_GITHUB = `${GITHUB_FILES}/package`
 
 const servers = await startServers(join(work, 'certificates'))
 const { state } = servers
+const timers = []
 function healthy () {
+  // A scenario's timer must not change the answers of the next one.
+  timers.splice(0).forEach(clearTimeout)
+  state.away = false
   state.rules = new Map([
     ...LISTS.map((at) => [at, file(list)]),
     [AT_LIMO, file(payload)], [AT_GITHUB, redirect(`https://${BEHIND_GITHUB}`)], [BEHIND_GITHUB, file(payload)]
@@ -47,8 +51,10 @@ function healthy () {
   state.asked = []
 }
 
+// PowerShell 7, which runs the workflow's steps, leaves a module path in which Windows' own PowerShell does not find its modules.
+const windowsPowershellEnv = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'))
 // Never the waiting form while the program runs: the servers it asks live in this process.
-const powershell = async (...args) => (await promisify(execFile)('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { timeout: 180_000 })).stdout
+const powershell = async (...args) => (await promisify(execFile)('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { timeout: 180_000, env: windowsPowershellEnv })).stdout
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const FOLDERS = ['C:\\Windows\\Temp', process.env.LOCALAPPDATA]
@@ -227,13 +233,12 @@ scenario('the gateway crawls and GitHub breaks off once: back to GitHub', async 
 scenario('the network goes away for half a minute in the middle', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
   state.rules.set(AT_GITHUB, (request, response) => {
-    state.down.add(LIMO).add(GITHUB)
-    setTimeout(() => { healthy() }, 30_000)
-    response.destroy()
+    servers.leave()
+    timers.push(setTimeout(healthy, 30_000))
   })
   const result = await run(name)
   installed(result)
-  if (!/downloading from \S+, at 1\d{7}/.test(result.log)) throw new Error(result.log)
+  if (!/downloading from \S+, at 1\d{7}/.test(result.log) || result.seconds < 30) throw new Error(`${result.seconds} s\n${result.log}`)
 })
 scenario('the package is nowhere: it gives up soon', async (name) => {
   state.rules.delete(AT_LIMO)
@@ -321,8 +326,8 @@ scenario('a person with no administrator rights', async (name) => {
   copyFileSync(options.setup, join(folder, 'Orivon-Setup.exe'))
   execFileSync('icacls', [folder, '/grant', '*S-1-5-32-545:(OI)(CI)F'], { stdio: 'pipe' })
   writeFileSync(join(folder, 'go.cmd'), `@set SETUP_TEST_OUT=${folder}\\told.txt\r\n@"${folder}\\Orivon-Setup.exe" /S\r\n@echo %ERRORLEVEL% > ${folder}\\code.txt\r\n@copy "%TEMP%\\Orivon-Setup.log" ${folder}\\log.txt >nul\r\n@dir /b "%TEMP%" > ${folder}\\left.txt\r\n`)
-  const word = `Aa1!${randomBytes(12).toString('hex')}`
-  await powershell('-Command', `$p = ConvertTo-SecureString '${word}' -AsPlainText -Force; New-LocalUser setupperson -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member setupperson -ErrorAction SilentlyContinue; $c = New-Object Management.Automation.PSCredential('setupperson', $p); $r = Start-Process cmd.exe -ArgumentList '/c ${folder}\\go.cmd' -Credential $c -LoadUserProfile -WorkingDirectory C:\\ -PassThru; $r.WaitForExit(120000) | Out-Null`)
+  windowsPowershellEnv.SETUP_TEST_WORD = `Aa1!${randomBytes(12).toString('hex')}`
+  await powershell('-Command', `$p = ConvertTo-SecureString $env:SETUP_TEST_WORD -AsPlainText -Force; New-LocalUser setupperson -Password $p | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member setupperson -ErrorAction SilentlyContinue; $c = New-Object Management.Automation.PSCredential('setupperson', $p); $r = Start-Process cmd.exe -ArgumentList '/c ${folder}\\go.cmd' -Credential $c -LoadUserProfile -WorkingDirectory C:\\ -PassThru; $r.WaitForExit(120000) | Out-Null`)
   const log = existsSync(join(folder, 'log.txt')) ? readFileSync(join(folder, 'log.txt'), 'utf8') : 'no log'
   if (!existsSync(join(folder, 'code.txt')) || readFileSync(join(folder, 'code.txt'), 'utf8').trim() !== '7') throw new Error(`not installed: ${log}`)
   if (/Orivon-Setup-/.test(readFileSync(join(folder, 'left.txt'), 'utf8'))) throw new Error('files left behind')
@@ -331,6 +336,11 @@ scenario('a person with no administrator rights', async (name) => {
 
 const window = async (id, action, what = '') => {
   try { return await powershell('-File', join(here, 'window.ps1'), String(id), action, what) } catch (error) { return `${error.stdout ?? ''}${error.stderr ?? ''}` }
+}
+/** Presses a button, and throws with all that the window holds when it is not there. */
+async function press (shown, button) {
+  const said = (await window(await shown.id, 'press', button)).trim()
+  if (said !== 'pressed') throw new Error(said)
 }
 const picture = (name) => join(options.out, `${basename(options.setup, '.exe')}-${name}.png`)
 scenario('window: progress is shown, then the installer takes over', async (name) => {
@@ -346,10 +356,9 @@ scenario('window: Cancel stops at once and leaves nothing', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { silent: true }))
   const shown = start(name, { args: [] })
   await pause(4000)
-  const pressed = await window(await shown.id, 'press', 'Cancel')
+  await press(shown, 'Cancel')
   const at = Date.now()
   const result = await shown.ended
-  expect('pressed', pressed.trim(), 'pressed')
   expect('exit code', result.code, 1)
   expect('files left behind', result.left, [])
   if (Date.now() - at > 5000) throw new Error('slow to stop')
@@ -361,10 +370,9 @@ scenario('window: with no internet it says so, and Try again works', async (name
   for (let i = 0; i < 40 && !text.includes('Orivon could not be found'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
   await window(await shown.id, 'picture', picture('no-internet'))
   healthy()
-  const pressed = await window(await shown.id, 'press', 'Try again')
-  installed(await shown.ended)
   if (!text.includes('Orivon could not be found')) throw new Error(text)
-  expect('pressed', pressed.trim(), 'pressed')
+  await press(shown, 'Try again')
+  installed(await shown.ended)
 })
 scenario('window: Smart App Control on, the Store is offered', async (name) => {
   const policy = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\CI\\Policy'
@@ -376,7 +384,7 @@ scenario('window: Smart App Control on, the Store is offered', async (name) => {
     let text = ''
     for (let i = 0; i < 20 && !text.includes('Microsoft Store on this computer'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
     await window(await shown.id, 'picture', picture('smart-app-control'))
-    await window(await shown.id, 'press', 'Close')
+    await press(shown, 'Close')
     const result = await shown.ended
     refused(result)
     if (!text.includes('Open the Microsoft Store')) throw new Error(text)
@@ -389,11 +397,11 @@ scenario('window: Try again goes on from what is there', async (name) => {
   state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
   state.rules.set(AT_GITHUB, page('gone', 410))
   const shown = start(name, { args: [] })
-  setTimeout(() => state.rules.set(AT_LIMO, page('gone', 410)), 4000)
+  timers.push(setTimeout(() => state.rules.set(AT_LIMO, page('gone', 410)), 4000))
   let text = ''
   for (let i = 0; i < 80 && !text.includes('did not finish'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
   healthy()
-  await window(await shown.id, 'press', 'Try again')
+  await press(shown, 'Try again')
   const result = await shown.ended
   installed(result)
   if (!/at 1\d{7}/.test(result.log) || !text.includes('did not finish')) throw new Error(`${text}\n${result.log}`)
@@ -403,7 +411,7 @@ scenario('window: the list tells people something else than a package', async (n
   const shown = start(name, { args: [] })
   let text = ''
   for (let i = 0; i < 20 && !text.includes('new setup program'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
-  await window(await shown.id, 'press', 'Close')
+  await press(shown, 'Close')
   refused(await shown.ended)
   if (!text.includes('This one has done its work.') || !text.includes('Open the download page')) throw new Error(text)
 })
@@ -450,7 +458,7 @@ scenario('window: a second start shows the first', async (name) => {
 // Parts are dealt out in turn, so that all of them together are every scenario and the slow ones are spread.
 const [part, parts] = (options.part ?? '1/1').split('/').map(Number)
 if (!(part >= 1 && part <= parts)) throw new Error(`no part ${options.part}`)
-const mine = scenarios.filter(({ name }, index) => index % parts === part - 1 && (options.only === undefined || name.includes(options.only)))
+const mine = scenarios.filter(({ name }, index) => index % parts === part - 1 && (options.only === undefined || options.only.split('|').some((word) => name.includes(word))))
 if (mine.length === 0) throw new Error('no scenario to run')
 const failed = []
 for (const { name, body: act } of mine) {

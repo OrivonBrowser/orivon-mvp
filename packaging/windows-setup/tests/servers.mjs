@@ -24,11 +24,12 @@ function certificate (dir) {
   return { key: readFileSync(join(dir, 'site.key')), cert: readFileSync(join(dir, 'site.pem')) }
 }
 
-/** Starts answering for `names`. `rules` maps "host/path" to (request, response); `down` holds the names that refuse a connection. */
+/** Starts answering for `names`. `rules` maps "host/path" to (request, response); `down` holds the names that refuse a connection,
+ * and `away` cuts every connection there is and lets none in: no network. */
 export async function startServers (dir, names = NAMES) {
   const pair = certificate(dir)
   const context = createSecureContext(pair)
-  const state = { rules: new Map(), down: new Set(), asked: [] }
+  const state = { rules: new Map(), down: new Set(), away: false, asked: [] }
   const server = createServer({
     ...pair,
     SNICallback: (name, done) => { state.down.has(name) ? done(new Error('down')) : done(null, context) }
@@ -40,12 +41,20 @@ export async function startServers (dir, names = NAMES) {
     rule(request, response)
   })
   server.on('tlsClientError', () => {})
+  const sockets = new Set()
+  server.on('connection', (socket) => {
+    if (state.away) { socket.destroy(); return }
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await new Promise((resolve) => server.listen(443, '127.0.0.1', resolve))
   const before = readFileSync(HOSTS_FILE, 'utf8')
   appendFileSync(HOSTS_FILE, `\r\n${names.map((name) => `127.0.0.1 ${name}`).join('\r\n')}\r\n`)
   execFileSync('ipconfig', ['/flushdns'], { stdio: 'pipe' })
   return {
     state,
+    /** No network from now on, until `state.away` is false again. */
+    leave () { state.away = true; for (const socket of sockets) socket.destroy() },
     stop () {
       writeFileSync(HOSTS_FILE, before)
       execFileSync('ipconfig', ['/flushdns'], { stdio: 'pipe' })

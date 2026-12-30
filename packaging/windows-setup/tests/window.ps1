@@ -1,17 +1,45 @@
-# Reads or presses the setup program's window, as a screen reader would. window.ps1 <process id> read | press <button> | picture <file>
+# Reads the setup program's window as a screen reader does, or presses one of its buttons. window.ps1 <process id> read | press <button> | picture <file>
 param([int]$Id, [string]$Do, [string]$What = '')
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  delegate bool Each(IntPtr window, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr data);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
+  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr other);
+  // The buttons a person can press now, as "<id>|<words>".
+  public static List<string> Buttons(IntPtr dialog) {
+    var found = new List<string>();
+    EnumChildWindows(dialog, (window, data) => {
+      var kind = new StringBuilder(64); var words = new StringBuilder(256);
+      GetClassName(window, kind, 64); GetWindowText(window, words, 256);
+      if (kind.ToString() == "Button" && IsWindowVisible(window) && IsWindowEnabled(window)) found.Add(GetDlgCtrlID(window) + "|" + words.ToString().Replace("&", ""));
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  // TDM_CLICK_BUTTON: what the dialog does when the button is pressed.
+  public static bool Press(IntPtr dialog, int button) { return PostMessage(dialog, 0x466, (IntPtr)button, IntPtr.Zero); }
+}
+'@
 $root = [Windows.Automation.AutomationElement]::RootElement
 $own = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $Id
 $window = $null
 for ($i = 0; $i -lt 60 -and -not $window; $i++) { $window = $root.FindFirst('Children', $own); if (-not $window) { Start-Sleep -Milliseconds 250 } }
 if (-not $window) { Write-Output 'NO WINDOW'; exit 1 }
-$all = $window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)
+$dialog = [IntPtr]$window.Current.NativeWindowHandle
+function Read-All { foreach ($e in $window.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { "$($e.Current.ControlType.ProgrammaticName -replace 'ControlType\.'): $($e.Current.Name)" } }
 switch ($Do) {
-  'read' { Write-Output "title: $($window.Current.Name)"; foreach ($e in $all) { Write-Output "$($e.Current.ControlType.ProgrammaticName -replace 'ControlType\.'): $($e.Current.Name)" } }
+  'read' { "title: $($window.Current.Name)"; Read-All; [Win]::Buttons($dialog) | ForEach-Object { "button $_" } }
   'press' {
-    foreach ($e in $all) { if ($e.Current.Name -eq $What -and $e.Current.ControlType -eq [Windows.Automation.ControlType]::Button) { $e.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Write-Output 'pressed'; exit 0 } }
-    Write-Output "NO BUTTON $What"; exit 1
+    $button = [Win]::Buttons($dialog) | Where-Object { ($_ -split '\|', 2)[1] -eq $What } | Select-Object -First 1
+    if ($button -and [Win]::Press($dialog, [int]($button -split '\|')[0])) { 'pressed'; exit 0 }
+    "NO BUTTON $What among: $([Win]::Buttons($dialog) -join ', ')"; Read-All; exit 1
   }
   'picture' {
     $r = $window.Current.BoundingRectangle
