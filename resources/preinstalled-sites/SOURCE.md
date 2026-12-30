@@ -14,15 +14,15 @@ One section for each folder here. The files of a folder are the tree the site pu
 | Publisher | the account `0x0c8b0442753e888b6261bc94a02cefed4c56b90c` with no key: what `src/main/integrations/publisher-reader.ts` reads for the name while the name has no entry of its own, because ENSv2's rule gives a name with none to the owner of its nearest ancestor that has one, here `orivonstack.eth` (*provisional*, as that rule is). A name created under another owner, or given an IPNS contenthash, reads differently from this record, and that stops the integration with "new publisher" in a profile that recorded this one, until the person accepts the publisher in Integrations; a name created under the same account with no IPNS contenthash reads the same. A build made after the name is published sets the entry to what the reader then returns |
 | Licence | the app is Orivon's own, BUSL-1.1: each version becomes AGPL-3.0-only a year after its release. Every file of `vendor/` is a library's code under its own licence, and `vendor/SOURCES.json` lists each package with its version, licence and integrity string: 45 MIT, 3 ISC, 2 Apache-2.0, 1 BSD-3-Clause, 1 MIT AND BSD-3-Clause and 1 0BSD. `vendor/zxing_reader.wasm` is ZXing-C++ as built by `zxing-wasm`, Apache-2.0. Each output has its notices beside it (`vendor/<output>.LICENSE`), so a package that carries the folder carries them |
 
-## `nymvpn/`: NymVPN, `nymvpn.orivonstack.eth`, version 0.1.0
+## `nymvpn/`: NymVPN, `nymvpn.orivonstack.eth`, version 0.2.0
 
 | | |
 |---|---|
-| Site | NymVPN (manifest id `eth.orivonstack.nymvpn`); it declares one integration, the tunnel `nymvpn`, which sends a tab's TCP connections through two Nym gateways, run by a WebAssembly program in the integration's hidden page. `src/packages/preinstalled.ts` lists that id, and starts it on demand: its declared background execution is off until the person turns it on in Integrations |
-| Version | 0.1.0 |
-| Built from | the `orivon-ports` app `apps/nymvpn` at commit `eba9db8`, by its build command, `orivon-port build nymvpn`, whose served tree this folder is |
+| Site | NymVPN (manifest id `eth.orivonstack.nymvpn`); it declares one integration, the tunnel `nymvpn`, which sends a tab's TCP connections through two Nym gateways, run by a WebAssembly program in the integration's hidden page, and whose own page shows Nym's payment page (`web.embed`). `src/packages/preinstalled.ts` lists that id, and starts it on demand: its declared background execution is off until the person turns it on in Integrations |
+| Version | 0.2.0 |
+| Built from | the `orivon-ports` app `apps/nymvpn` at commit `7067358`, by its build command, `orivon-port build nymvpn`, whose served tree this folder is |
 | Published as | not yet published (*provisional*, as QR Wallet's row is) |
-| Bundle hash | `sha256:f677597a2aa5d05c8fed32f4d87f40ec55ea23d97e5c7cb2219bdba9a2297682`, the value `src/packages/preinstalled.ts` lists and the build checks |
+| Bundle hash | `sha256:6f73e7f0966138df1eb79b9411d08bccc31e0588da44a4ed75789eff7ef551cf`, the value `src/packages/preinstalled.ts` lists and the build checks |
 | Publisher | the account `0x0c8b0442753e888b6261bc94a02cefed4c56b90c` with no key, for the reason `qr-wallet`'s row gives: `nymvpn.orivonstack.eth` has no entry of its own, so it reads as the owner of `orivonstack.eth` (*provisional*) |
 | Licence | the app as a whole is GPL-3.0-only: some files of Nym's libraries, which its program is compiled from, are under that licence. It runs as a separate program in its own page, and is no part of Orivon's own code. The notices of what is compiled and bundled into it are the served tree's `THIRD_PARTY_LICENSES.txt`, beside the licence itself (`LICENSE.txt`). `scripts/build/bundles/carried-program-notices.ts` names it, its licence and the address of its source in `out/THIRD-PARTY-NOTICES.txt`, with the licence text |
 

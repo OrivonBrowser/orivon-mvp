@@ -2,7 +2,7 @@
   "orivonApiVersion": 0,
   "id": "eth.orivonstack.nymvpn",
   "name": "NymVPN",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "domain": "nymvpn.orivonstack.eth",
   "entry": "index.html",
   "assets": [
@@ -22,14 +22,13 @@
     "orivon/hint/hint.js",
     "orivon/hint/logo.png",
     "orivon/nymvpn-icon.svg",
-    "site.js",
     "styles.css"
   ],
   "consentGranularity": "all-or-nothing",
   "capabilities": {},
   "package": {
     "summary": "A tunnel through two Nym gateways.",
-    "description": "NymVPN's two-hop WireGuard tunnel inside Orivon. Sign in with your NymVPN passphrase. It is built on Nym's open source libraries.",
+    "description": "NymVPN's two-hop WireGuard tunnel inside Orivon. Pay on Nym's own page, or sign in with your NymVPN passphrase. It is built on Nym's open source libraries.",
     "gui": "gui.html",
     "guiHost": "nymvpn"
   },
@@ -70,6 +69,13 @@
               "validator.nymtech.net:443",
               "mainnet-node-status-api.nymtech.cc:443",
               "nym.com:443"
+            ]
+          }
+        },
+        "web": {
+          "embed": {
+            "origins": [
+              "*"
             ]
           }
         },

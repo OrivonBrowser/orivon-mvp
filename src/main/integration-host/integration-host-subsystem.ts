@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fail } from '../../broker/errors.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import { realPortPair } from '../../broker/transport/relay/electron-port-pair.js'
@@ -34,6 +35,7 @@ import type { HostPool, HostSpec } from './host-pool.js'
 import { createHostProcess } from './host-process.js'
 import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
+import { clearShownPages } from '../embed/embed-partitions.js'
 import { createRemovalHold, heldCondition, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
 import { panelMayUseCamera } from './account-panel.js'
@@ -274,6 +276,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
             // The declaration's own session and the one of each route's instance.
             for (const partition of partitionsOfKind(each, origin, declarationId)) await clearHostPartition(partition, userData)
           }
+          // The pages it showed inside its package's page: a test host, which has no principal, showed none.
+          const shownBy = integrationPrincipal(origin, declarationId)
+          if (shownBy !== null) await clearShownPages(userData, shownBy)
         },
         log: warn
       })

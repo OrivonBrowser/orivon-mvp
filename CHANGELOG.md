@@ -20,9 +20,10 @@ Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag
 
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first four are new.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first five are new.
 
 - **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
+- **`package-gui-shows-a-site-its-drawing-declaration-may-embed`**: new. A package's page may show sites with `web.embed`, granted to the declaration that draws it (`contracts/manifest.ts`, `contracts/embed.ts`). Apps change nothing. Recheck: none.
 - **`listener-takes-a-burst`**: new. A listener holds 511 connections the app has not read yet, where it held 64, and all of a site's listeners together no more than 512 less its open sockets; the rest are reset. Apps change nothing. Recheck: apps that serve many clients.
 - **`listening-app-tab-goes-on-to-loopback-pages`**: new. A tab that shows an app with a `tcp.listen` grant can go on to any other page on this computer. What the app's page may load from this computer's ports stays the same. Recheck: none.
 - **`routed-app-loads-from-a-server-that-answers-at-once`**: new. A file a page loads from a granted `https` host over a tunnel or a proxy no longer fails when the server answers very fast. Such a request ends after five minutes in which the server sends nothing, as one without a tunnel does. Recheck: apps that hold a silent request open over a tunnel.
@@ -67,7 +68,7 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 
 ### Added
 
-- **NymVPN comes with Orivon** (GPL-3.0, a program of its own): the tunnel button lists it switched off, and it runs nothing until you open its page or use it. Its page takes a code for free time, or opens Nym's checkout for a plan.
+- **NymVPN comes with Orivon** (GPL-3.0, a program of its own): the tunnel button lists it switched off, and it runs nothing until you open its page or use it. Its page is Nym's own payment page, and an account made while you pay is connected by itself.
 - **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
 
 ### Changed

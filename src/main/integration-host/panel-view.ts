@@ -28,6 +28,8 @@ export interface PanelViewSpec {
   readonly parent: BaseWindow
   /** A preload for a panel that is given a narrow surface of its own, with the launch arguments it reads and a hook that runs on the panel's web contents before its page loads (where its ipc is registered). None by default: the node runner's panel has no preload. */
   readonly preload?: { readonly path: string, readonly arguments: readonly string[], readonly beforeLoad: (contents: WebContents) => void }
+  /** True for a panel whose integration is granted `web.embed`: its page may hold `<webview>` elements, each still judged by that grant when it attaches (`../embed/embed-host.ts`). */
+  readonly showsSites?: boolean
   /** True when the panel's owner stacks it itself, right over the view it belongs to, so the window's restack does not lift it above later views. */
   readonly stackedByOwner?: boolean
   /** Draws a question about a USB device in the window the panel is placed in. When given, `navigator.hid.requestDevice()` in this panel is asked through it while the panel is placed and shown, and cancelled otherwise. */
@@ -95,7 +97,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
   const { session, parent, url } = spec
   const view = new WebContentsView({
     webPreferences: {
-      session, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, disableDialogs: true,
+      session, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false, disableDialogs: true, webviewTag: spec.showsSites === true,
       ...(spec.preload === undefined ? {} : { preload: spec.preload.path, additionalArguments: [...spec.preload.arguments] })
     }
   })

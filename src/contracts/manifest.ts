@@ -163,7 +163,7 @@ export interface PackageInfo {
   /**
    * The `id` of the declaration of this manifest whose session draws `gui`, and so whose `uses` and grants the page calls with: a `page` integration that is neither a `dashboard` nor an `ai-agent` (the person is
    * asked about each call of an agent, and a page of the package has no such question), and present only beside a `gui` that is no dashboard's page. The page gets that declaration's `orivonIntegration.use` and nothing else
-   * of it (no `provide`, `net`, `secrets` or `condition`); every call it makes is that declaration's call, asked of the person and answered as one from the declaration's own page. Without it the first of the site's
+   * of it (no `provide`, `net`, `secrets` or `condition`); every call it makes is that declaration's call, asked of the person and answered as one from the declaration's own page. While that declaration is granted `web.embed`, the page may hold the `<webview>` element under that grant. Without it the first of the site's
    * page integrations that starts draws the page, and the page can call nothing. A manifest that names an id it does not declare, or a declaration of a kind that cannot draw, is refused; a name of a declaration
    * this Orivon skipped (a type it does not know) is left out of the block alone, as it is in a manifest an earlier build pinned.
    */

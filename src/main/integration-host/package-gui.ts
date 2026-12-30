@@ -22,6 +22,7 @@ import type { ChannelHub } from './channel-hub.js'
 import { hostPartition } from './host-partition.js'
 import type { AcquireResult } from './host-pool.js'
 import type { TunnelOf } from './host-session.js'
+import { showsSitesAs } from '../embed/embed-holder.js'
 import { holdPanelOpen } from './panel-open.js'
 import type { PanelRect } from './panel-rect.js'
 import { connectGuiChannel } from './package-gui-channel.js'
@@ -60,6 +61,8 @@ export interface PackageGuiDeps {
   readonly channels?: PackageGuiChannels
   /** What a link pressed on a page may open and return to. Without it a page opens nothing. */
   readonly links?: PageLinkGrants
+  /** Whether the declaration that draws a page is granted `web.embed` now, read at each opening. Without it a page shows no site. */
+  readonly showsSites?: (principal: Principal) => boolean
 }
 
 export type PackageGuiReply =
@@ -231,7 +234,10 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
           parent: windowOf(entry),
           stackedByOwner: true,
           placement: () => null,
+          // Only a page that acts as its drawing declaration has a grant to show sites under.
+          showsSites: channels !== undefined && deps.showsSites?.(host.principal) === true,
           ...(channels === undefined ? {} : { preload: { path: join(import.meta.dirname, '../preload/integration-gui.js'), arguments: [`${INTEGRATION_GUI_URL_ARGUMENT}${entry.page.url}`], beforeLoad: (contents: WebContents) => {
+            showsSitesAs(contents, host.principal, entry.owner)
             callingSurface(entry, contents, channels, host.principal)
             if (deps.links !== undefined) openPressedLinks(contents, host.principal, deps.links, (url) => deps.windows.findTab(entry.owner)?.window.tabs.openTrusted(url)?.[1])
           } } }),

@@ -40,8 +40,8 @@ export interface Teardown {
   readonly forgetOrigin: (origin: string) => Promise<void>
 }
 
-/** The kinds that open or accept a socket, or resolve a name for one. */
-const SOCKET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network']
+/** The kinds that open or accept a socket, or resolve a name for one, and the pages an integration shows, which make requests of their own. */
+const NETWORK_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network', 'web.embed']
 
 export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest, forgetUsage }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
@@ -175,7 +175,7 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
 
   const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, forgetUsage, grantsChanged })
   /**
-   * Ends every socket, listener and call in flight that an integration principal `match` accepts opened under a grant of a network kind (all of them
+   * Ends every socket, listener, shown page and call in flight that an integration principal `match` accepts opened under a grant of a network kind (all of them
    * when omitted), `revoked`, and leaves the grants as they are. For a change under a live socket that no grant made: the route its traffic leaves by
    * moved, or the integration was turned off. A principal's next connect is served by its grant as before. A route that moved leaves a loopback listener
    * and what it accepted: no route carries them, and a page whose listener ends is without its port until its host starts again.
@@ -184,7 +184,7 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     const ended: Array<Promise<void>> = []
     for (const key of handleTable.origins()) {
       if (parsePrincipal(key)?.kind !== 'integration' || !match(key)) continue
-      for (const kind of SOCKET_KINDS) {
+      for (const kind of NETWORK_KINDS) {
         if (cause === 'route-moved' && kind === 'tcp.listen.local') continue
         const live = ledger.currentGrant(key, kind)
         if (live === undefined) continue

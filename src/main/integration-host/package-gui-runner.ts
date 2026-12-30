@@ -40,6 +40,7 @@ export function packageGuiDomainFor (ctx: SubsystemContext, services: Pick<Shell
       stopped: (owner) => { services.internalPages.publish(PACKAGE_GUI_STOPPED, { view: owner.id }, ['package-gui']) },
       opened: packageGuiOpened,
       channels,
+      showsSites: (principal) => ctx.broker?.embed.originsSync(principal) !== undefined,
       links: {
         connectPatterns: (principal) => ctx.broker?.app.grantedPatternsSync(principal, 'https.connect'),
         ownPorts: (principal) => {

@@ -78,7 +78,7 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     ids: ['nymvpn'],
     // Its declaration asks to run in the background, which would keep a process of it up from each start on every computer, signed in or not. It starts when its tunnel or its page is first used.
     starts: { nymvpn: { onDemand: true } },
-    bundleHash: 'sha256:f677597a2aa5d05c8fed32f4d87f40ec55ea23d97e5c7cb2219bdba9a2297682',
+    bundleHash: 'sha256:6f73e7f0966138df1eb79b9411d08bccc31e0588da44a4ed75789eff7ef551cf',
     publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
   }
 ]

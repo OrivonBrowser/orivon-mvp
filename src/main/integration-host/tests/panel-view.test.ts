@@ -109,6 +109,7 @@ describe('a panel of an integration', () => {
     const { webPreferences } = lastView().webContents.options
     expect(webPreferences).toMatchObject({ session: spec.session, sandbox: true, contextIsolation: true, nodeIntegration: false, disableDialogs: true })
     expect(webPreferences).not.toHaveProperty('preload')
+    expect(webPreferences['webviewTag']).toBe(false)
     expect(webPreferences).not.toHaveProperty('offscreen')
   })
 
@@ -122,6 +123,12 @@ describe('a panel of an integration', () => {
     expect(lastView().webContents.options.webPreferences).toMatchObject({ preload: '/app/out/preload/panel.js', additionalArguments: ['--a=1'], sandbox: true, contextIsolation: true, nodeIntegration: false })
     expect(order).toEqual(['hook', 'confined', 'load locked'])
     expect(hooked).toEqual([lastView().webContents])
+  })
+
+  it('may hold a <webview> only when its owner says the integration may show sites', async () => {
+    const { spec } = opened({ showsSites: true })
+    await createPanelView(spec)
+    expect(lastView().webContents.options.webPreferences).toMatchObject({ webviewTag: true, sandbox: true, contextIsolation: true, nodeIntegration: false })
   })
 
   it('is recorded as an integration host before it loads anything, so no count of a site\'s pages holds it', async () => {

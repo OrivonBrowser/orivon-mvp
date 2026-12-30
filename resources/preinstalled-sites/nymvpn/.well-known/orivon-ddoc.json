@@ -1,25 +1,24 @@
 {
-  "bundleHash": "sha256:f677597a2aa5d05c8fed32f4d87f40ec55ea23d97e5c7cb2219bdba9a2297682",
+  "bundleHash": "sha256:6f73e7f0966138df1eb79b9411d08bccc31e0588da44a4ed75789eff7ef551cf",
   "leaves": {
-    "/.well-known/orivon.json": "sha256:77c44cbfad3049c53a06d0be9458a4ba1419dc48030b374950ae6478b3d1f80f",
+    "/.well-known/orivon.json": "sha256:b660047a4b1ec733e1ff1f985859a3c48ce0c535672b995326ea8230b48049f9",
     "/LICENSE.txt": "sha256:7e00633b83763de70c3646b0b49bc2b7334331f2680c204bad66597af994c979",
     "/THIRD_PARTY_LICENSES.txt": "sha256:a3b905d43f855bc60a3a7404a344dd7f4760fae0894c0f3e03a2fc8ee5a62fc4",
     "/assets/icon.svg": "sha256:20161a5e9a06155a7503de35e2523cdd9d5ae185eb3e326d0a29904a453cc7be",
-    "/bin/nymvpnd.p2/nymvpnd.core.wasm": "sha256:a6bb8e91c607fa65a0fb101ec7a97bdff4eb45bf53840bd6a14f2ded65b1fc52",
+    "/bin/nymvpnd.p2/nymvpnd.core.wasm": "sha256:7df4fdaea1af14492e6aa41927e136059fd603afa6d8e564f5356c24da146cf4",
     "/bin/nymvpnd.p2/nymvpnd.core2.wasm": "sha256:9e81bf8cd273442bf0ddaf0e541008652366691c3d556d14d41b19ba701d5a8f",
     "/bin/nymvpnd.p2/nymvpnd.core3.wasm": "sha256:a9c60bc1a5f43728314050afa410838d7936abb181df2704f73d919ae58d15cb",
     "/bin/nymvpnd.p2/nymvpnd.core4.wasm": "sha256:990777a9c03b8318c4f8111ff6c2c89427fd05c9e9a16f400245ff767a4e4074",
     "/bin/nymvpnd.p2/nymvpnd.js": "sha256:514a1a5db2b16ff234185ce258980ebcfac7e155caa25b200e107be7c7edb59f",
-    "/gui.html": "sha256:00dc0f231b062ec749cab7a63c42be7f8cc6ef2f673476e6b690a6917ef76fa7",
-    "/gui.js": "sha256:459b08b9c953b846136122c02677cd3f18bd8a118b898d3f28e1206f83addde7",
+    "/gui.html": "sha256:f44a414882d5c244b9872b36ca3856b05cc00e35276bf12d1d73841151b5c511",
+    "/gui.js": "sha256:d5238fe20ee4fa1babddbb6b140b75287d886f4c043a103074cba445a8879f31",
     "/host.html": "sha256:7c0d46f2436ba4b58df4818ede19d03b824e7b89181712eaa8ae8788e6b5ad3d",
-    "/host.js": "sha256:cd0a1a1498a6c80d3c88ffd740af45ba00c509ee0f7e6219802c31db6a987f01",
-    "/index.html": "sha256:e36aab7ebd0ef4fc19748b83813d675699b97aa65a316813900939e135b07ae5",
+    "/host.js": "sha256:85634c2f4e8dd066284bde2a05fbdb1099ef37202f25e842f7d84d9e75681446",
+    "/index.html": "sha256:26d4aa597e362243b4415417a692cc82b58ca5252b06b375420855b1fa1f07b7",
     "/orivon/hint/hint.css": "sha256:0aea4b699e2c6a1a4c279e587b881344c29d7f765e4c0323076e2a309b96773d",
     "/orivon/hint/hint.js": "sha256:8b4a43341d669b9a159e8fb753f06d1277971e8c8b09819fb358f04ed1891687",
     "/orivon/hint/logo.png": "sha256:46a2d4e906d80220d5917b8a85545966611e2872900400ff9b05a9e4a77976b7",
     "/orivon/nymvpn-icon.svg": "sha256:2dde34c93e1923239bbe1f2a076c367231359c9eefa1719c664eb252eadc2a8d",
-    "/site.js": "sha256:cddc3ad2d53667b7da4ced5a7cd23b35ef4b3632da2f840c3a583de2ef6a8bbe",
-    "/styles.css": "sha256:9735c039e57a265fae7d92951b432064600423c2dc23fcb3e4d46a4b22d08b5a"
+    "/styles.css": "sha256:dd0150cbe61cf6b273f56dd1f65055c8111eafc96fcb22916bb7840f55b6d68a"
   }
 }

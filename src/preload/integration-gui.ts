@@ -3,10 +3,12 @@
 // `secrets`, report, refusal or tunnel, none of which this preload ever installs. A call goes over a port only this isolated world holds, to the browser, which answers it as it answers the
 // declaration's own page (src/main/integration-host/package-gui-channel.ts). Nothing here is shared with the page's origin's other documents: what the page types or sends travels
 // in this renderer and over that port, and is never written to the origin's storage or its BroadcastChannel by this surface.
+// Where the declaration is granted `web.embed`, the page's `<webview>` elements are told of a window or a download their page asked for (`embed-event-relay.ts`), as an app's are.
 // The page's sandbox lets it open no window, so a link with a target and `window.open` are sent to the browser as an address, which opens a tab or does nothing (`package-gui-links.ts`).
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_GUI_LINK_CHANNEL, INTEGRATION_GUI_PORT_CHANNEL, INTEGRATION_GUI_URL_ARGUMENT } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'
+import { installEmbedEventRelay } from './embed-event-relay.js'
 import { inMainFrame } from './frame.js'
 import { createHostRuntime } from './integration-host-surface.js'
 import { installHostApi } from './integration-host-world.js'
@@ -43,6 +45,7 @@ if (inMainFrame() && expected !== undefined && location.href === expected) {
     contextBridge.executeInMainWorld({ func: openThroughTheBrowser, args: [(address: string) => { ipcRenderer.send(INTEGRATION_GUI_LINK_CHANNEL, address) }] })
     for (const func of [installSurfaceErrors, installSurfaceCodeStream]) contextBridge.executeInMainWorld({ func, args: [LIMITS] })
     contextBridge.executeInMainWorld({ func: installHostApi, args: [runtime.bridge, undefined, true] })
+    installEmbedEventRelay()
     // Tells the browser the surface stands, so it hands over the channel: a page with no surface is never given one.
     ipcRenderer.send(INTEGRATION_GUI_PORT_CHANNEL)
   } catch (error) {
