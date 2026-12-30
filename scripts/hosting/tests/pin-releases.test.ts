@@ -70,6 +70,33 @@ describe.skipIf(!onUnix)('start_page', () => {
   })
 })
 
+describe.skipIf(!onUnix)('start_page with the setup program', () => {
+  const lines = ['163000000 Orivon-Setup-0.0.11-x64.exe', '245760 Orivon-Setup.exe', '3456789 orivon_0.0.11_amd64.deb']
+
+  it('lists it first among the Windows files, with a word on which is which', () => {
+    const page = startPage('v0.0.11', lines)
+    expect(page.indexOf('>Orivon-Setup.exe<')).toBeLessThan(page.indexOf('>Orivon-Setup-0.0.11-x64.exe<'))
+    expect(page).toContain('<span>246 KB</span>')
+    expect(page).toContain('Windows: <code>Orivon-Setup.exe</code>; the large one works without it.')
+    expect(startPage('v0.0.11', FILES)).toContain('Windows: the <code>.exe</code>.')
+  })
+
+  // The page's own script, run over the links it lists, for a visitor on Windows.
+  it.each([
+    ['the setup program', lines, 'Orivon-Setup.exe'],
+    ['the versioned installer when the release has no setup program', FILES, 'Orivon-Setup-0.0.11-x64.exe']
+  ])('sends a Windows visitor to %s', async (_what, files, expected) => {
+    const html = startPage('v0.0.11', files)
+    const clicked: string[] = []
+    const links = [...html.matchAll(/<li><a [^>]*>([^<]+)<\/a>/g)].map((match) => ({ textContent: match[1], click: () => clicked.push(match[1] ?? '') }))
+    const script = /<script>([\s\S]*)<\/script>/.exec(html)?.[1] ?? ''
+    const document = { querySelectorAll: () => links, getElementById: () => ({ textContent: '' }) }
+    new Function('navigator', 'document', script)({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', platform: 'Win32' }, document)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(clicked).toEqual([expected])
+  })
+})
+
 describe.skipIf(!onUnix)('latest_name', () => {
   it.each([
     ['0.1.0', 'Orivon-Setup-0.1.0-x64.exe', 'Orivon-Setup-latest-x64.exe'],
@@ -223,7 +250,7 @@ describe.skipIf(!onUnix)('point_latest', () => {
     const state = scratch()
     const source = scratch()
     for (const [name, text] of Object.entries(served)) writeFileSync(join(source, name), text)
-    const run = bash(['log', 'safe_name', 'latest_name', 'start_page', 'signed_list', 'point_latest'], `
+    const run = bash(['log', 'safe_name', 'latest_name', 'start_page', 'signed_list', 'setup_list', 'point_latest'], `
       MFS=$STATE/mfs
       curl () {
         local out='' url=\${*: -1}
@@ -292,6 +319,49 @@ describe.skipIf(!onUnix)('point_latest', () => {
     expect(stdout).toContain("release v0.1.0: file name 'ipfs.json' refused for the start page")
   })
 
+  describe.skipIf(!withJq)('the setup list', () => {
+    const sha = 'a'.repeat(64)
+    const exe = 'Orivon-Setup-0.1.0-x64.exe'
+    const manifest = JSON.stringify({ cid: 'bafyrelease', files: [{ name: exe, sha256: sha }] })
+    const list = (hash = sha, version = '0.1.0', name = exe): string => `orivon-setup/1 ${'0'.repeat(128)}\nversion ${version}\npackage ${name} 7 ${hash}\nfor x64 17763\n`
+    const release = JSON.stringify({ assets: [{ name: 'orivon-setup.txt', browser_download_url: 'https://example.invalid/v0.1.0/orivon-setup.txt' }] })
+    const run = (served: Record<string, string>, assets = release): ReturnType<typeof compose> => compose([`bafy1 1000000 ${exe}`], assets, served, manifest)
+
+    it('is in the folder when the release carries it and it names the release\'s own package', () => {
+      const { folder } = run({ 'orivon-setup.txt': list() })
+      expect(read(folder, 'orivon-setup.txt')).toBe(list())
+      expect(read(folder, 'index.html')).not.toContain('orivon-setup')
+    })
+
+    it('is left out of a release that does not carry it', () => {
+      expect(readdirSync(run({}, JSON.stringify({ assets: [] })).folder)).not.toContain('orivon-setup.txt')
+    })
+
+    it.each([
+      ['another hash', list('b'.repeat(64))],
+      ['another file', list(sha, '0.1.0', 'other.exe')],
+      ['another version', list(sha, '0.1.1')],
+      ['no package line', 'version 0.1.0\n']
+    ])('is left out when it has %s, and the folder is published', (_what, text) => {
+      const { folder, stdout } = run({ 'orivon-setup.txt': text })
+      expect(readdirSync(folder)).not.toContain('orivon-setup.txt')
+      expect(readdirSync(folder)).toContain('index.html')
+      expect(stdout).toContain('orivon-setup.txt does not match the release\'s ipfs.json; not published')
+    })
+
+    it('is left out when it is past 64 KiB', () => {
+      const { folder, stdout } = run({ 'orivon-setup.txt': `${list()}${'x'.repeat(70_000)}` })
+      expect(readdirSync(folder)).not.toContain('orivon-setup.txt')
+      expect(stdout).toContain('larger than 64 KiB')
+    })
+
+    it('leaves the key as it is when it cannot be downloaded', () => {
+      const { folder, stdout } = run({})
+      expect(existsSync(folder)).toBe(false)
+      expect(stdout).toContain('retried on the next run')
+    })
+  })
+
   describe.skipIf(!withJq)('the signed list', () => {
     const sha = 'a'.repeat(64)
     const manifest = JSON.stringify({ cid: 'bafyrelease', files: [{ name: 'orivon_0.1.0_amd64.deb', sha256: sha }] })
@@ -346,7 +416,7 @@ describe.skipIf(!onUnix)('the newest-release folder as ipfs-status.sh reads it',
         case \${*: -1} in
           bafyrelease) printf '%s\\n' 'bafyA Orivon-Setup-0.1.0-x64.exe' 'bafyB orivon_0.1.0_amd64.deb' ;;
           bafyfolder) printf '%s\\n' 'bafyB orivon_0.1.0_amd64.deb' 'bafyI index.html' 'bafyA Orivon-Setup-latest-x64.exe' \\
-            'bafyJ ipfs.json' 'bafyK orivon-update.json' 'bafyL orivon-update.json.sig' 'bafyB orivon_latest_amd64.deb' 'bafyA Orivon-Setup-0.1.0-x64.exe' ;;
+            'bafyJ ipfs.json' 'bafyK orivon-update.json' 'bafyL orivon-update.json.sig' 'bafyM orivon-setup.txt' 'bafyB orivon_latest_amd64.deb' 'bafyA Orivon-Setup-0.1.0-x64.exe' ;;
         esac
       }
       TIMEOUT=5

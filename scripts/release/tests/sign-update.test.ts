@@ -1,11 +1,13 @@
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { verifyManifest } from '../../../src/main/self-update/update-manifest.js'
 import { TRUSTED_UPDATE_KEYS } from '../../../src/main/self-update/update-signing-key.js'
-import { embeddedKeys, expectedPackages, main, MANIFEST_NAME, manifestText, signedByAny, signManifest, SIGNATURE_NAME } from '../sign-update.mjs'
+import { setupListBody, signSetupList, verifiedSetupList } from '../setup-list.mjs'
+import { setupKeys } from '../setup-release.mjs'
+import { embeddedKeys, expectedPackages, main, MANIFEST_NAME, manifestText, REPO, signedByAny, signManifest, SIGNATURE_NAME } from '../sign-update.mjs'
 
 const VERSION = '1.2.0'
 const pair = (): { pem: string, privatePem: string } => {
@@ -18,14 +20,19 @@ let root = ''
 let release = ''
 let keyFile = ''
 let key = pair()
+let spare = pair()
+let standing = ''
 beforeEach(() => {
   top = mkdtempSync(join(tmpdir(), 'orivon-sign-'))
   root = join(top, 'repo')
   release = join(top, 'release')
   mkdirSync(join(root, 'build'), { recursive: true })
   mkdirSync(release)
+  standing = join(top, 'windows-setup')
   key = pair()
+  spare = pair()
   writeFileSync(join(root, 'build', 'update-signing-key.pub.pem'), key.pem)
+  writeFileSync(join(root, 'build', 'spare-signing-key.pub.pem'), spare.pem)
   keyFile = join(top, 'private.pem')
   writeFileSync(keyFile, key.privatePem)
   for (const name of expectedPackages(VERSION)) writeFileSync(join(release, name), `package ${name}`)
@@ -35,17 +42,35 @@ beforeEach(() => {
 })
 afterEach(() => { rmSync(top, { recursive: true, force: true }); vi.restoreAllMocks() })
 
-/** `gh` over the folder that stands for the release. */
-function gh (args: string[]): void {
+const created: string[][] = []
+beforeEach(() => { created.length = 0 })
+
+/** `gh` over two folders: the tagged release, and `windows-setup`, which exists once its folder does. */
+function gh (args: string[]): string {
   const after = (flag: string): string => args[args.indexOf(flag) + 1] ?? ''
+  const folder = (tag: string): string => (tag === 'windows-setup' ? standing : release)
+  const tag = args[2] ?? ''
+  if (args[1] === 'list') return JSON.stringify([{ tagName: 'v1.2.0' }, ...(existsSync(standing) ? [{ tagName: 'windows-setup' }] : [])])
+  if (args[1] === 'view') return JSON.stringify({ assets: readdirSync(folder(tag)).map((name) => ({ name })) })
+  if (args[1] === 'create') { created.push(args); mkdirSync(standing) }
   if (args[1] === 'download') {
     args.forEach((arg, index) => {
       const name = args[index + 1] ?? ''
-      if (arg === '--pattern' && existsSync(join(release, name))) copyFileSync(join(release, name), join(after('--dir'), name))
+      if (arg === '--pattern' && existsSync(join(folder(tag), name))) copyFileSync(join(folder(tag), name), join(after('--dir'), name))
     })
-  } else {
-    for (const path of args.slice(3, 5)) copyFileSync(path, join(release, path.slice(path.lastIndexOf('/') + 1)))
   }
+  if (args[1] === 'upload') {
+    for (const path of args.slice(3, args.indexOf('--repo'))) copyFileSync(path, join(folder(tag), path.slice(path.lastIndexOf('/') + 1)))
+  }
+  return ''
+}
+
+/** A committed program in the scratch repository, with its .sha256 beside it. */
+function commitProgram (bytes: string): void {
+  const dir = join(root, 'packaging', 'windows-setup')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'Orivon-Setup.exe'), bytes)
+  writeFileSync(join(dir, 'Orivon-Setup.exe.sha256'), `${createHash('sha256').update(bytes).digest('hex')}  Orivon-Setup.exe\n`)
 }
 
 const sign = async (extra: string[] = []): Promise<void> => { await main(['v1.2.0', '--key', keyFile, '--upload', ...extra], { gh, root }) }
@@ -129,6 +154,88 @@ describe('sign-update.mjs', () => {
 
   it.each([[[]], [['1.2']], [['v1.2.0', '--key']], [['v1.2.0', '--nope']]])('refuses the arguments %j', async (argv) => {
     await expect(main(argv, { gh, root })).rejects.toThrow(/usage/)
+  })
+
+  describe('the setup list', () => {
+    const listIn = (folder: string): string => readFileSync(join(folder, 'orivon-setup.txt'), 'utf8')
+    const body = (version = VERSION): string => {
+      const name = `Orivon-Setup-${version}-x64.exe`
+      return setupListBody(version, { name, size: `package ${name}`.length, sha256: createHash('sha256').update(`package ${name}`).digest('hex') }, REPO)
+    }
+
+    it('is signed for the release\'s Windows package and published in both places', async () => {
+      commitProgram('setup program')
+      await sign()
+      expect(verifiedSetupList(listIn(release), setupKeys(root))).toBe(body())
+      expect(listIn(standing)).toBe(listIn(release))
+      expect(readFileSync(join(standing, 'Orivon-Setup.exe'), 'utf8')).toBe('setup program')
+      expect(created).toEqual([expect.arrayContaining(['create', 'windows-setup', '--prerelease', '--latest=false'])])
+      await expect(verify()).resolves.toBeUndefined()
+    })
+
+    it('reuses the standing release, and clobbers an equal or older list in it', async () => {
+      await sign()
+      await sign()
+      expect(created).toHaveLength(1)
+      expect(existsSync(join(standing, 'Orivon-Setup.exe'))).toBe(false)
+    })
+
+    it('leaves a newer list where it is and says so, and --verify accepts it', async () => {
+      mkdirSync(standing)
+      const newer = signSetupList(body('1.10.0'), key.privatePem)
+      writeFileSync(join(standing, 'orivon-setup.txt'), newer)
+      await sign()
+      expect(listIn(standing)).toBe(newer)
+      expect(vi.mocked(console.log).mock.calls.flat().join(' ')).toContain('it holds 1.10.0, newer than 1.2.0')
+      await expect(verify()).resolves.toBeUndefined()
+    })
+
+    it('replaces a list no key of the program signed, whatever version it says', async () => {
+      mkdirSync(standing)
+      writeFileSync(join(standing, 'orivon-setup.txt'), signSetupList(body('9.0.0'), pair().privatePem))
+      await sign()
+      expect(listIn(standing)).toBe(listIn(release))
+    })
+
+    it('is signed alone by the spare key, which the browser does not trust', async () => {
+      writeFileSync(keyFile, spare.privatePem)
+      await sign()
+      expect(verifiedSetupList(listIn(release), setupKeys(root))).toBe(body())
+      expect(listIn(standing)).toBe(listIn(release))
+      expect(existsSync(join(release, MANIFEST_NAME))).toBe(false)
+      expect(embeddedKeys(root)).toEqual([key.pem])
+    })
+
+    it('refuses to publish anything over a program that is not the committed one', async () => {
+      commitProgram('setup program')
+      mkdirSync(standing)
+      writeFileSync(join(standing, 'Orivon-Setup.exe'), 'another program')
+      await expect(sign()).rejects.toThrow(/bytes never change/)
+      expect(existsSync(join(release, 'orivon-setup.txt'))).toBe(false)
+      expect(existsSync(join(release, MANIFEST_NAME))).toBe(false)
+    })
+
+    it('refuses a committed program its .sha256 does not name', async () => {
+      commitProgram('setup program')
+      writeFileSync(join(root, 'packaging', 'windows-setup', 'Orivon-Setup.exe'), 'changed')
+      await expect(sign()).rejects.toThrow(/\.sha256 names/)
+    })
+
+    it.each([
+      ['an older one', () => writeFileSync(join(standing, 'orivon-setup.txt'), signSetupList(body('1.1.0'), key.privatePem)), /still lists 1\.1\.0/],
+      ['a changed one', () => writeFileSync(join(standing, 'orivon-setup.txt'), `${listIn(release)}for x86 1\n`), /no orivon-setup\.txt signed/],
+      ['none', () => rmSync(join(standing, 'orivon-setup.txt')), /no orivon-setup\.txt signed/]
+    ])('--verify refuses a standing release holding %s', async (_what, change, message) => {
+      await sign()
+      change()
+      await expect(verify()).rejects.toThrow(message)
+    })
+
+    it('--verify refuses a release whose own list was changed', async () => {
+      await sign()
+      writeFileSync(join(release, 'orivon-setup.txt'), `${listIn(release)}for x86 1\n`)
+      await expect(verify()).rejects.toThrow(/does not verify under the setup program's keys/)
+    })
   })
 
   it('writes the list sorted by name with a final newline', () => {

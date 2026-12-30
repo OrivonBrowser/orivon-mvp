@@ -2,7 +2,7 @@ name: Windows setup
 
 # Proves the Windows setup program, Orivon-Setup.exe (packaging/windows-setup/README.md): the committed file is what the
 # source builds, Defender finds nothing in it, and the same source with a test key gets through every scenario of
-# test/scenarios.mjs on each Windows there is a runner for. It never publishes: the release workflow attaches the
+# packaging/windows-setup/test/scenarios.mjs on each Windows there is a runner for. It never publishes: the release workflow attaches the
 # committed file. A branch named setup-run/<word> runs it without a pull request.
 on:
   workflow_dispatch:

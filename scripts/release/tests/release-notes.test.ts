@@ -132,6 +132,16 @@ describe('whichFileSection', () => {
     expect(open).toContain('yay -S orivon-bin')
   })
 
+  it('points Windows at the setup program first, then the Store, and calls the versioned file the offline installer', () => {
+    const table = whichFileSection({ ...base, assets: [...FILES, 'Orivon-Setup.exe'], routes: { store: true } }) ?? ''
+    const rows = table.split('\n').filter((line) => line.startsWith('| Windows'))
+    expect(rows[0]).toContain('`Orivon-Setup.exe`')
+    expect(rows[1]).toContain('Microsoft Store')
+    expect(rows[2]).toContain('offline installer')
+    expect(rows[2]).toContain('`Orivon-Setup-0.0.7-x64.exe`')
+    expect(whichFileSection(base)).not.toContain('offline')
+  })
+
   it('names the full release package for winget when the release is not a pre-release', () => {
     expect(whichFileSection({ ...base, routes: { winget: true }, prerelease: false })).toContain('winget install Orivon.Browser`')
   })

@@ -69,15 +69,19 @@ export function whichFileSection({ version, assets, routes, prerelease }) {
   const rows = []
   const row = (suits, get, how) => rows.push(`| ${suits} | ${get} | ${how} |`)
 
+  const setup = 'Orivon-Setup.exe'
   const exe = `Orivon-Setup-${version}-x64.exe`
   const arm = `Orivon-${version}-arm64.dmg`
   const intel = `Orivon-${version}-x64.dmg`
   const deb = `orivon_${version}_amd64.deb`
   const appImage = `Orivon-${version}-x86_64.AppImage`
 
-  if (has(exe)) row('Windows 10 or 11, Intel or AMD (64-bit)', `\`${exe}\``, 'Installs for your user, no administrator needed. Windows asks once whether to run it: More info, then Run anyway')
-  if (has(exe)) row('Windows, from PowerShell', `\`${WIN_INSTALL}\``, 'Installs the newest release for your user and opens it, with no warning from Windows')
+  const warned = 'Windows asks once whether to run it: More info, then Run anyway'
+  if (has(setup)) row('Windows 10 (version 1809 or later) or 11, 64-bit', `\`${setup}\``, `A small program that downloads the newest release and installs it for your user, no administrator needed. ${warned}`)
+  else if (has(exe)) row('Windows 10 or 11, Intel or AMD (64-bit)', `\`${exe}\``, `Installs for your user, no administrator needed. ${warned}`)
   if (routes.store) row('Windows, from the Microsoft Store', `[Orivon Browser](https://apps.microsoft.com/detail/${STORE_PRODUCT_ID.toLowerCase()})`, 'The Store installs and updates it')
+  if (has(setup) && has(exe)) row('Windows, offline installer', `\`${exe}\``, `The whole installer: it needs no download to install, and works without \`${setup}\`. ${warned}`)
+  if (has(exe)) row('Windows, from PowerShell', `\`${WIN_INSTALL}\``, 'Installs the newest release for your user and opens it, with no warning from Windows')
   if (routes.winget) row('Windows, from a terminal', `\`winget install ${prerelease ? 'Orivon.Browser.Preview' : 'Orivon.Browser'}\``, 'winget downloads the installer above')
   if (has(arm)) row('Mac with Apple silicon (M1 or later)', `\`${arm}\``, 'Open it and drag Orivon to Applications. Apple has signed and checked the app')
   if (has(intel)) row('Mac with an Intel processor', `\`${intel}\``, 'The same, with the Intel file')

@@ -9,8 +9,8 @@
 #                                    releases it pinned. With LATEST_KEY set, points that IPNS key at the
 #                                    newest full release it keeps (else the newest release), with a start page that downloads the package for the visitor's system,
 #                                    each file also under its name with "latest" in place of the version,
-#                                    the release's ipfs.json, and the signed list an installed Orivon updates from
-#                                    when the release carries one.
+#                                    the release's ipfs.json, and the signed lists an installed Orivon updates from
+#                                    and the Windows setup program reads, when the release carries them.
 #
 # Needs bash, curl, jq, sha256sum and Kubo's `ipfs`. Settings come from the environment, below.
 set -euo pipefail
@@ -157,7 +157,14 @@ latest_name () {
 # lists every file. Takes the tag, and "<size> <name>" lines on stdin; the names have passed safe_name, so none
 # needs escaping. Without JavaScript, or on a system with no package, it is the list.
 start_page () {
-  local version=${1#v} size name
+  local version=${1#v} size name files setup shown windows='the <code>.exe</code>'
+  files=$(cat)
+  # The setup program leads the Windows files: a visitor on Windows is sent to it.
+  setup=$(grep -E ' Orivon-Setup\.exe$' <<<"$files" || true)
+  if [ -n "$setup" ]; then
+    files=$(awk -v setup="$setup" '$0 == setup { next } !done && $2 ~ /\.exe$/ { print setup; done = 1 } { print } END { if (!done) print setup }' <<<"$files")
+    windows='<code>Orivon-Setup.exe</code>; the large one works without it'
+  fi
   cat <<EOF
 <!doctype html>
 <html lang="en">
@@ -183,12 +190,15 @@ start_page () {
 <ul>
 EOF
   while read -r size name; do
-    echo "<li><a href=\"./$name\" download>$name</a> <span>$(( (size + 500000) / 1000000 )) MB</span></li>"
-  done
-  cat <<'EOF'
+    if [ "$size" -lt 1000000 ]; then shown="$(( (size + 500) / 1000 )) KB"; else shown="$(( (size + 500000) / 1000000 )) MB"; fi
+    echo "<li><a href=\"./$name\" download>$name</a> <span>$shown</span></li>"
+  done <<<"$files"
+  cat <<EOF
 </ul>
-<p>Windows: the <code>.exe</code>. macOS: the <code>.dmg</code>, <code>arm64</code> for Apple silicon. Linux: the <code>.deb</code> or the <code>.AppImage</code>.</p>
+<p>Windows: $windows. macOS: the <code>.dmg</code>, <code>arm64</code> for Apple silicon. Linux: the <code>.deb</code> or the <code>.AppImage</code>.</p>
 </main>
+EOF
+  cat <<'EOF'
 <script>
   (function () {
     var nav = navigator, ua = nav.userAgent || '', plat = '', touch = nav.maxTouchPoints || 0;
@@ -197,7 +207,7 @@ EOF
     var os = /Android|iPhone|iPad|iPod/i.test(ua) || (/Mac/.test(plat) && touch > 1) ? ''
       : /Win/.test(both) ? 'win' : /Mac/.test(both) ? 'mac'
       : /Linux|X11|CrOS/.test(both) && !/aarch64|armv\d/i.test(both) ? 'linux' : '';
-    var want = { win: /^Orivon-Setup-.+-x64\.exe$/, mac: /^Orivon-.+-arm64\.dmg$/, linux: /^orivon_.+_amd64\.deb$/ }[os];
+    var want = { win: /^Orivon-Setup(-.+-x64)?\.exe$/, mac: /^Orivon-.+-arm64\.dmg$/, linux: /^orivon_.+_amd64\.deb$/ }[os];
     function start (re) {
       var links = document.querySelectorAll('li a');
       for (var i = 0; re && i < links.length; i++) {
@@ -245,9 +255,35 @@ signed_list () {
   fi
 }
 
+# The signed list the Windows setup program reads, orivon-setup.txt (scripts/release/setup-list.mjs): downloads it into <dir>,
+# or leaves it out when the release does not carry it, names another version, or has a package line that is not a file and
+# hash of the release's ipfs.json. The signature is checked by the program, not here. Returns non-zero when it could not be
+# downloaded, so that the key is not moved for want of it.
+setup_list () {
+  local tag=$1 manifest=$2 release=$3 dir=$4 url status=0
+  url=$(jq -r '.assets[] | select(.name == "orivon-setup.txt") | .browser_download_url' <<<"$release")
+  if [ -z "$url" ]; then return 0; fi
+  curl -fsSL --retry 3 --max-filesize 65536 -o "$dir/orivon-setup.txt" "$url" || status=$?
+  if [ "$status" -ne 0 ] && [ "$status" -ne 63 ]; then log "release $tag: could not download orivon-setup.txt"; return 1; fi
+  if [ "$status" -eq 63 ] || [ "$(wc -c < "$dir/orivon-setup.txt")" -gt 65536 ]; then
+    log "release $tag: orivon-setup.txt is larger than 64 KiB; not published"
+    rm -f "$dir/orivon-setup.txt"; return 0
+  fi
+  if ! jq -e -R -s --argjson m "$manifest" --arg v "${tag#v}" '
+      ($m.files | map({(.name): .sha256}) | add) as $h
+      | split("\n") as $lines
+      | any($lines[]; . == "version \($v)")
+        and ([$lines[] | select(startswith("package "))]
+          | length > 0 and all(.[]; split(" ") as $w | ($w | length) == 4 and $h[$w[1]] == $w[3]))' \
+      "$dir/orivon-setup.txt" >/dev/null 2>&1; then
+    log "release $tag: orivon-setup.txt does not match the release's ipfs.json; not published"
+    rm -f "$dir/orivon-setup.txt"
+  fi
+}
+
 # One ipns:// address (and the .eth name set to it) that always opens the newest release this node keeps: the
 # release's files, the same blocks, each also under its latest_name, plus a start page (start_page), the release's
-# ipfs.json (the manifest its files were checked against) and its signed list (signed_list), downloaded on every run so
+# ipfs.json (the manifest its files were checked against) and its signed lists (signed_list, setup_list), downloaded on every run so
 # that the key moves again when a release is signed after it was pinned. The folder is composed in MFS and pinned as
 # LATEST_PIN; the folder it replaces is unpinned once the key has moved.
 point_latest () {
@@ -263,7 +299,7 @@ point_latest () {
   done <<<"$listing"
   if [ -n "$release" ]; then
     list=$(mktemp -d "$WORK/.list.XXXXXX")
-    if ! signed_list "$tag" "$manifest" "$release" "$list"; then
+    if ! signed_list "$tag" "$manifest" "$release" "$list" || ! setup_list "$tag" "$manifest" "$release" "$list"; then
       rm -rf "$list"
       log "ipns://$id ($LATEST_KEY) left as it is; retried on the next run"
       return 0
@@ -283,7 +319,7 @@ point_latest () {
   start_page "$tag" <<<"$listing" | ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/index.html"
   printf '%s\n' "$manifest" | ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/ipfs.json"
   if [ -n "$list" ]; then
-    for name in orivon-update.json orivon-update.json.sig; do
+    for name in orivon-update.json orivon-update.json.sig orivon-setup.txt; do
       if [ -e "$list/$name" ]; then ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/$name" < "$list/$name"; fi
     done
     rm -rf "$list"
