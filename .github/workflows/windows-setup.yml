@@ -1,0 +1,109 @@
+name: Windows setup
+
+# Proves the Windows setup program, Orivon-Setup.exe (packaging/windows-setup/README.md): the committed file is what the
+# source builds, Defender finds nothing in it, and the same source with a test key gets through every scenario of
+# test/scenarios.mjs on each Windows there is a runner for. It never publishes: the release workflow attaches the
+# committed file. A branch named setup-run/<word> runs it without a pull request.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['setup-run/**']
+  pull_request:
+    paths:
+      - .github/workflows/windows-setup.yml
+      - packaging/windows-setup/**
+      - vendor/monocypher/**
+      - scripts/release/setup-list.mjs
+
+concurrency:
+  group: windows-setup-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Build it twice as people get it, and once with a test key
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory built, keys | Out-Null
+          ./packaging/windows-setup/build.ps1 -Out built/Orivon-Setup.exe
+          ./packaging/windows-setup/build.ps1 -Out built/again.exe
+          if ((Get-FileHash built/Orivon-Setup.exe).Hash -ne (Get-FileHash built/again.exe).Hash) { throw 'two builds of one source differ' }
+          Remove-Item built/again.exe
+          node packaging/windows-setup/test/make-test-key.mjs keys
+          ./packaging/windows-setup/build.ps1 -Out built/setup-test.exe -TestKeys (Resolve-Path keys).Path
+          Copy-Item keys/test-key.pem built/
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          cmd /c "call `"$vs\VC\Auxiliary\Build\vcvarsall.bat`" x64_x86 >nul && cl /nologo /O2 /MT /Fo:keys\ /Fe:built\package.exe packaging\windows-setup\test\package.c user32.lib"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      # A newer compiler on the runner makes other bytes from the same source: said, not failed. The committed file stays.
+      - name: The committed file is this source's
+        shell: pwsh
+        run: node packaging/windows-setup/test/same-build.mjs built/Orivon-Setup.exe
+
+      - name: Defender, with today's definitions, finds nothing in it
+        shell: pwsh
+        run: |
+          $tool = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          & $tool -SignatureUpdate | Select-Object -Last 2
+          foreach ($file in Get-ChildItem built/*.exe) {
+            & $tool -Scan -ScanType 3 -File $file.FullName -DisableRemediation | Select-Object -Last 1
+            if ($LASTEXITCODE -ne 0) { throw "Defender objects to $($file.Name)" }
+          }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-setup
+          path: built/
+          retention-days: 7
+
+  scenarios:
+    needs: build
+    name: scenarios (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-setup
+          path: built
+
+      - name: Everything that can go wrong on the way
+        shell: pwsh
+        run: |
+          $env:PATH += ';C:\Program Files\Git\usr\bin'
+          node packaging/windows-setup/test/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --private-key "$PWD\built\test-key.pem" --out "$PWD\out"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: scenarios-${{ matrix.os }}
+          path: out/*.png
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,0 +1,33 @@
+#include <windows.h>
+
+1 ICON "setup.ico"
+1 RT_MANIFEST "setup.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+FILEFLAGS 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "OrivonStack"
+      VALUE "FileDescription", "Orivon Setup"
+      VALUE "FileVersion", "1.0.0.0"
+      VALUE "InternalName", "Orivon-Setup"
+      VALUE "LegalCopyright", "Copyright (c) OrivonStack"
+      VALUE "OriginalFilename", "Orivon-Setup.exe"
+      VALUE "ProductName", "Orivon"
+      VALUE "ProductVersion", "1.0.0.0"
+      VALUE "Comments", "Downloads the newest Orivon, checks its signature and starts its installer. https://orivonstack.com/"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
