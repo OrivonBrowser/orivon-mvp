@@ -10,6 +10,11 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed for apps
+
+- **`one-browser-identity-on-every-host`**: new. A page on `accounts.google.com` and `accounts.youtube.com` is told the same Chromium identity as any other page, where it was told Firefox. Apps change nothing. Recheck: apps with a Google sign-in.
+- **`page-chrome-object-as-in-chromium`**: holds on Google's two sign-in hosts too. Apps change nothing. Recheck: none.
+
 ## [0.2.2] - 2026-12-30
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
@@ -18,8 +23,6 @@ Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag
 
 What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first four are new.
 
-- **`one-browser-identity-on-every-host`**: new. A page on `accounts.google.com` and `accounts.youtube.com` is told the same Chromium identity as any other page, where it was told Firefox. Apps change nothing. Recheck: apps with a Google sign-in.
-- **`page-chrome-object-as-in-chromium`**: holds on Google's two sign-in hosts too. Apps change nothing. Recheck: none.
 - **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
 - **`listener-takes-a-burst`**: new. A listener holds 511 connections the app has not read yet, where it held 64, and all of a site's listeners together no more than 512 less its open sockets; the rest are reset. Apps change nothing. Recheck: apps that serve many clients.
 - **`listening-app-tab-goes-on-to-loopback-pages`**: new. A tab that shows an app with a `tcp.listen` grant can go on to any other page on this computer. What the app's page may load from this computer's ports stays the same. Recheck: none.
