@@ -10,7 +10,8 @@
 - [`preinstalled-sites/`](preinstalled-sites/README.md): the files of the sites the build adds to a profile at its first start, written beside the
   main build at build time (`out/main/packets/`) and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists `qrwallet.orivonstack.eth`, whose
   folder [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where it comes from.
-- `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
+- `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The Swarm node is the build of the public
+  `swarm-node` repository's branch `orivon` at `7390717`: the `ant` node, version 0.5.64, as WebAssembly. The IPFS node is the build of the public
   `orivon-ipfs-node` repository's `main` at `a64359b`: reading, add, pin and CAR import (whole or in parts), publishing with sealed keys for a lifetime a caller names, hole punching, and,
   on every start, the key routes and the routes that put and keep a record somebody else signed and say who provides a content id; a new pin names the CID of that build's folder.
 - `gnosis-light-client/`: Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
