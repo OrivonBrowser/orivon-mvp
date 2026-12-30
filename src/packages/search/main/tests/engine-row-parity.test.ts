@@ -15,8 +15,9 @@ import { SEARCH_SITE, searchPacketRows } from './engine-rows.js'
 /** The schemes served once the IPFS package is installed: https and the two its reader claims, which Explore's address is under. */
 const serves = servedBy(new Set(ipfsClaims().map((claim) => claim.scheme)))
 
-/** The nine engines the browser listed before they were a package's declarations: their name, keyword, mode and addresses, which the packet must declare exactly. */
+/** The ten engines the browser lists: their name, keyword, mode and addresses, which the packet must declare exactly. */
 const TODAY: ReadonlyArray<readonly [id: string, name: string, keyword: string | undefined, mode: 'web3' | 'web2', url: string, suggest: string | undefined]> = [
+  ['orivon-search', 'Orivon Search', undefined, 'web3', 'ipfs://search.orivon.eth/?q=%s', undefined],
   ['explore', 'Explore', undefined, 'web3', 'ipfs://explore.orivonstack.eth/#/search?q=%s', undefined],
   ['duckduckgo', 'DuckDuckGo', 'ddg', 'web2', 'https://duckduckgo.com/?q=%s', 'https://duckduckgo.com/ac/?q=%s&type=list'],
   ['startpage', 'Startpage', 'sp', 'web2', 'https://www.startpage.com/do/search?q=%s', 'https://www.startpage.com/osuggestions?q=%s'],
@@ -31,13 +32,13 @@ const TODAY: ReadonlyArray<readonly [id: string, name: string, keyword: string |
 const decoder = new TextDecoder()
 
 describe('the search package\'s site', () => {
-  it('declares the nine engines the browser listed before, in the order a new profile lists them, each as a search integration naming an icon file of the site', () => {
+  it('declares the ten engines the browser lists, in the order a new profile lists them, each as a search integration naming an icon file of the site', () => {
     expect(SEARCH_ENGINES.map(({ id, name, keyword, mode, url, suggest }) => [id, name, keyword, mode, url, suggest])).toEqual(TODAY.map((row) => [...row]))
     for (const engine of SEARCH_ENGINES) expect(engine.icon, engine.id).toMatch(new RegExp(`^icons/${engine.id}\\.(?:svg|png)$`))
   })
 
   it('is listed as the name search-engines.orivon.eth with every engine\'s id, and the account that controls orivon.eth as its publisher', () => {
-    expect(SEARCH_PACKET).toEqual({ name: 'search', address: 'search-engines.orivon.eth', ids: TODAY.map(([id]) => id), publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
+    expect(SEARCH_PACKET).toEqual({ name: 'search', address: 'search-engines.orivon.eth', ids: TODAY.map(([id]) => id), optional: ['orivon-search'], later: ['orivon-search'], starts: { 'orivon-search': { aheadOf: 'explore' } }, findsProviders: 'explore', publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
     expect(originOf(SEARCH_PACKET)).toBe(SEARCH_SITE)
   })
 
@@ -48,7 +49,7 @@ describe('the search package\'s site', () => {
     const files = built?.files as ReadonlyMap<string, Uint8Array>
     const manifest = JSON.parse(decoder.decode(files.get('/.well-known/orivon.json'))) as { id: string, entry: string, package?: { summary?: string }, integrations: SearchIntegration[] }
     expect(manifest.id).toBe('orivon.search')
-    expect(manifest.package?.summary).toBe('The search engines the address bar can use, Web3 Explore among them.')
+    expect(manifest.package?.summary).toBe('The search engines the address bar can use, Orivon Search among them.')
     expect(manifest.integrations.map((each) => each.id)).toEqual(SEARCH_PACKET.ids)
     expect(manifest.integrations).toEqual(SEARCH_ENGINES)
     for (const engine of SEARCH_ENGINES) expect(files.has(`/${engine.icon ?? 'none'}`), engine.id).toBe(true)
@@ -74,11 +75,11 @@ describe('the search package\'s site', () => {
 describe('the engines of the site, once added', () => {
   const rows = (): ReturnType<typeof seeded> => seeded(...searchPacketRows())
 
-  it('are search rows of the site\'s origin under their own ids, the Web3 one open in its mode and the eight others in theirs', () => {
+  it('are search rows of the site\'s origin under their own ids, the Web3 ones open in their mode, Orivon Search first, and the eight others in theirs', () => {
     const entries = rows()
     expect(entries.map((row) => row.id)).toEqual(TODAY.map(([id]) => `${SEARCH_SITE}#${id}`))
-    expect(web3EnginesOf(entries, serves).map((engine) => engine.label)).toEqual(['Explore'])
-    expect(web2EnginesOf(entries, serves).map((engine) => engine.label)).toEqual(TODAY.slice(1).map(([, name]) => name))
+    expect(web3EnginesOf(entries, serves).map((engine) => engine.label)).toEqual(['Orivon Search', 'Explore'])
+    expect(web2EnginesOf(entries, serves).map((engine) => engine.label)).toEqual(TODAY.slice(2).map(([, name]) => name))
   })
 
   it('tell the page the mode and the address of each engine, the same as an engine of any site', () => {

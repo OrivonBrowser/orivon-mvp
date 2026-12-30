@@ -1,5 +1,5 @@
-// The search package's shipped Explore engine on a fresh profile: the Web3 mode is on and the chip names Explore, a search goes to
-// Explore's address, the chip switches to the Web2 engine, and Settings holds the same choice. A fixture on port 0 stands in for the
+// The search package's first Web3 engine on a fresh profile: the Web3 mode is on and the chip names Orivon Search, a search goes to
+// its address, the chip switches to the Web2 engine, and Settings holds the same choice. A fixture on port 0 stands in for the
 // Web2 engine the profile names; no real engine is ever reached. A search typed over a loaded page is drawn as a pending address while the
 // engine's name is checked, with no site mark, and nothing that acts on a site (a bookmark) takes the page being left for it.
 //
@@ -45,31 +45,31 @@ async function seed (dir: string): Promise<void> {
 const chipOf = (chrome: Page): ReturnType<Page['locator']> => chrome.locator('#search-mode')
 const addressOf = async (chrome: Page): Promise<string> => String((await activeTabInfo(chrome) as { address?: string }).address)
 
-it('searches the Web3 with Explore on a fresh profile, switches to the Web2 from the chip, and keeps the choice in Settings', async () => {
+it('searches the Web3 with Orivon Search on a fresh profile, switches to the Web2 from the chip, and keeps the choice in Settings', async () => {
   const { app, chrome } = await launchShell({ seedProfile: seed })
   try {
     // A new tab shows the chip with the mode on; it names both engines.
     expect(await waitFor(async () => await chipOf(chrome).isVisible())).toBe(true)
     expect(await chipOf(chrome).innerText()).toBe('Web3')
     expect(await chipOf(chrome).getAttribute('aria-pressed')).toBe('true')
-    expect(await chipOf(chrome).getAttribute('aria-label')).toBe('Searching Web3 with Explore. Click to search Web2.')
+    expect(await chipOf(chrome).getAttribute('aria-label')).toBe('Searching Web3 with Orivon Search. Click to search Web2.')
     await shootDropdown(app, chrome, 'search-mode-chip')
 
     await typeInBar(chrome, 'free speech')
-    expect((await waitForRows(app, 1))[0]).toContain('Explore')
+    expect((await waitForRows(app, 1))[0]).toContain('Orivon Search')
     await chrome.keyboard.press('Enter')
-    // The page itself cannot load without an IPFS route, so no source is found for the name and the bar writes it bare; the tab is sent to Explore's address, which is what is checked.
-    expect(await waitFor(async () => (await addressOf(chrome)) === 'explore.orivonstack.eth/#/search?q=free+speech')).toBe(true)
+    // The page itself cannot load without an IPFS route, so no source is found for the name and the bar writes it bare; the tab is sent to the engine's address, which is what is checked.
+    expect(await waitFor(async () => (await addressOf(chrome)) === 'search.orivon.eth/?q=free+speech')).toBe(true)
 
     // The chip does not take the keyboard from the field, and the open dropdown names the other engine afterwards.
     await openTab(app, chrome)
     await typeInBar(chrome, 'cats')
-    expect((await waitForRows(app, 1))[0]).toContain('Explore')
+    expect((await waitForRows(app, 1))[0]).toContain('Orivon Search')
     await chipOf(chrome).click()
     expect(await waitFor(async () => (await chipOf(chrome).innerText()) === 'Web2')).toBe(true)
     expect(await chipOf(chrome).getAttribute('aria-pressed')).toBe('false')
     expect(await chrome.evaluate(() => document.activeElement?.id)).toBe('address')
-    expect(await waitFor(async () => !(await rowsOf(app))[0]?.includes('Explore'))).toBe(true)
+    expect(await waitFor(async () => !(await rowsOf(app))[0]?.includes('Orivon Search'))).toBe(true)
     await chrome.keyboard.press('Enter')
     expect(await waitFor(async () => (await tabAddresses(app)).includes(`${server.origin}/search?q=cats`))).toBe(true)
 
@@ -79,7 +79,7 @@ it('searches the Web3 with Explore on a fresh profile, switches to the Web2 from
     // Settings holds the same choice, and changing it there moves the chip.
     const page = await openSettings(app, chrome)
     expect(await page.locator('#row-search-mode select').inputValue()).toBe('web2')
-    expect(await page.locator('#row-search-web3-engine select').inputValue()).toBe('https://search-engines.orivon.eth#explore')
+    expect(await page.locator('#row-search-web3-engine select').inputValue()).toBe('https://search-engines.orivon.eth#orivon-search')
     await page.locator('#row-search-mode select').selectOption('web3')
     await chrome.click('#address')
     expect(await waitFor(async () => (await chipOf(chrome).innerText()) === 'Web3')).toBe(true)
@@ -115,11 +115,11 @@ it('draws a search typed over a loaded page as a pending address while the engin
     expect(await waitFor(async () => (await savedUrls(app)).join() === held)).toBe(true)
 
     await typeInBar(chrome, 'free speech')
-    expect((await waitForRows(app, 1))[0]).toContain('Explore')
+    expect((await waitForRows(app, 1))[0]).toContain('Orivon Search')
     await chrome.keyboard.press('Enter')
 
-    // The bar names Explore's address at once and draws it as not loaded yet; the page the tab holds is still on screen and is still the held page.
-    expect(await waitFor(async () => (await addressOf(chrome)) === 'explore.orivonstack.eth/#/search?q=free+speech' && (await pendingMark()) === 'true')).toBe(true)
+    // The bar names the engine's address at once and draws it as not loaded yet; the page the tab holds is still on screen and is still the held page.
+    expect(await waitFor(async () => (await addressOf(chrome)) === 'search.orivon.eth/?q=free+speech' && (await pendingMark()) === 'true')).toBe(true)
     expect(await display.locator('.address-note').innerText()).toBe('Loading')
     expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().some((wc) => wc.getURL().endsWith('/held') && !wc.isDestroyed()))).toBe(true)
 

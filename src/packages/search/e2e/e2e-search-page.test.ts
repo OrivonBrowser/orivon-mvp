@@ -81,9 +81,10 @@ it('draws the switch and both panels, and a choice made here is the one Settings
     expect(await usedPanel(page)).toBe('Web3 search')
     expect(await page.locator('.engine-panel-status').allInnerTexts()).toEqual(['Used now', 'Used when you switch to Web2'])
     expect(await page.locator('.engine-foot').innerText()).toBe('Each mode keeps its own default, so switching between Web3 and Web2 never changes the engine of the other.')
-    expect(await engineRadio(page, 'Web3', 'Explore').isChecked()).toBe(true)
+    expect(await engineRadio(page, 'Web3', 'Orivon Search').isChecked()).toBe(true)
+    expect(await engineRadio(page, 'Web3', 'Explore').isChecked()).toBe(false)
     expect(await engineRadio(page, 'Web2', 'DuckDuckGo').isChecked()).toBe(true)
-    expect(await page.locator(PATH_LABEL).getAttribute('aria-label')).toContain('You type uniswap, searched on the Web3 with Explore')
+    expect(await page.locator(PATH_LABEL).getAttribute('aria-label')).toContain('You type uniswap, searched on the Web3 with Orivon Search')
     expect(await chipText(chrome)).toBe('Web3')
 
     // The Web2 is chosen here: the panel in use changes, Settings holds it, and the button of the address bar says it.
@@ -103,7 +104,7 @@ it('draws the switch and both panels, and a choice made here is the one Settings
     expect(await page.locator(PATH_LABEL).getAttribute('aria-label')).toContain('searched on the Web2 with Brave Search')
     settings = await openSettingsSearch(app, chrome)
     expect(await settings.locator('#row-search-engine select').inputValue()).toBe('https://search-engines.orivon.eth#brave')
-    expect(await settings.locator('#row-search-web3-engine select').inputValue()).toBe('https://search-engines.orivon.eth#explore')
+    expect(await settings.locator('#row-search-web3-engine select').inputValue()).toBe('https://search-engines.orivon.eth#orivon-search')
     expect(await settings.locator('#row-search-mode select').inputValue()).toBe('web2')
 
     // Settings changes both, and the page drawn after shows them.
@@ -133,7 +134,11 @@ it('turns an engine off from its menu and cannot choose it, Settings stops offer
   try {
     const page = await openSearchPage(app, chrome)
 
-    // The only Web3 engine is the last one of its mode: main refuses to turn it off with the words, and the row stays on and chosen.
+    // With Orivon Search off, the only Web3 engine left is the last one of its mode: main refuses to turn it off with the words, and the row stays on and chosen.
+    const orivonSearch = page.locator('.irow.engine-opt', { hasText: 'Orivon Search' })
+    await pressRowMenu(orivonSearch)
+    await page.getByRole('menuitem', { name: 'Turn off' }).click()
+    expect(await waitFor(async () => await engineRadio(page, 'Web3', 'Orivon Search').isDisabled())).toBe(true)
     const explore = page.locator('.irow.engine-opt', { hasText: 'Explore' })
     await pressRowMenu(explore)
     await page.getByRole('menuitem', { name: 'Turn off' }).click()

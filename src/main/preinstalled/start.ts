@@ -11,6 +11,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Integration } from '../../contracts/index.js'
 import { landOwnClaims } from '../../integrations/claim-order.js'
 import type { IsOwn } from '../../integrations/claim-order.js'
+import { placeAhead } from '../../integrations/place-ahead.js'
 import { setState, takeKeyUnlessChosen } from '../../integrations/registry-edit.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -140,6 +141,8 @@ function preinstallerOf (deps: StartPreinstallsDeps): Preinstaller {
       base.integrations.change((entries) => ({ ok: true, entries: landOwnClaims(entries, own, origin) }))
       for (const [declarationId, start] of Object.entries(site.starts ?? {})) {
         if (start.onDemand === true) switchBackgroundOff(base.integrations, origin, declarationId)
+        const { aheadOf } = start
+        if (aheadOf !== undefined) base.integrations.change((entries) => placeAhead(entries, origin, declarationId, aheadOf))
         if (start.off !== true && start.active !== true) continue
         const rows = base.integrations.entries().filter((row) => !row.builtIn && row.origin === origin && row.declaration?.id === declarationId)
         for (const row of rows) {
