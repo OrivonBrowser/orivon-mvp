@@ -18,16 +18,16 @@ import { TAB_VISIBILITY_CHANNEL } from '../main/channels.js'
 function installInMainWorld (channel: string): void {
   'strict in the page'
   const proto = Document.prototype
+  const apply = Reflect.apply
   let hidden = false
   /** The browser's own descriptor for `name` with only its getter replaced, or undefined where it has none. */
   const answering = (name: string, whenHidden: unknown): PropertyDescriptor | undefined => {
     const native = Object.getOwnPropertyDescriptor(proto, name)
     const nativeGet = native?.get
     if (native === undefined || nativeGet === undefined) return undefined
-    // A getter literal with a computed key is named `get <name>`, as the browser's own is.
-    const named = { get [name] (): unknown { return hidden && (this as unknown) === document ? whenHidden : nativeGet.call(this) } }
-    const get = Object.getOwnPropertyDescriptor(named, name)?.get
-    return get === undefined ? undefined : { ...native, get }
+    // A Proxy keeps the browser's own name, length and native source text.
+    const get = new Proxy(nativeGet, { apply: (target, self: unknown, args) => hidden && self === document ? whenHidden : apply(target, self, args) as unknown })
+    return { ...native, get }
   }
   const visibilityState = answering('visibilityState', 'hidden')
   const hiddenFlag = answering('hidden', true)
@@ -45,16 +45,16 @@ function installInMainWorld (channel: string): void {
   const nativeRelease = typeof WakeLockSentinel === 'function' ? WakeLockSentinel.prototype.release : undefined
   const requestFn = nativeRequest?.value as ((this: WakeLock, type: string) => Promise<WakeLockSentinel>) | undefined
   if (nativeRequest !== undefined && requestFn !== undefined && nativeRelease !== undefined) {
-    const named = {
-      async request (this: WakeLock, type: string): Promise<WakeLockSentinel> {
+    const request = new Proxy(requestFn, {
+      apply: async (target, self: WakeLock, args: [string]): Promise<WakeLockSentinel> => {
         if (hidden) throw new DOMException('The document is not visible.', 'NotAllowedError')
-        const sentinel = await Reflect.apply(requestFn, this, [type]) as WakeLockSentinel
+        const sentinel = await apply(target, self, args) as WakeLockSentinel
         for (const ref of held) if (ref.deref()?.released !== false) held.delete(ref)
         held.add(new WeakRef(sentinel))
         return sentinel
       }
-    }
-    const replacement: PropertyDescriptor = { ...nativeRequest, value: named.request }
+    })
+    const replacement: PropertyDescriptor = { ...nativeRequest, value: request }
     const wakeLockProto = WakeLock.prototype
     Object.defineProperty(wakeLockProto, 'request', replacement)
   }

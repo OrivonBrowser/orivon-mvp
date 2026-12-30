@@ -89,6 +89,13 @@ describe('installChromeObject', () => {
     expect(read('chrome.loadTimes().firstPaintTime')).toBe(0)
   })
 
+  it('gives functions that read as the browser\'s own: native source text, Chromium\'s names and lengths', () => {
+    install()
+    const shapes = read(`[chrome.loadTimes, chrome.csi, chrome.app.getDetails, chrome.app.installState].map((f) =>
+      [f.name, f.length, Object.hasOwn(f, 'prototype'), /\\{\\s*\\[native code\\]\\s*\\}$/.test(Function.prototype.toString.call(f))])`)
+    expect(shapes).toEqual([['', 0, true, true], ['', 0, true, true], ['getDetails', 0, false, true], ['installState', 0, false, true]])
+  })
+
   it('says that no Chrome app is installed', async () => {
     install()
     expect(read('[chrome.app.isInstalled, chrome.app.getIsInstalled(), chrome.app.getDetails(), chrome.app.runningState()]')).toEqual([false, false, null, 'cannot_run'])

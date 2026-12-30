@@ -4,9 +4,9 @@
 // that has to be caught in the page (the other two reach main through
 // Electron's own dialog event: src/main/shell/page-dialogs.ts). The page's
 // call stays synchronous: the wrapper blocks on a send main answers once the
-// person has, and a Proxy over the page's function keeps `toString`, `name`
-// and the property's descriptor as the page expects them. Runs where a tab's
-// preload runs, which is the top frame.
+// person has. The wrapper is a Proxy, so it reads as native code, over a
+// function with the platform's name and length: the one Electron leaves in
+// `window.prompt` has no name. Runs where a tab's preload runs, the top frame.
 import { contextBridge, ipcRenderer } from 'electron'
 import { PAGE_DIALOG_CHANNEL, PAGE_PRINT_CHANNEL } from '../main/channels.js'
 
@@ -70,9 +70,9 @@ function wrapPrompt (askMain: (message: string, defaultText: string) => string |
     // Electron raises no event before its print dialog, so a page held for a window is stopped here.
     page.print = new Proxy(print, { apply: (target, self, args: unknown[]) => askPrint() ? call(target, self, args) as unknown : undefined })
   }
-  const native = page.prompt
-  if (typeof native !== 'function') return
-  page.prompt = new Proxy(native, {
+  if (typeof page.prompt !== 'function') return
+  const shape = { prompt () {} }.prompt
+  page.prompt = new Proxy(shape, {
     // An argument given as `undefined` is a missing one, as the platform reads it: `prompt('a', undefined)` has no default.
     apply: (_target, _self, args: unknown[]) => leaving() ? null : askMain(args[0] === undefined ? '' : text(args[0]), args[1] === undefined ? '' : text(args[1]))
   })

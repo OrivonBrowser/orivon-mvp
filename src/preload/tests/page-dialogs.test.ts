@@ -147,6 +147,17 @@ describe('the page-prompt wrapper', () => {
     expect(page['confirm']?.('sure')).toBe('native')
   })
 
+  it('gives prompt the platform\'s name, length and shape, and native source text', () => {
+    installPageDialogs()
+    const { func } = installed()
+    const native = { prompt: function () {} } as unknown as Record<string, () => unknown>
+    vi.stubGlobal('window', native)
+    func(vi.fn())
+    const prompt = native['prompt'] as () => unknown
+    expect([prompt.name, prompt.length, Object.hasOwn(prompt, 'prototype')]).toEqual(['prompt', 0, false])
+    expect(Function.prototype.toString.call(prompt)).toMatch(/\{\s*\[native code\]\s*\}$/)
+  })
+
   it('leaves a prompt that is not there alone', () => {
     installPageDialogs()
     const { func } = installed()

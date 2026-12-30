@@ -102,6 +102,14 @@ describe('installPageVisibility', () => {
     expect(after.map((row) => row[5])).toEqual(['get visibilityState', 'get hidden', 'get webkitVisibilityState', 'get webkitHidden'])
   })
 
+  it('leaves every replaced getter and method reading as native code', async () => {
+    runInContext('globalThis.WakeLockSentinel = class { async release () {} }; globalThis.WakeLock = class { async request () {} }', page)
+    installPageVisibility()
+    const texts = read(`['visibilityState', 'hidden', 'webkitVisibilityState', 'webkitHidden'].map((name) => Object.getOwnPropertyDescriptor(Document.prototype, name).get)
+      .concat(WakeLock.prototype.request).map((f) => Function.prototype.toString.call(f))`) as string[]
+    for (const text of texts) expect(text).toMatch(/\{\s*\[native code\]\s*\}$/)
+  })
+
   it('adds no global and no own property on the document, however often the state changes', () => {
     const snapshot = (): unknown => read('[Object.keys(globalThis).sort(), Object.getOwnPropertyNames(globalThis).sort(), Object.getOwnPropertyNames(document), Object.getOwnPropertySymbols(globalThis).length]')
     const before = snapshot()
