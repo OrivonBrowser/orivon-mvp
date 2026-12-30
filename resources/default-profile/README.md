@@ -20,6 +20,11 @@ For uBlock Origin that is `onResponseStarted`, which only its own start register
 `template` with `%s` once, in `{ version, engines }` as the engine store writes its own file. They are the person's engines to edit and remove, not integrations, and
 `src/main/browsing/search-engine-store.ts` reads them once, when it creates the list of a profile that has none. A file that cannot be read starts the profile with none.
 
+**`site-permissions.json`.** The sites that are given permissions with no question, in `{ version, sites }`: each an `address`, the `capabilities` as the site's own manifest writes them, and
+under `standards` the groups of each code it may use. Unlike the rest of this folder it is not only for a new profile: it is read at every start
+(`src/main/default-profile/site-permissions.ts`), and `src/main/consent/given-sites.ts` answers the questions from it. A permission the site starts to use goes here as well as in its
+manifest, or the person is asked. A file that cannot be read gives nothing.
+
 **`bookmark-icons/`.** Each bookmark's icon, 96 by 96 pixels, shown only to name the site it belongs to; the
 marks belong to their owners.
 

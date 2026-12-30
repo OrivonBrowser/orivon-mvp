@@ -16,6 +16,7 @@ import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
 import type { CapabilityRequest, DirectoryEntry, FileStat, Grant, InstallOutcome, InstallRequest, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
+import { NOTICE_VERSION } from '../../telemetry/consent.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
 
@@ -318,7 +319,7 @@ function deniedThrow (): never {
  */
 function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
-  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources }
+  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection, setProgress: deniedRejection, openDevTools: deniedRejection, undeclaredResources: LIMITS.undeclaredResources, telemetryNotice: NOTICE_VERSION }
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
     app,
@@ -383,6 +384,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     appManifest,
     appGrants,
     undeclaredResources: LIMITS.undeclaredResources,
+    telemetryNotice: NOTICE_VERSION,
     appRequestGrant,
     appOnOpenUrl,
     appRequestSchemeHandler,
