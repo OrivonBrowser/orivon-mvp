@@ -10,6 +10,15 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- **Names of Unstoppable Domains open in Orivon**: `name.crypto`, `name.x`, `name.wallet` and names under 143 more endings open the website
+  their records name. Two servers must agree on a record, and the page information says the name is not proven. A `.888` name does not open.
+
+### Changed for apps
+
+- **`name-resolution` integrations** may list up to 256 `namespaces`, where they could list 32. Recheck: none.
+
 ## [0.2.2] - 2026-12-29
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
