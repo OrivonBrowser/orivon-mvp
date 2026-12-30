@@ -345,11 +345,13 @@ async function press (shown, button) {
 }
 const picture = (name) => join(options.out, `${basename(options.setup, '.exe')}-${name}.png`)
 scenario('window: progress is shown, then the installer takes over', async (name) => {
-  state.rules.set(AT_LIMO, file(payload, { perSecond: MB }))
+  let seen = false
+  state.rules.set(AT_LIMO, file(payload, { perSecond: 300 * 1024, hurry: () => seen }))
   const shown = start(name, { args: [] })
   await pause(4000)
   const text = await window(await shown.id, 'read')
   await window(await shown.id, 'picture', picture('progress'))
+  seen = true
   installed(await shown.ended)
   if (!/Downloading Orivon 9\.9\.9: \d+ of 26 MB/.test(text) || !text.includes('Installing Orivon')) throw new Error(text)
 })

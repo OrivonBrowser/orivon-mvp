@@ -65,8 +65,8 @@ export async function startServers (dir, names = NAMES) {
 }
 
 /** Serves `bytes`, parts included. Options break it: `ranges: false` ignores a part, `breakAt` ends the connection there,
- * `perSecond` slows it, `silent` never answers. */
-export function file (bytes, { ranges = true, breakAt, perSecond, silent = false } = {}) {
+ * `perSecond` slows it until `hurry` says true, `silent` never answers. */
+export function file (bytes, { ranges = true, breakAt, perSecond, hurry = () => false, silent = false } = {}) {
   return (request, response) => {
     if (silent) return
     const asked = /^bytes=(\d+)-$/.exec(request.headers.range ?? '')
@@ -85,6 +85,7 @@ export function file (bytes, { ranges = true, breakAt, perSecond, silent = false
     let at = 0
     const timer = setInterval(() => {
       if (response.destroyed) { clearInterval(timer); return }
+      if (hurry()) { clearInterval(timer); response.end(part.subarray(at)); return }
       response.write(part.subarray(at, at + perSecond))
       at += perSecond
       if (at >= part.length) { clearInterval(timer); response.end() }
