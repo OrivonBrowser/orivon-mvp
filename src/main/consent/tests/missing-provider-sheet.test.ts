@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useEngineSource } from '../../browsing/search-engines.js'
-import { SHIPPED_WEB3 } from '../../browsing/tests/shipped-engines.js'
+import { SHIPPED_WEB3, rowOf } from '../../browsing/tests/shipped-engines.js'
 import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
@@ -16,6 +16,8 @@ afterEach(() => { routeNothing(); releaseSchemes() })
 const ORIGIN = 'https://bisq.eth'
 const BTC = 'BTC_NET_0_1'
 const ETH = 'ETH_NET_0_1'
+/** The engines the build says find a provider by its code. */
+const FINDERS = [rowOf('explore')]
 const TITLES: Record<string, string> = { [BTC]: 'Bitcoin network', [ETH]: 'Ethereum network' }
 const caller = (stillOn: () => boolean = () => true): CodeGrantCaller => ({ window: () => undefined, stillOn, contents: () => ({ id: 'tab' }) })
 const pressed = (response: number, option?: string): QuestionResult => ({ response, checkboxChecked: false, clicked: true, ...(option === undefined ? {} : { option }) })
@@ -32,6 +34,7 @@ function build (extra: Partial<MissingProviderDeps> = {}, answers: QuestionResul
     ask,
     openTab,
     isPrivate: false,
+    finders: () => FINDERS,
     ...extra
   })
   return { sheet, ask, openTab }
@@ -43,7 +46,7 @@ const specOf = (ask: { mock: { calls: unknown[][] } }, call = 0): QuestionSpec =
 
 describe('missingProviderQuestion', () => {
   it('names the site, the module and the code, and offers Explore beside a selected Not now', () => {
-    const spec = missingProviderQuestion(request(), [])
+    const spec = missingProviderQuestion(request(), [], FINDERS)
     expect(spec).toMatchObject({
       kind: 'consent',
       origin: 'bisq.eth',
@@ -59,7 +62,7 @@ describe('missingProviderQuestion', () => {
   })
 
   it('survives the panel\'s cleaning with Not now the one selected', () => {
-    const cleaned = normaliseSpec(missingProviderQuestion(request(), []))
+    const cleaned = normaliseSpec(missingProviderQuestion(request(), [], FINDERS))
     expect(cleaned.options?.map((option) => [option.id, option.selected === true])).toEqual([['look', false], ['not-now', true]])
   })
 
@@ -92,17 +95,25 @@ describe('missingProviderQuestion', () => {
 })
 
 describe('lookupUrl', () => {
-  it('searches the first Web3 engine open for the code, at the address a tab loads, and nothing while none is open', () => {
-    expect(lookupUrl(BTC)).toBe('https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1')
+  it('searches the engine that finds providers for the code, wherever it stands in the person\'s order, at the address a tab loads', () => {
+    expect(SHIPPED_WEB3[0]?.id).not.toBe(FINDERS[0])
+    expect(lookupUrl(BTC, FINDERS)).toBe('https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1')
+  })
+
+  it('searches the first Web3 engine open when the one that finds providers is off or none is known, and nothing while none is open', () => {
+    expect(lookupUrl(BTC)).toBe('https://search.orivon.eth/?q=BTC_NET_0_1')
     stop?.()
+    stop = useEngineSource({ web2: () => [], web3: () => SHIPPED_WEB3.filter((engine) => !FINDERS.includes(engine.id)) })
+    expect(lookupUrl(BTC, FINDERS)).toBe('https://search.orivon.eth/?q=BTC_NET_0_1')
+    stop()
     stop = useEngineSource({ web2: () => [], web3: () => [] })
     expect(lookupUrl(BTC)).toBeUndefined()
-    expect(missingProviderQuestion(request(), [])).toMatchObject({ kind: 'notice', message: 'No Web3 search engine is on to look for one with.' })
+    expect(missingProviderQuestion(request(), [], FINDERS)).toMatchObject({ kind: 'notice', message: 'No Web3 search engine is on to look for one with.' })
   })
 })
 
 describe('afterAllow', () => {
-  it('opens the first Web3 engine in a new tab for the code when Look for one is picked and Continue pressed', async () => {
+  it('opens the engine that finds providers in a new tab for the code when Look for one is picked and Continue pressed', async () => {
     const { sheet, ask, openTab } = build({}, [pressed(1, 'look')])
     const asking = caller()
     await sheet.afterAllow(ORIGIN, [BTC], asking)
