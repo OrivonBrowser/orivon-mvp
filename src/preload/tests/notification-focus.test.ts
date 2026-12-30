@@ -118,3 +118,24 @@ describe('Notification.permission for a site the person has not decided about', 
     expect(await read('denied', 'default', 'granted').made.requestPermission()).toBe('granted')
   })
 })
+
+describe('what a page reads of the stand-ins', () => {
+  const nativeText = (f: unknown): boolean => /\{\s*\[native code\]\s*\}$/.test(Function.prototype.toString.call(f))
+
+  it('keeps each replaced function\'s name, length and native source text', () => {
+    class FakeNotification extends EventTarget {
+      static get permission (): string { return 'denied' }
+      static async requestPermission (): Promise<string> { return 'denied' }
+    }
+    vi.stubGlobal('window', { focus: Math.max, Notification: FakeNotification })
+    vi.stubGlobal('Notification', FakeNotification)
+    wrapNotificationFocus(vi.fn(), () => null)
+    expect(window.focus.name).toBe('max')
+    expect(window.focus.length).toBe(2)
+    expect(nativeText(window.focus)).toBe(true)
+    const made = (window as unknown as { Notification: typeof FakeNotification }).Notification
+    const permission = Object.getOwnPropertyDescriptor(made, 'permission')?.get
+    expect([permission?.name, nativeText(permission)]).toEqual(['get permission', true])
+    expect([made.requestPermission.name, made.requestPermission.length, nativeText(made.requestPermission)]).toEqual(['requestPermission', 0, true])
+  })
+})

@@ -12,11 +12,14 @@
  */
 export function installChromeObject (): void {
   const page = window as unknown as { chrome?: Record<string, unknown> }
+  // Chromium's are native. A Proxy's source text reads as native code; name, length and `prototype` stay the target's.
+  const native = <F extends Function>(fn: F): F => new Proxy(fn, {})
   const navigation = (): PerformanceNavigationTiming | undefined =>
     performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
 
   const members = {
-    loadTimes: function () {
+    // Passed as arguments, so that they have no name, as Chromium's have none.
+    loadTimes: native(function () {
       const { timing } = performance
       const { type, nextHopProtocol: protocol = '' } = navigation() ?? {}
       const paint = performance.getEntriesByName('first-paint')[0]
@@ -36,8 +39,8 @@ export function installChromeObject (): void {
         wasAlternateProtocolAvailable: false,
         connectionInfo: protocol === '' ? 'unknown' : protocol
       }
-    },
-    csi: function () {
+    }),
+    csi: native(function () {
       const { timing } = performance
       const type = navigation()?.type
       // The transition numbers Chromium gives: 16 a reload, 6 back or forward, 15 any other load.
@@ -47,7 +50,7 @@ export function installChromeObject (): void {
         pageT: performance.now(),
         tran: type === 'reload' ? 16 : type === 'back_forward' ? 6 : 15
       }
-    },
+    }),
     app: {
       isInstalled: false,
       getDetails () { return null },
@@ -63,6 +66,9 @@ export function installChromeObject (): void {
       RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' }
     }
   }
+
+  const app = members.app as unknown as Record<string, Function>
+  for (const name of ['getDetails', 'getIsInstalled', 'installState', 'runningState']) app[name] = native(app[name] as Function)
 
   if (typeof page.chrome !== 'object' || page.chrome === null) {
     Object.defineProperty(window, 'chrome', { value: {}, writable: true, enumerable: true, configurable: true })

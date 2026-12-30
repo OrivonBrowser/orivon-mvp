@@ -52,16 +52,18 @@ export function wrapNotificationFocus (send: () => void, askState: () => unknown
     }
   }
   if (readPermission !== undefined) {
-    define(Native, 'permission', { configurable: true, enumerable: true, get: () => state(apply(readPermission, Native, [])) })
+    // Each stand-in is a Proxy, which keeps the browser's own name, length and native source text.
+    const get = new Proxy(readPermission, { apply: (target) => state(apply(target, Native, [])) })
+    define(Native, 'permission', { configurable: true, enumerable: true, get })
   }
   if (nativeRequest !== undefined) {
-    const requestPermission = {
-      requestPermission (done?: unknown): Promise<unknown> {
-        const answered = apply(then, apply(nativeRequest, Native, []) as Promise<unknown>, [state]) as Promise<unknown>
+    const requestPermission = new Proxy(nativeRequest, {
+      apply: (target, _self, [done]: unknown[]): Promise<unknown> => {
+        const answered = apply(then, apply(target, Native, []) as Promise<unknown>, [state]) as Promise<unknown>
         if (typeof done === 'function') void apply(then, answered, [done as (value: unknown) => void])
         return answered
       }
-    }.requestPermission
+    })
     define(Native, 'requestPermission', { configurable: true, enumerable: true, writable: true, value: requestPermission })
   }
 
@@ -70,15 +72,15 @@ export function wrapNotificationFocus (send: () => void, askState: () => unknown
   const platform = getOwnPropertyDescriptor(window, 'Notification')
   Object.defineProperty(window, 'Notification', { value: wrapped, writable: true, configurable: true, enumerable: platform?.enumerable ?? false })
 
-  const focus = {
-    focus (): void {
+  const focus = new Proxy(nativeFocus, {
+    apply: (target): void => {
       if (clickedAt !== undefined && now() - clickedAt <= 1000) {
         clickedAt = undefined
         send()
       }
-      apply(nativeFocus, window, [])
+      apply(target, window, [])
     }
-  }.focus
+  })
   Object.defineProperty(window, 'focus', { value: focus, writable: true, enumerable: true, configurable: true })
 }
 

@@ -1,0 +1,191 @@
+[
+ {
+  "why": "Orivon's own objects: window.orivon, and the providers an installed wallet or signer declares.",
+  "differs": {
+   "window/orivon": "=object e",
+   "window/ethereum": "=object wec",
+   "window/OrivonProviders": "=object wec",
+   "window/btc_providers": "=object wec",
+   "window/webln": "=object wec",
+   "window/nostr": "=object wec"
+  }
+ },
+ {
+  "why": "Orivon gives its own objects to a tab's top page only, so a frame has none of them.",
+  "differs": {
+   "blank frame at once/without orivon": "yes",
+   "blank frame at once/without ethereum": "yes",
+   "blank frame at once/without OrivonProviders": "yes",
+   "blank frame at once/without btc_providers": "yes",
+   "blank frame at once/without webln": "yes",
+   "blank frame at once/without nostr": "yes",
+   "blank frame later/without orivon": "yes",
+   "blank frame later/without ethereum": "yes",
+   "blank frame later/without OrivonProviders": "yes",
+   "blank frame later/without btc_providers": "yes",
+   "blank frame later/without webln": "yes",
+   "blank frame later/without nostr": "yes"
+  }
+ },
+ {
+  "why": "No preload runs in a frame: it gets the chrome members when the browser commits its document, so a blank frame a script just made has none at once.",
+  "differs": {
+   "blank frame at once/chrome": ""
+  }
+ },
+ {
+  "why": "Orivon stands a Proxy in front of the browser's function. A Proxy reads as native code but its source text carries no name, and only a changed Function.prototype.toString could give it one.",
+  "differs": {
+   "chrome/app.getDetails": "f0~ wec",
+   "chrome/app.getIsInstalled": "f0~ wec",
+   "chrome/app.installState": "f0~ wec",
+   "chrome/app.runningState": "f0~ wec",
+   "interface Document/hidden": "g~ ec",
+   "interface Document/visibilityState": "g~ ec",
+   "interface Document/webkitHidden": "g~ ec",
+   "interface Document/webkitVisibilityState": "g~ ec",
+   "interface GPU/requestAdapter": "f0~ wec",
+   "interface HTMLMediaElement/captureStream": "f0~ wec",
+   "interface MediaDevices/getDisplayMedia": "f0~ wec",
+   "interface MediaStream/clone": "f0~ wec",
+   "interface MediaStreamTrack/clone": "f0~ wec",
+   "interface Permissions/query": "f1~ wec",
+   "interface WakeLock/request": "f0~ wec",
+   "statics Notification/permission": "g~ ec",
+   "statics Notification/requestPermission": "f0~ wec",
+   "window/Notification": "f1p~ wc",
+   "window/focus": "f0~ wec",
+   "window/print": "f0~ wec",
+   "window/prompt": "f0~ wec"
+  }
+ },
+ {
+  "why": "display-capture.ts sets then to undefined on MediaStream, so that awaiting a stream never runs a page's code while it holds the real one.",
+  "differs": {
+   "interface MediaStream/then": "=undefined "
+  }
+ },
+ {
+  "why": "LanguageModel is Orivon's own, over the model the person chose: it is written in JavaScript and follows an earlier shape of the Prompt API.",
+  "differs": {
+   "interface LanguageModel/append": "f2p! wec",
+   "interface LanguageModel/clone": "f1p! wec",
+   "interface LanguageModel/contextUsage": "g! named \"get\" ec",
+   "interface LanguageModel/contextWindow": "g! named \"get\" ec",
+   "interface LanguageModel/destroy": "f0p! wec",
+   "interface LanguageModel/measureContextUsage": "f2p! named \"measureInputUsage\" wec",
+   "interface LanguageModel/oncontextoverflow": "g! named \"get\"s! named \"set\" ec",
+   "interface LanguageModel/prompt": "f2p! wec",
+   "interface LanguageModel/promptStreaming": "f2p! wec",
+   "interface LanguageModel/measureInputUsage": "f2p! wec",
+   "interface LanguageModel/inputUsage": "g! named \"get\" ec",
+   "interface LanguageModel/inputQuota": "g! named \"get\" ec",
+   "interface LanguageModel/onquotaoverflow": "g! named \"get\"s! named \"set\" ec",
+   "statics LanguageModel/availability": "f1! wec",
+   "statics LanguageModel/create": "f1! wec",
+   "window/LanguageModel": "f2p! wc"
+  }
+ },
+ {
+  "why": "Global Privacy Control is on by default: Orivon sends Sec-GPC and reports navigator.globalPrivacyControl, which Chrome does not.",
+  "differs": {
+   "interface Navigator/globalPrivacyControl": "g ec",
+   "navigator values/globalPrivacyControl": "true",
+   "request //sec-gpc": "1",
+   "request /frame/sec-gpc": "1",
+   "request /collect.js/sec-gpc": "1",
+   "request /from-worker/sec-gpc": "1",
+   "request /part/sec-gpc": "1",
+   "request /worker.js/sec-gpc": "1",
+   "worker navigator/globalPrivacyControl": "yes"
+  }
+ },
+ {
+  "why": "Electron takes navigator.languages from the system's list and offers no way to change it. Chrome reads the first language only.",
+  "differs": {
+   "navigator values/languages": "[\"en-GB\",\"en\",\"en\"]",
+   "worker values/languages": "[\"en-GB\",\"en\",\"en\"]"
+  }
+ },
+ {
+  "why": "Chrome's own requests from a worker carry a longer list than its pages'. Orivon asks for one list everywhere, the one its pages read.",
+  "differs": {
+   "request /from-worker/accept-language": "en-GB,en;q=0.9",
+   "request /worker.js/accept-language": "en-GB,en;q=0.9"
+  }
+ },
+ {
+  "why": "Widevine is Google's closed decoder, which Orivon does not ship.",
+  "differs": {
+   "encrypted media/com.widevine.alpha": "NotSupportedError"
+  }
+ },
+ {
+  "why": "Orivon refuses a site this permission, and the browser engine can then only answer denied.",
+  "differs": {
+   "permissions/accelerometer": "denied",
+   "permissions/background-fetch": "denied",
+   "permissions/background-sync": "denied",
+   "permissions/captured-surface-control": "denied",
+   "permissions/gyroscope": "denied",
+   "permissions/local-fonts": "denied",
+   "permissions/local-network-access": "denied",
+   "permissions/magnetometer": "denied",
+   "permissions/payment-handler": "denied",
+   "permissions/persistent-storage": "denied"
+  }
+ },
+ {
+  "why": "Orivon answers the permission check yes and asks the person, with its own picker or notice, when the page uses it.",
+  "differs": {
+   "permissions/display-capture": "granted",
+   "permissions/keyboard-lock": "granted"
+  }
+ },
+ {
+  "why": "Chrome turns this on with a feature setting of its own build, which Electron does not carry: WebMCP, translation and cache hints, local network access, and declarative form tools.",
+  "differs": {
+   "feature policy/local-network-access": null,
+   "feature policy/tools": null,
+   "interface Document/modelContext": null,
+   "interface HTMLAnchorElement/hrefTranslate": null,
+   "interface HTMLScriptElement/cacheHint": null,
+   "interface ModelContext/*": null,
+   "interface Request/targetAddressSpace": null,
+   "interface SubmitEvent/agentInvoked": null,
+   "interface SubmitEvent/respondWith": null,
+   "interface WebMCPEvent/*": null,
+   "window/ModelContext": null,
+   "window/WebMCPEvent": null
+  }
+ },
+ {
+  "why": "Chrome turns this off with a feature setting of its own build, which Electron does not carry: Shared Storage, attribution reporting, XSLT and MessagePort's close event.",
+  "differs": {
+   "feature policy/shared-storage-select-url": "allowed",
+   "feature policy/shared-storage": "allowed",
+   "interface HTMLAnchorElement/attributionSrc": "gs ec",
+   "interface HTMLAreaElement/attributionSrc": "gs ec",
+   "interface HTMLIFrameElement/sharedStorageWritable": "gs ec",
+   "interface HTMLImageElement/attributionSrc": "gs ec",
+   "interface HTMLImageElement/sharedStorageWritable": "gs ec",
+   "interface HTMLScriptElement/attributionSrc": "gs ec",
+   "interface Image/attributionSrc": "gs ec",
+   "interface Image/sharedStorageWritable": "gs ec",
+   "interface MessagePort/onclose": "gs ec",
+   "interface XMLHttpRequest/setAttributionReporting": "f1 wec",
+   "window/sharedStorage": "g ec",
+   "window/XSLTProcessor": "f0p wc",
+   "window/SharedStorage": "f0p wc",
+   "window/SharedStorageWorklet": "f0p wc",
+   "window/SharedStorageAppendMethod": "f2p wc",
+   "window/SharedStorageClearMethod": "f0p wc",
+   "window/SharedStorageDeleteMethod": "f1p wc",
+   "window/SharedStorageModifierMethod": "f0p wc",
+   "window/SharedStorageSetMethod": "f2p wc",
+   "interface XSLTProcessor/*": "present",
+   "interface SharedStorage/*": "present",
+   "interface SharedStorageWorklet/*": "present"
+  }
+ }
+]

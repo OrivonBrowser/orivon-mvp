@@ -34,7 +34,7 @@ would split the page. `intro-state.ts` and `intro-view.ts` are the welcome scree
 The rest answer what a page asks of its window: popups (`page-window/`), fullscreen, the
 exclusive-access notices, the `beforeunload` Leave/Stay question, the external-link
 and notification questions the permission gate asks, `orvint://GUI/` links (`install-gui-links.ts`), the right-click menu for tabs and the
-chrome, and the plain Chrome User-Agent every page sees. `lock-navigation.ts` refuses every navigation
+chrome, and the identity every page is told (`user-agent.ts`, `install-browser-identity.ts`). `lock-navigation.ts` refuses every navigation
 and popup on a view that must stay on the document it was created for: the chrome view and its
 popups, whose privileged preload would follow any navigation, and
 `../sessions/web-context-host.ts`'s isolated context, which
@@ -47,7 +47,7 @@ view's frame (`split-frame.ts`) every popover built by
 [`../permissions/popover-view.ts`](../permissions/popover-view.ts) (permissions, site info) and
 every overlay view ([`../overlays/`](../overlays/)) set `webPreferences.partition` to `shell-session.ts`'s `SHELL_PARTITION`. Internal pages
 have their own session (ADR-0041). An ordinary tab, and the
-new-tab dashboard (a tab that happens to navigate to `orivon-shell://renderer/newtab/index.html`), stay on
+new-tab dashboard (a tab at `orivon-shell://renderer/newtab/index.html`), stay on
 `session.defaultSession`; the Design notes below say why.
 
 The bookmarks bar's main side is [`bookmarks-bar/`](bookmarks-bar/) (its own README): what the bar shows, the
@@ -105,12 +105,12 @@ permission dialog shows), [`../consent/risk-scale.ts`](../consent/risk-scale.ts)
 **What it must never import.** `../../renderer/` code (the repo-wide rule).
 Locally: `tab-view.ts`, `tab-types.ts` and
 `tab-parking.ts`, `tab-partition.ts` and
-`tab-signals.ts` must never import `tabs.ts`: they are the per-tab view,
-with no `TabManager` state to depend on. [`chrome-ipc.ts`](chrome-ipc.ts) imports nothing of
-[`../../broker/`](../../broker/): every capability decision it carries arrives already resolved through
+`tab-signals.ts` must never import `tabs.ts`: they are per-tab,
+with no `TabManager` state. [`chrome-ipc.ts`](chrome-ipc.ts) imports nothing of
+[`../../broker/`](../../broker/): every capability decision arrives resolved through
 `TabManager`, `SiteInfoController` or `BookmarkStore`.
 
-**Durable or tied to Electron.** Tied to Electron throughout: every file here exists to drive
+**Durable or tied to Electron.** Tied to Electron: every file drives
 `BaseWindow`, `WebContentsView` or `dialog`.
 
 **Owner stream.** `shell`, build step 1, **done**. Maintenance only.

@@ -254,6 +254,7 @@
     { "prefix": "scripts/qa/qa*", "run": ["qa", "packages/ens", "packages/helios", "packages/ipfs", "packages/swarm", "packages/wallet"] },
     { "prefix": "scripts", "run": ["@full"] },
     { "prefix": "test/support", "run": ["@full"] },
+    { "prefix": "test/support/chromium-parity", "run": ["page"] },
     { "prefix": "test/support/devnets", "run": ["integrations", "packages/boltz", "packages/ethfs", "packages/nodes", "packages/thorchain", "packages/wallet", "packages/web3", "packages/ens", "packages/og", "packages/wei", "packages/ipfs"] },
     { "prefix": "test/support/speculos", "run": ["integrations", "support", "packages/nodes", "packages/thorchain", "packages/ens", "packages/og", "packages/wei", "packages/ipfs"] },
     { "prefix": "test/support/resume-workers.test.ts", "run": ["support"] },
