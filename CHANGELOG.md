@@ -15,6 +15,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **An app's file work no longer fails because the computer is busy.** A call was given up after 15 seconds, and a database or `git` stopped half way. A connection that was written to meanwhile was ended too.
 - **An app can answer after the other side has finished sending**, as many network programs expect. The connection was closed on both sides, and the answer was lost.
 - **A connection an app closes is closed for the other side too.** What the other side sent after that was taken and thrown away for some ten seconds; it is refused at once now.
+- **Orivon no longer stops answering on Windows when it was started with a low priority**, by the task scheduler for example. A site that used every processor stood above the browser, and all tabs froze.
 
 ### Changed for apps
 

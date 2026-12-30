@@ -13,6 +13,7 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
 `shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0123), and where there is none
 `compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
+`own-priority.ts` raises the browser to normal priority on Windows where it was started below it, so that no page's threads stand above it;
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;

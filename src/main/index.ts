@@ -15,6 +15,7 @@ import { attachExtensionShell } from './extensions/extension-host.js'
 import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { installCookieMirror } from './route/cookie-mirror/install-cookie-mirror.js'
 import { foundDomains } from './route/tunnel-domains-subsystem.js'
+import { raiseOwnPriority } from './launch/own-priority.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './newtab/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
@@ -113,6 +114,8 @@ installFocusedContentsGuard()
 
 // Before any subsystem runs: Electron applies this fallback reliably only when it is set ahead of the first session.
 // Its own default carries `Electron/` and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
+// Before Chromium starts a process of its own: each takes this one's priority.
+raiseOwnPriority()
 app.userAgentFallback = chromeUserAgent(process.versions.chrome, process.platform)
 waitForSlowConnects()
 
