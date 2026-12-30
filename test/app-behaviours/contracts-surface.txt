@@ -30,6 +30,7 @@ import type { Grant, Manifest, Pattern } from './manifest.js'
 import type { ResourcesCapability } from './resources.js'
 export interface OrivonApp {
   readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
+  readonly telemetryNotice?: number
   manifest(): Promise<Manifest>
   grants(): Promise<readonly Grant[]>
   requestGrant(capability: CapabilityRequest): Promise<boolean>
