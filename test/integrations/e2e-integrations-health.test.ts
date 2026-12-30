@@ -418,7 +418,8 @@ it('lists a row of installed.json this version cannot read as kept for its site,
     expect(await page.locator('.health-copies-list li').allTextContents()).toEqual([expect.stringContaining(copy as string)])
     expect(await page.locator('.health-copies').textContent()).toContain('installed.json')
     expect(readFileSync(join(dir, 'integrations', copy as string), 'utf8')).toBe(before)
-    expect(readFileSync(installed, 'utf8')).not.toContain('future')
+    expect(readFileSync(installed, 'utf8')).not.toContain(KEPT_ROW.id)
+    expect(readFileSync(installed, 'utf8')).not.toContain(KEPT_ROW.type)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -451,7 +452,8 @@ it('counts a row and a record kept for one site as one card, names both files, a
     expect(readFileSync(join(dir, 'integrations', copyOf(/^installed\.set-aside-\d+\.json$/)), 'utf8')).toBe(files.installed)
     expect(readFileSync(join(dir, 'integrations', copyOf(/^grants\.set-aside-\d+\.json$/)), 'utf8')).toBe(files.grants)
     expect(await page.locator('.health-copies-list li').count()).toBe(2)
-    expect(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')).not.toContain('future')
+    expect(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')).not.toContain(KEPT_ROW.id)
+    expect(readFileSync(join(dir, 'integrations', 'installed.json'), 'utf8')).not.toContain(KEPT_ROW.type)
     expect(readFileSync(join(dir, 'integrations', 'grants.json'), 'utf8')).not.toContain('future')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
