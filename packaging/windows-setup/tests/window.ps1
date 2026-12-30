@@ -10,21 +10,21 @@ public static class Win {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
-  [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr window);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr other);
-  // The buttons a person can press now, as "<id>|<words>".
+  // The buttons a person can press now, as "<handle>|<words>".
   public static List<string> Buttons(IntPtr dialog) {
     var found = new List<string>();
     EnumChildWindows(dialog, (window, data) => {
       var kind = new StringBuilder(64); var words = new StringBuilder(256);
       GetClassName(window, kind, 64); GetWindowText(window, words, 256);
-      if (kind.ToString() == "Button" && IsWindowVisible(window) && IsWindowEnabled(window)) found.Add(GetDlgCtrlID(window) + "|" + words.ToString().Replace("&", ""));
+      if (kind.ToString() == "Button" && IsWindowVisible(window) && IsWindowEnabled(window)) found.Add(window.ToInt64() + "|" + words.ToString().Replace("&", ""));
       return true;
     }, IntPtr.Zero);
     return found;
   }
-  // TDM_CLICK_BUTTON: what the dialog does when the button is pressed.
-  public static bool Press(IntPtr dialog, int button) { return PostMessage(dialog, 0x466, (IntPtr)button, IntPtr.Zero); }
+  // BM_CLICK, to the button itself: the dialog hears of it as of a press with the mouse.
+  public static bool Press(IntPtr dialog, long button) { SetForegroundWindow(dialog); return PostMessage((IntPtr)button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
 }
 '@
 $root = [Windows.Automation.AutomationElement]::RootElement
@@ -38,7 +38,7 @@ switch ($Do) {
   'read' { "title: $($window.Current.Name)"; Read-All; [Win]::Buttons($dialog) | ForEach-Object { "button $_" } }
   'press' {
     $button = [Win]::Buttons($dialog) | Where-Object { ($_ -split '\|', 2)[1] -eq $What } | Select-Object -First 1
-    if ($button -and [Win]::Press($dialog, [int]($button -split '\|')[0])) { 'pressed'; exit 0 }
+    if ($button -and [Win]::Press($dialog, [long]($button -split '\|')[0])) { 'pressed'; exit 0 }
     "NO BUTTON $What among: $([Win]::Buttons($dialog) -join ', ')"; Read-All; exit 1
   }
   'picture' {

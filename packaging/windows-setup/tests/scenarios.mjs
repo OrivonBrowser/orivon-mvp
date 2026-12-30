@@ -60,6 +60,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const FOLDERS = ['C:\\Windows\\Temp', process.env.LOCALAPPDATA]
 const abandoned = () => FOLDERS.flatMap((folder) => readdirSync(folder).filter((entry) => /^Orivon-Setup-[0-9a-f]{16}$/.test(entry)))
 
+let last = ''                            // the log of the program that ended last, for a failure's report
 /** Starts the program in a temporary folder of its own, with a person's ordinary rights unless `elevated`; `ended` resolves to everything
  * a scenario judges, and `id` to its process id. */
 function start (name, { args = ['/S'], env = {}, temp = join(work, 'temp', name), setup = options.setup, elevated = false } = {}) {
@@ -73,12 +74,12 @@ function start (name, { args = ['/S'], env = {}, temp = join(work, 'temp', name)
   const ended = new Promise((resolve) => child.on('exit', (code) => {
     const log = existsSync(join(temp, 'Orivon-Setup.log')) ? readFileSync(join(temp, 'Orivon-Setup.log'), 'utf8') : ''
     const ran = existsSync(told) ? Object.fromEntries(readFileSync(told, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])) : null
+    last = log
     resolve({ code, log, ran, left: [...readdirSync(temp).filter((entry) => entry !== 'Orivon-Setup.log'), ...abandoned()], seconds: (Date.now() - began) / 1000, asked: [...state.asked] })
   }))
   return { id, ended }
 }
-let last = ''
-const run = async (name, how) => { const result = await start(name, how).ended; last = result.log; return result }
+const run = async (name, how) => await start(name, how).ended
 
 const scenarios = []
 const scenario = (name, body) => scenarios.push({ name, body })
@@ -394,10 +395,9 @@ scenario('window: Smart App Control on, the Store is offered', async (name) => {
   }
 })
 scenario('window: Try again goes on from what is there', async (name) => {
-  state.rules.set(AT_LIMO, file(payload, { breakAt: 12 * MB }))
+  state.rules.set(AT_LIMO, (request, response) => { state.rules.set(AT_LIMO, page('gone', 410)); file(payload, { breakAt: 12 * MB })(request, response) })
   state.rules.set(AT_GITHUB, page('gone', 410))
   const shown = start(name, { args: [] })
-  timers.push(setTimeout(() => state.rules.set(AT_LIMO, page('gone', 410)), 4000))
   let text = ''
   for (let i = 0; i < 80 && !text.includes('did not finish'); i++) { await pause(1000); text = await window(await shown.id, 'read') }
   healthy()
