@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed for apps
+
+- **`contracts/app.ts`**: `telemetryNotice`, new and optional: the version of the telemetry notice the browser asks under, never whether the person accepted. A site that follows `clientId()` looks at it first. Apps change nothing. Recheck: none.
+
 ## [0.2.2] - 2026-12-30
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).
@@ -49,7 +53,7 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 - **`eth-page-opens-by-itself`**: the waiting page asks again by itself, and Try again ends the wait after a failed checkpoint fetch. The row no longer promises that a load cut by a restart of the verifier is made again. Apps change nothing. Recheck: none.
 - **`scheme-link-always-skips-the-question`**: the default is listed in the site's permissions panel under Settings, Web3sites, where it was on the app's card. Apps change nothing. Recheck: none.
 - **`scheme-link-malformed-is-refused`**: also refuses a `bitcoin:` link with a bad checksum, a `req-` parameter or more than 8 decimals, and a `nostr:` link that is an `nsec` or has text after the identifier. Apps change nothing. Recheck: none.
-- **`contracts/app.ts`**: `orivon.site` is a second name for `orivon.app`, and `clientId()` answers this computer's id for this site, under the `install.id` grant. A browser without it has no `clientId`: look for it before calling. New and optional: `telemetryNotice`, the version of the telemetry notice the browser asks under, never whether the person accepted. Recheck: none.
+- **`contracts/app.ts`**: `orivon.site` is a second name for `orivon.app`, and `clientId()` answers this computer's id for this site, under the `install.id` grant. A browser without it has no `clientId`: look for it before calling. Recheck: none.
 - **`contracts/capability-api.ts`**: `orivon` has `site`, `integrations`, `use`, `pay` and `fetch`. `id.requestIdentity` knows the kind `nostr` alone and resolves `null` for any other; its key and grant are those of `orivon.use('NOSTR_0_1')`, not ones derived from the app's keys. Recheck: apps that call `requestIdentity`.
 - **`contracts/manifest.ts`**, **`contracts/embed.ts`** (`EmbedCapability`, moved out of `manifest.ts`): `id` is now the package name, and one that is not usable is replaced by the origin's host, reversed. New and optional: `integrations`, `package`, `standards`, `widgets`, and the capabilities `fetch`, `integrations`, `install` and `native` (integrations only). Apps change nothing. Recheck: none.
 - **`contracts/manifest-net.ts`** (the network types, moved out of `manifest.ts`): new `tcp.askConnect` and `tcp.router`, both for integrations only; a site that declares `tcp.router` is refused. Apps change nothing. Recheck: none.
