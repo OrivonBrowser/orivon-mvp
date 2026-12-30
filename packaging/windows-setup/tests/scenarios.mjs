@@ -1,5 +1,5 @@
 // Runs the setup program through everything that can go wrong on the way, on a throwaway Windows machine as administrator.
-//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>]
+//   node scenarios.mjs --setup <built with the test keys> --package <package.exe> --admin-package <package-admin.exe> --starter <start-as.exe> --private-key <pem> --out <folder> [--only <word>] [--part <1..n>/<n>]
 // The program under test is the shipped source with other keys in it (build.ps1 -TestKeys); nothing else differs.
 import { execFile, execFileSync, spawn } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
@@ -447,14 +447,18 @@ scenario('window: a second start shows the first', async (name) => {
   expect('the second one ran an installer', second.ran, null)
 })
 
+// Parts are dealt out in turn, so that all of them together are every scenario and the slow ones are spread.
+const [part, parts] = (options.part ?? '1/1').split('/').map(Number)
+if (!(part >= 1 && part <= parts)) throw new Error(`no part ${options.part}`)
+const mine = scenarios.filter(({ name }, index) => index % parts === part - 1 && (options.only === undefined || name.includes(options.only)))
+if (mine.length === 0) throw new Error('no scenario to run')
 const failed = []
-for (const { name, body: act } of scenarios) {
-  if (options.only !== undefined && !name.includes(options.only)) continue
+for (const { name, body: act } of mine) {
   healthy()
   last = ''
   const began = Date.now()
   try {
-    await Promise.race([act(name.replaceAll(/[^a-z0-9 ]/gi, '')), pause(7 * 60_000).then(() => { throw new Error('not done after 7 minutes') })])
+    await Promise.race([act(name.replaceAll(/[^a-z0-9 ]/gi, '')), pause(3 * 60_000).then(() => { throw new Error('not done after 3 minutes') })])
     console.log(`ok    ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)`)
   } catch (error) {
     failed.push(name)
@@ -463,5 +467,5 @@ for (const { name, body: act } of scenarios) {
   }
 }
 servers.stop()
-console.log(failed.length === 0 ? `all ${scenarios.length} scenarios passed` : `${failed.length} of ${scenarios.length} failed`)
+console.log(failed.length === 0 ? `all ${mine.length} of part ${part}/${parts} passed (${scenarios.length} scenarios in all)` : `${failed.length} of ${mine.length} failed in part ${part}/${parts}`)
 process.exit(failed.length === 0 ? 0 : 1)

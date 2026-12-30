@@ -76,13 +76,14 @@ jobs:
 
   scenarios:
     needs: build
-    name: scenarios (${{ matrix.os }})
+    name: scenarios (${{ matrix.os }}, ${{ matrix.part }} of 4)
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025, windows-11-arm]
+        part: [1, 2, 3, 4]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -101,12 +102,12 @@ jobs:
         shell: pwsh
         run: |
           $env:PATH += ';C:\Program Files\Git\usr\bin'
-          node packaging/windows-setup/tests/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --admin-package "$PWD\built\package-admin.exe" --starter "$PWD\built\start-as.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out"
+          node packaging/windows-setup/tests/scenarios.mjs --setup "$PWD\built\setup-test.exe" --package "$PWD\built\package.exe" --admin-package "$PWD\built\package-admin.exe" --starter "$PWD\built\start-as.exe" --private-key "$PWD\built\spare.pem" --out "$PWD\out" --part ${{ matrix.part }}/4
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: scenarios-${{ matrix.os }}
+          name: scenarios-${{ matrix.os }}-${{ matrix.part }}
           path: out/*.png
           if-no-files-found: ignore
           retention-days: 7
