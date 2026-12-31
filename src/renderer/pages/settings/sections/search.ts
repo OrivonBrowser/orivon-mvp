@@ -1,4 +1,6 @@
 import type { Section } from '../model.js'
+import { renderOwnNames } from '../own-names.js'
+import type { OwnNamesPart } from '../own-names-part.js'
 
 export const search: Section = {
   id: 'search',
@@ -60,6 +62,18 @@ export const search: Section = {
       help: 'Show the whole address, with https:// and www., while you are not editing it. Off, the bar shows the site name and hides them.',
       keywords: ['url', 'https', 'www', 'elide', 'full address', 'address bar', 'omnibox', 'show full url'],
       control: { type: 'toggle', key: 'addressBar.showFullUrl' },
+      group: 'Address bar'
+    },
+    {
+      id: 'own-names',
+      label: 'Other kinds of names',
+      help: 'Names that are not web addresses, such as name@place. What you type is still searched; the suggestions offer to open it.',
+      keywords: ['names', 'name kinds', 'sign', 'shortcut', 'address bar', 'omnibox', 'own names', 'custom names'],
+      keywordsFor: (state) => {
+        const part = state.part<OwnNamesPart>('ownNames')
+        return [...part.kinds.map((kind) => kind.by), ...part.names.map((entry) => entry.name)]
+      },
+      control: { type: 'custom', wide: true, render: renderOwnNames },
       group: 'Address bar'
     },
     {
