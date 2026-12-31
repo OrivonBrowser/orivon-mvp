@@ -37,20 +37,32 @@ export class OwnNamesPart implements SettingsPart {
 
   constructor (private readonly bridge: OrivonInternal, private readonly changed: () => void, private readonly show: (section: string, rest: string) => void) {}
 
+  /** Says nothing of what it read: the page draws once every part has loaded. */
   async load (): Promise<void> {
-    const reply = await this.bridge.request('own-names', { type: 'list' }) as ListReply | undefined
-    if (reply === undefined) return
-    this.names = reply.names
-    this.kinds = reply.kinds
-    this.isPrivate = reply.isPrivate
-    this.changed()
+    await this.refresh()
   }
 
   handle (topic: string): boolean {
-    if (topic === 'ownNames.changed') { void this.load(); return true }
+    if (topic === 'ownNames.changed') { this.follow(); return true }
     // Read, never taken: others follow the integrations too.
-    if (topic === 'integrations.changed') void this.load()
+    if (topic === 'integrations.changed') this.follow()
     return false
+  }
+
+  /** Redraws the page only for a list that differs: the integrations change in bursts, and a redraw replaces every row of whatever section is open. */
+  private follow (): void {
+    void this.refresh().then((differs) => { if (differs) this.changed() }, () => {})
+  }
+
+  /** Whether main's answer differs from what was held. */
+  private async refresh (): Promise<boolean> {
+    const reply = await this.bridge.request('own-names', { type: 'list' }) as ListReply | undefined
+    if (reply === undefined) return false
+    const before = JSON.stringify([this.names, this.kinds, this.isPrivate])
+    this.names = reply.names
+    this.kinds = reply.kinds
+    this.isPrivate = reply.isPrivate
+    return JSON.stringify([this.names, this.kinds, this.isPrivate]) !== before
   }
 
   /** Null when main took it, else why not. */
