@@ -94,8 +94,13 @@ down through `index.ts`'s `uncaughtException` policy. A `TLSSocket` is a `net.So
 copy. `socket-streams.ts`'s own readable/writable pair tracks one local `settled` flag per
 direction instead, so a racing `reader.cancel()`, `writer.abort()` and the handle table's own
 `destroySocket` call can never reach a second `controller.close()`/`controller.error()` call.
-One behavioural difference this carries: the A69 half-close case (a peer FIN auto-ending our
-writable under `allowHalfOpen: false`) is now reported deterministically, from an up-front
+One behavioural difference this carries: a write after our own side has ended is reported deterministically, from an up-front
 `socket.writable` check (`WRITABLE_ALREADY_ENDED_CODE`), not inferred from an error shape Node's
 old adapter happened to produce -- `../transport/relay/port-sink.ts`'s `isWritableAlreadyEnded`
 checks for it.
+
+**Our side of a connection stays open once the peer has ended its own**, as `handle-contracts.md`'s close table has it: a server
+reads a request to its end and then answers it. A plain dial and a plain listener ask Node for that from the start
+(`allowHalfOpen`). A secure connection is given it when its handshake is done, an accepted secure one when the app takes it, and
+one a route opened when it is wrapped (`../route/routed-socket.ts`): before that, a peer that ends has left. So a connection is
+over only when the app ends or closes it too, and `closeServer` does not wait for the ones a listener took.

@@ -191,6 +191,19 @@ describe('createChildHostRegistry.connect', () => {
     expect(frame.postMessage).toHaveBeenCalledOnce()
   })
 
+  it('says of a frame whether its connect is still to be answered', async () => {
+    let built!: (host: ChildHost) => void
+    const pool = fakePool(host)
+    pool.getOrCreate.mockImplementation(async () => await new Promise((resolve) => { built = resolve }))
+    const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), pool, fakeTracker())
+    const [asks, other] = [event(fakeFrame(APP_ORIGIN)), event(fakeFrame(APP_ORIGIN))]
+    const connected = registry.connect(asks)
+    expect([registry.answers(asks), registry.answers(other)]).toEqual([true, false])
+    built(host as unknown as ChildHost)
+    await connected
+    expect(registry.answers(asks)).toBe(false)
+  })
+
   it('F6: a LATER connect from the same frame, once the first has settled, is not permanently refused (F5\'s own reconnect-after-crash needs this)', async () => {
     const pool = fakePool(host)
     const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), pool, fakeTracker())

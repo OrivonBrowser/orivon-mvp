@@ -1,6 +1,8 @@
 // The control channel's method names: the closed set of operations a page may request over CONTROL_CHANNEL.
 // Split out of ./ipc-validation.ts, which keeps the payload shapes and validators.
 
+import { FILE_CALL_METHODS } from '../../shared/file-turns.js'
+
 /**
  * The wired control operations. Anything else is 'invalid'.
  *
@@ -38,11 +40,11 @@ export type ControlMethod =
 /**
  * The methods whose request may carry no budget of the page's (`NO_BUDGET`, ../../main/channels.ts): each waits for the person, for a wallet or for a program that is running, and the broker
  * ends it by what it knows. A question ends when the person answers it or the page leaves; a handle call ends at the deadline of its function, or, for a function
- * that has none, when its Account answers, the page withdraws it or its grant is taken back. A stream, a long poll, a dial, a file or a capability grant keeps
- * the bound it has.
+ * that has none, when its Account answers, the page withdraws it or its grant is taken back. A file call waits for its disk, as a program's does, and ends with its
+ * answer or the page. A stream, a long poll, a dial or a capability grant keeps the bound it has.
  */
 export function mayCarryNoBudget (method: string): boolean {
-  return method === 'use.request' || method === 'use.call' || method === 'pay.request' ||
+  return FILE_CALL_METHODS.has(method) || method === 'use.request' || method === 'use.call' || method === 'pay.request' ||
     method === 'door.request' ||
     // A host's reads of a program it runs, which last as long as the program does (`main/integration-host/native-bridge.ts`).
     method === 'native.read' || method === 'native.wait'

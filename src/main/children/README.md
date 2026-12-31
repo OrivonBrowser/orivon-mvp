@@ -125,8 +125,11 @@ a main-process `session.fetch`/dial, not a request any page's own registration c
 even with nothing here ever opening a peer connection.
 
 **A host's own preload reports itself ready before any page gets a port to it.** `child-host.ts`'s
-`build()` waits (bounded) for `CHILD_HOST_READY_CHANNEL`, sent once `../../preload/child-host.ts`
-has installed `orivon` and wired `ChildHost.addPage` with nothing throwing. Without this, a
+`build()` waits for `CHILD_HOST_READY_CHANNEL`, sent once `../../preload/child-host.ts`
+has installed `orivon` and wired `ChildHost.addPage` with nothing throwing. The wait has no limit of time, since a busy
+computer starts a renderer late and still starts it: it ends when the preload threw, the renderer died, or a renderer
+whose document has loaded answers a question and has still reported nothing. The page waits the same way for its answer,
+and asks `CHILD_HOST_ANSWERS_CHANNEL` every 15 s whether one is still to come. Without this, a
 preload that failed partway through (the sandboxed-bundling faults `../../preload/README.md`
 measures) left a host indistinguishable from a working one from the outside: every page it was
 ever handed a port to simply hung, forever, with no error anywhere.

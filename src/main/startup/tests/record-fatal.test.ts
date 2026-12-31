@@ -12,7 +12,7 @@ const seen = vi.hoisted(() => {
 })
 
 vi.mock('../../diagnostics/diagnostics-runner.js', () => ({ recordFatal: (kind: string, error: unknown) => { seen.calls.push(`record ${kind}: ${(error as Error).message}`) } }))
-vi.mock('../../graphics/x11-vulkan-runner.js', () => ({ x11VulkanStartAborted: () => { seen.calls.push('x11') } }))
+vi.mock('../../graphics/guarded-run.js', () => ({ graphicsStartAborted: () => { seen.calls.push('graphics') } }))
 vi.mock('../../registry.js', () => ({ runBeforeQuit: seen.quit }))
 vi.mock('../../subsystems.js', () => ({ subsystems: [{ name: 'integration-host' }, { name: 'telemetry' }, { name: 'route' }] }))
 
@@ -33,7 +33,7 @@ describe('an error that ends the process', () => {
     const first = recordFatal('uncaught exception', new Error('one'))
     const second = recordFatal('unhandled promise rejection', new Error('two'))
     expect(second).toBe(first)
-    expect(seen.calls).toEqual(['x11', 'record uncaught exception: one', 'quit integration-host'])
+    expect(seen.calls).toEqual(['graphics', 'record uncaught exception: one', 'quit integration-host'])
     seen.stops[0]?.()
     await first
   })
@@ -46,7 +46,7 @@ describe('a critical failure that ends the start', () => {
     const timers: Array<() => void> = []
     const end = createFatalExit({ exit: () => { exits.push('exit') }, later: (run) => { timers.push(run) } })
     endStartAtCritical('the broker did not start', { show: () => { seen.calls.push('box') }, end: (stopping) => { seen.calls.push('end'); end(stopping) } })
-    expect(seen.calls).toEqual(['x11', 'record critical subsystem failed: the broker did not start', 'quit integration-host', 'box', 'end'])
+    expect(seen.calls).toEqual(['graphics', 'record critical subsystem failed: the broker did not start', 'quit integration-host', 'box', 'end'])
     expect(exits).toEqual([])
     seen.stops[0]?.()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -71,7 +71,7 @@ describe('a start that threw', () => {
   it('is recorded and stops nothing while a window is there, and stops the integration hosts once before the process ends', async () => {
     const { recordFailedStart, stopAfterFailedStart } = await load()
     recordFailedStart(new Error('no window'))
-    expect(seen.calls).toEqual(['x11', 'record a failed start: no window'])
+    expect(seen.calls).toEqual(['graphics', 'record a failed start: no window'])
     const stopped = stopAfterFailedStart()
     expect(stopAfterFailedStart()).toBe(stopped)
     expect(seen.calls.slice(2)).toEqual(['quit integration-host'])

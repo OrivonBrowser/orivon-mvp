@@ -190,6 +190,9 @@ export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortS
     }
     const secure = (socket: TLSSocket): TLSSocket => socket.once('error', failed).once('secureConnect', () => {
       settle()
+      // Our side stays open once the peer has ended its own, as a plain connection's does. Not before: a peer that ends in
+      // the middle of a handshake has failed it.
+      socket.allowHalfOpen = true
       // A `TLSSocket` IS a `net.Socket` (this file's own header), so the same
       // hand-written substitute for `Duplex.toWeb` that ../socket-streams.ts
       // built for `dialOne`/`wrapAccepted` applies unchanged here: a TLS
@@ -198,7 +201,7 @@ export function dialOneSecure (connectOptions: ConnectionOptions, signal: AbortS
       // ../socket-streams.ts's own header and README.md's Design notes.
       resolve({
         readable: socketReadable(socket),
-        writable: socketWritable(socket),
+        writable: socketWritable(socket, raw),
         remoteAddress: socket.remoteAddress ?? String(connectOptions.host),
         remotePort: socket.remotePort ?? connectOptions.port ?? 0,
         localAddress: socket.localAddress ?? '',

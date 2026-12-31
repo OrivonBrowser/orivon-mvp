@@ -8,7 +8,7 @@ import { drawnPage, openPackagePage } from '../../../../test/support/package-gui
 import { waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { originOf } from '../../../main/integrations/install-entry-points.js'
-import { SWARM_API_PORT, SWARM_GUI, SWARM_NODE_ENTRY } from '../integration/declaration.js'
+import { SWARM_API_PORT, SWARM_GUI, SWARM_NODE_ENTRY, SWARM_NODE_ID } from '../integration/declaration.js'
 import { SWARM_PACKET } from '../listing.js'
 import { peerCountOf } from '../node/readiness.js'
 
@@ -27,6 +27,26 @@ export async function openSwarmPage (app: ElectronApplication, chrome: Page): Pr
   if (!await waitFor(() => drawnPage(app, SWARM_GUI_URL) !== undefined, 60_000)) throw new Error(`the Swarm package's page was not drawn at ${SWARM_GUI_URL}`)
   return drawnPage(app, SWARM_GUI_URL) as Page
 }
+
+/** Asks the browser for the node's page, ended first when `anew`, and waits for its word that the page runs and has said what it provides. */
+async function startNodePage (app: ElectronApplication, anew: boolean): Promise<void> {
+  const started = await app.evaluate(async (_electron, [principal, end]) => {
+    const seam = (globalThis as unknown as { __orivonDevIntegrationHosting?: { end: (principal: string) => Promise<void>, start: (principal: string) => Promise<{ ok: boolean, reason?: string }> } }).__orivonDevIntegrationHosting
+    if (seam === undefined) return { ok: false, reason: 'the hosting hook is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)' }
+    if (end) await seam.end(principal)
+    return await seam.start(principal)
+  }, [`integration:${originOf(SWARM_PACKET)}#${SWARM_NODE_ID}`, anew] as const)
+  expect(started, 'the node\'s page runs').toEqual({ ok: true })
+}
+
+/** Waits until the node's page runs: it starts with the browser, beside the spec, and a page's `orivon.use` answers before it is up. */
+export const nodePageRuns = async (app: ElectronApplication): Promise<void> => { await startNodePage(app, false) }
+
+/**
+ * Starts the node's page anew, as the next start of the browser does. What the page is lent as it starts is what the browser knows of the sites at that moment; a site over plain http is written nowhere, so a spec that
+ * needs it known registers it first and then starts the page again.
+ */
+export const restartNodePage = async (app: ElectronApplication): Promise<void> => { await startNodePage(app, true) }
 
 /** The address the node's page is served at. */
 const NODE_PAGE_URL = `https://${SWARM_PACKET.address}/${SWARM_NODE_ENTRY}`

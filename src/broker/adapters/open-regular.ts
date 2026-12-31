@@ -37,14 +37,21 @@ function assertFileOrFolder (stats: Stats): void {
 }
 
 export async function openRegular (path: string, flags: string): Promise<FileHandle> {
+  // What an exclusive create made is a file, and nothing that was there before.
+  return flags.includes('x') ? await open(path, withoutWaiting(flags)) : (await openSized(path, flags)).handle
+}
+
+/** `openRegular`, with the size the file had then. */
+export async function openSized (path: string, flags: string): Promise<{ handle: FileHandle, size: number }> {
   const handle = await open(path, withoutWaiting(flags))
   try {
-    assertFileOrFolder(await handle.stat())
+    const stats = await handle.stat()
+    assertFileOrFolder(stats)
+    return { handle, size: stats.size }
   } catch (error) {
     await handle.close()
     throw error
   }
-  return handle
 }
 
 /** `openRegular`, blocking: the descriptor. */

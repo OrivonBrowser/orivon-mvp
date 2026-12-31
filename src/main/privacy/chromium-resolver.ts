@@ -18,6 +18,9 @@ import { pathAnswer } from '../route/path-answer.js'
 /** What Chromium says of a name it cannot resolve: an app reads it as the platform code of the refusal, so a name refused unasked says it too. */
 const NOT_RESOLVED = 'net::ERR_NAME_NOT_RESOLVED'
 
+/** What an app reads of a lookup that did not finish (no network, a timeout, a failing server), as Node says it: the name may well exist. */
+const NOT_FINISHED = 'EAI_AGAIN'
+
 /** The refusals written down in a minute: a loop of calls cannot push the rest of the log's lines out. */
 export const REFUSED_NAMES_LOGGED_PER_MINUTE = 5
 
@@ -82,7 +85,8 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: Ch
     try {
       answers = answersOf((await resolveHost(host)).endpoints)
     } catch (error) {
-      throw fail('unreachable', `could not resolve ${host}`, undefined, error instanceof Error ? error.message : undefined)
+      const said = error instanceof Error ? error.message : ''
+      throw fail('unreachable', `could not resolve ${host}`, undefined, said.includes(NOT_RESOLVED) ? said : NOT_FINISHED)
     }
     if (answers.length === 0) throw fail('unreachable', `could not resolve ${host}`, undefined, NOT_RESOLVED)
     return answers

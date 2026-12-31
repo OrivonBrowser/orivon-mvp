@@ -13,6 +13,7 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
 `shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0123), and where there is none
 `compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
+`own-priority.ts` raises the browser to normal priority on Windows where it was started below it, so that no page's threads stand above it;
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
@@ -21,7 +22,7 @@ the OS has since reused its pid for;
 this process's own profile, the list, changes to it, and "open"; `profiles-domain.ts` is what the Profiles,
 Private and Settings pages may ask of it.
 
-**What it depends on.** `node:fs`, `node:module`, `node:os`, `node:child_process`; [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`partition-folders.ts` reads the kinds of session and the length of their names);
+**What it depends on.** `node:fs`, `node:module`, `node:os`, `node:child_process`; [`../graphics/wayland-hybrid.ts`](../graphics/wayland-hybrid.ts) (the name of the drawing card's record, copied into a private session); [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`partition-folders.ts` reads the kinds of session and the length of their names);
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (`profile-store.ts`'s
 own writes); [`../../protocols/address.ts`](../../protocols/address.ts) (`orivon-link.ts` serves the address of a claimed scheme as the address bar does); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts) (which text names a local file:
 `launch-request.ts` and `local-operand.ts`); [`../settings/settings-file.ts`](../settings/settings-file.ts) (the settings a private session held to a tunnel is written with: `private-session.ts` and `start-launch.ts`); [`../newtab/background-image.ts`](../newtab/background-image.ts) (the file name of the new tab's picture, which `private-picture.ts` copies into a private session);

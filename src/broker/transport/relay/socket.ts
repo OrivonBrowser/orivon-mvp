@@ -177,6 +177,9 @@ export function createSocketRelay (options: SocketRelayOptions): SocketRelay {
   function stop (code?: OrivonErrorCode, leaveReader = false): void {
     pump.stop(code, leaveReader)
     sink.stop(code)
+    // What the pump says of the end is heard once, and the peer's own end may have been it; an orderly end says nothing of the
+    // writing side at all. That side says it here: the page's `closed` settles, and a later write fails at once.
+    if (!released && !writeEnded && (code === undefined || readEnded)) send({ kind: 'write-failed', handleId: socket.id, code: code ?? 'closed' })
     cleanup()
   }
 

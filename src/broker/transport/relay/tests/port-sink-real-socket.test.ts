@@ -5,20 +5,16 @@
 // the sink accepts actually reach a real peer, a real peer reset reaches the
 // sink's WriteFailedMessage with the genuine errno as platformCode
 // (mirroring port-pump-real-socket's own case for the read direction), and
-// the A69 half-close case below.
+// the half-close case below.
 //
-// A peer FIN still ends our writable early (allowHalfOpen: false) rather
-// than leaving it open -- setting allowHalfOpen was found to break EOF
-// detection on the read side and was reverted (docs/open-questions.md A69,
-// still open). What changed is only how the write direction reports that
-// when it happens: deterministically, from socket-streams.ts's own
-// `socket.writable` check, not from sniffing an error Node's own web-stream
-// adapter happened to produce.
+// A peer FIN leaves our writable open, as handle-contracts.md's close table
+// has it: what the app writes after it reaches the peer.
 
 import { createServer, type Server, type Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { dialTcp } from '../../../adapters/node-adapters.js'
 import { createPortSink } from '../port-sink.js'
+import type { PortSink } from '../port-sink.js'
 import { mapSocketError } from '../socket.js'
 import type { WriteAckMessage, WriteFailedMessage } from '../../../../contracts/ipc.js'
 
@@ -130,7 +126,7 @@ describe('createPortSink against a real local TCP server', () => {
     expect(await peerClosed).toBe(true)
   }, 15_000)
 
-  it('a peer FIN auto-ending our writable (A69) fails only the write direction, not the whole handle', async () => {
+  it('what is written after the peer has ended reaches it, and our end after that', async () => {
     await listen()
     const dialed = await dialTcp(['127.0.0.1'], port, neverAborts())
     const peer = await firstAccepted()
@@ -142,18 +138,43 @@ describe('createPortSink against a real local TCP server', () => {
       mapError: mapSocketError, onSinkFailed
     })
 
+    const heard: Buffer[] = []
+    const ended = new Promise<void>((resolve) => { peer.on('data', (chunk) => { heard.push(chunk) }).once('end', () => { resolve() }) })
     peer.end()
-    // Give allowHalfOpen: false time to actually auto-end our writable --
-    // node-adapters.test.ts's own probe confirms this needs a real tick, not
-    // just the 'end' event, on this Node version.
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    const reader = dialed.readable.getReader()
+    expect((await reader.read()).done).toBe(true)
 
     sink.handleWrite({ kind: 'write', handleId: 'h1', chunk: new Uint8Array([1, 2, 3]) })
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    sink.handleEnd({ kind: 'write-end', handleId: 'h1' })
+    await ended
 
-    expect(sent).toEqual([{ kind: 'write-failed', handleId: 'h1', code: 'closed' }])
+    expect([...Buffer.concat(heard)]).toEqual([1, 2, 3])
+    expect(sent).toEqual([{ kind: 'write-ack', handleId: 'h1', bytesAccepted: 3 }])
     expect(onSinkFailed).not.toHaveBeenCalled()
 
+    await dialed.destroy('failed')
+  }, 15_000)
+
+  it('a write to a peer that is gone for good is taken, and the reset it is answered with fails the handle with no other write', async () => {
+    await listen()
+    const dialed = await dialTcp(['127.0.0.1'], port, neverAborts())
+    const peer = await firstAccepted()
+    peer.resume()
+    const sent: Array<WriteAckMessage | WriteFailedMessage> = []
+    let sink: PortSink | undefined
+    const failed = new Promise<string>((resolve) => {
+      sink = createPortSink({
+        handleId: 'h1', writable: dialed.writable, send: (m) => { sent.push(m) }, windowBytes: 1_024, mapError: mapSocketError, onSinkFailed: resolve
+      })
+    })
+    peer.end()
+    expect((await dialed.readable.getReader().read()).done).toBe(true)
+    peer.destroy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    sink?.handleWrite({ kind: 'write', handleId: 'h1', chunk: new Uint8Array([1]) })
+
+    expect(await failed).toBe('reset')
+    expect(sent).toEqual([{ kind: 'write-ack', handleId: 'h1', bytesAccepted: 1 }, { kind: 'write-failed', handleId: 'h1', code: 'reset', platformCode: expect.stringMatching(/^(EPIPE|ECONNRESET)$/) }])
     await dialed.destroy('failed')
   }, 15_000)
 })

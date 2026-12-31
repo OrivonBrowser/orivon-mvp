@@ -85,6 +85,15 @@ describe('the WebGPU-on-X11 rows', () => {
     expect(help?.((await loaded({ value: true, atStart: false, revert: REVERT })).state)).toBe(row('webgpu-on-x11').help)
   })
 
+  it('offer the two-card choice only where main says this computer has two cards', async () => {
+    for (const offered of [true, false]) {
+      expect(row('webgpu-two-cards').visible?.((await loaded({ value: false, atStart: true, offered })).state)).toBe(offered)
+    }
+    const control = row('webgpu-two-cards').control
+    expect(control.type === 'toggle' && control.key).toBe('graphics.webgpuTwoCards')
+    expect(SETTINGS['graphics.webgpuTwoCards'].default).toBe(true)
+  })
+
   it('ask the application to start again', async () => {
     const { state, request } = await loaded({ value: false, atStart: true })
     const control = row('webgpu-on-x11-restart').control

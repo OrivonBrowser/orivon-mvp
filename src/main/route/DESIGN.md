@@ -43,11 +43,15 @@ comes or goes, as every other routed page does.
 ## The SOCKS5 server is written here
 
 The pure-JavaScript SOCKS5 servers on npm (`socksv5`, `socks5-server`, `@pondwader/socks5-server`, `simple-socks`) take
-CONNECT with a password and none carries UDP ASSOCIATE, which a routed app needs to send a datagram. `socks-server.ts` is
-about 300 lines over `node:net` and `node:dgram` and uses the `socks` package for the UDP frame format, so the route's client
+CONNECT with a password and none carries UDP ASSOCIATE, which a routed app needs to send a datagram. `socks-server.ts` and
+`socks-associate.ts` are about 500 lines over `node:net` and `node:dgram` and use the `socks` package for the UDP frame format, so the route's client
 and the server read one implementation of it. The relay passes on datagrams only from `127.0.0.1` at the port the client
 declared in its request and answers that port alone, so another program on this computer that reaches the relay's port cannot
 take the association by sending first; a request that declares port 0 is refused.
+
+A stream whose far end has ended is kept for what the client still sends, as a connection with no tunnel would be: until the client
+ends too, is quiet for as long as a slow one is given to take what is queued for it, or the tunnel takes no more, which resets
+the client. Bytes read and dropped would have been told to the app as sent.
 
 ## A host's route is its declaration's, and an instance has the route it was started on
 

@@ -15,6 +15,7 @@ import { attachExtensionShell } from './extensions/extension-host.js'
 import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { installCookieMirror } from './route/cookie-mirror/install-cookie-mirror.js'
 import { foundDomains } from './route/tunnel-domains-subsystem.js'
+import { raiseOwnPriority } from './launch/own-priority.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './newtab/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
@@ -97,7 +98,10 @@ import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
 import { setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
-import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
+import { createGpuLossLimit } from './graphics/gpu-loss-limit.js'
+import { graphicsWindowPainted, graphicsWindowShown } from './graphics/guarded-run.js'
+import { attachWaylandHybrid, startWaylandHybrid } from './graphics/wayland-hybrid-runner.js'
+import { attachX11Vulkan, startX11Vulkan } from './graphics/x11-vulkan-runner.js'
 import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
 import { recordFatal } from './startup/record-fatal.js'
@@ -114,6 +118,8 @@ installFocusedContentsGuard()
 
 // Before any subsystem runs: Electron applies this fallback reliably only when it is set ahead of the first session.
 // Its own default carries `Electron/` and `orivon/` tokens, which is-electron checks and sign-in pages refuse.
+// Before Chromium starts a process of its own: each takes this one's priority.
+raiseOwnPriority()
 app.userAgentFallback = chromeUserAgent(process.versions.chrome, process.platform)
 waitForSlowConnects()
 
@@ -123,6 +129,10 @@ for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 
 // Always: a page's dns-prefetch hint would resolve a name here that a proxy or tunnel resolves far away (privacy/dns-prefetch-switch.ts).
 disableDnsPrefetching(app.commandLine)
+
+// One site's program that loses the graphics process again and again must not take WebGL from every page (graphics/gpu-loss-limit.ts).
+const gpuLosses = createGpuLossLimit(app.commandLine)
+app.on('child-process-gone', (_event, details) => { gpuLosses.ended(details.type, details.reason) })
 
 // Subsystems register in subsystems.ts (the append point), never here.
 
@@ -186,6 +196,8 @@ export function boot (runtime: Runtime): void {
   applyGlobalPrivacyControl(app.commandLine, readSettingBeforeReady(join(runtime.dir, 'settings.json'), 'privacy.globalPrivacyControl'))
   // The same, for the opt-in that gives an X11 session WebGPU (graphics/README.md).
   startX11Vulkan(runtime.dir)
+  // And for two graphics cards under Wayland, before the graphics process is started (graphics/README.md).
+  startWaylandHybrid(runtime.dir)
   const beforeReadyFailures = runBeforeReady(subsystems, noteStartupHook)
   markStartup('beforeReadyDone')
   report(beforeReadyFailures)
@@ -358,7 +370,9 @@ export function boot (runtime: Runtime): void {
     afterWindow.add('internal pages', internalPages.buildDomains)
     // The extensions installed before this start have their rows in the registry from here.
     afterWindow.add('extension rows', async () => { await restoreExtensionEntries(createExtensionEntries(() => ctx.integrations), ctx.extensions?.list() ?? []) })
-    attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
+    const graphicsChanged = (): void => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) }
+    attachX11Vulkan(shell.settings, graphicsChanged)
+    attachWaylandHybrid(shell.settings, graphicsChanged, session.fromPartition(SHELL_PARTITION))
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
     const registeredAt = ctx.broker?.app
@@ -401,7 +415,7 @@ export function boot (runtime: Runtime): void {
       markStartup('firstWindowStart')
       // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
       // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { x11VulkanWindowShown(); afterWindow.start() }, painted: x11VulkanWindowPainted })
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: () => { graphicsWindowShown(); afterWindow.start() }, painted: () => { graphicsWindowPainted(); gpuLosses.painted() } })
       // A window closed before it showed still has its wiring.
       window.once('closed', () => { afterWindow.start() })
       markStartup('firstWindowCreated')

@@ -4,12 +4,11 @@
 // written here and not taken from a package.
 
 import { timingSafeEqual } from 'node:crypto'
-import { createSocket } from 'node:dgram'
-import type { Socket as DgramSocket } from 'node:dgram'
 import { createServer, isIPv6 } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
-import { SocksClient } from 'socks'
 import { destroyAfterFlush, drained, FLUSH_WAIT_MS } from './socket-flush.js'
+import { associate } from './socks-associate.js'
+import { describe, reply, REPLY_ADDRESS_NOT_SUPPORTED, REPLY_COMMAND_NOT_SUPPORTED, REPLY_FAILURE, REPLY_HOST_UNREACHABLE, REPLY_NOT_ALLOWED, REPLY_OK, REPLY_TTL_EXPIRED, VERSION } from './socks-reply.js'
 
 /** A raw TCP stream through a tunnel. */
 export interface TcpStream {
@@ -50,20 +49,11 @@ export interface Lease {
 /** The user names a route signs in with: a short name made for one identity. */
 export const USER_NAME = /^[A-Za-z0-9._-]{1,64}$/
 
-const CLIENT_ADDRESS = '127.0.0.1'
-const VERSION = 0x05
 const AUTH_VERSION = 0x01
 const METHOD_PASSWORD = 0x02
 const METHOD_NONE_ACCEPTABLE = 0xff
 const COMMAND_CONNECT = 0x01
 const COMMAND_ASSOCIATE = 0x03
-const REPLY_OK = 0x00
-const REPLY_FAILURE = 0x01
-const REPLY_NOT_ALLOWED = 0x02
-const REPLY_HOST_UNREACHABLE = 0x04
-const REPLY_TTL_EXPIRED = 0x06
-const REPLY_COMMAND_NOT_SUPPORTED = 0x07
-const REPLY_ADDRESS_NOT_SUPPORTED = 0x08
 
 /** A client that has not finished the handshake by now is dropped. */
 const HANDSHAKE_TIMEOUT_MS = 10_000
@@ -72,9 +62,6 @@ const MAX_CONNECTIONS = 512
 const MAX_UNAUTHENTICATED = 32
 /** What a client may have sent that has not been read yet: a handshake is a few hundred bytes, and more waits in the kernel, not here. */
 const MAX_UNREAD_BYTES = 16 * 1024
-/** How long a datagram receive waits before the association is looked at again: a closed channel cannot wake one. */
-const RECEIVE_SLICE_MS = 5_000
-const MAX_RECEIVE_ERRORS = 5
 
 export interface SocksServerDeps {
   /** The password every client must send. */
@@ -183,20 +170,6 @@ async function readDestination (reader: Reader, addressType: number): Promise<De
   return { host, port: (await reader.read(2)).readUInt16BE(0) }
 }
 
-function reply (code: number, bound: { address: string, port: number } = { address: '0.0.0.0', port: 0 }): Buffer {
-  const out = Buffer.alloc(10)
-  out[0] = VERSION
-  out[1] = code
-  out[3] = 0x01
-  bound.address.split('.').forEach((part, index) => { out[4 + index] = Number(part) })
-  out.writeUInt16BE(bound.port, 8)
-  return out
-}
-
-function describe (error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What a connection is for, once its handshake is done. */
 interface Request {
   readonly userName: string
@@ -291,13 +264,24 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
   socket.on('close', finish)
   socket.on('error', finish)
 
+  let farEnded = false
   let queue = Promise.resolve()
   const send = (bytes: Buffer): void => {
-    queue = queue.then(async () => { if (!closed) await stream.write(new Uint8Array(bytes)) }).catch(finish)
+    queue = queue.then(async () => { if (!closed) await stream.write(new Uint8Array(bytes)) }).catch(() => { if (farEnded) leave(true); else finish() })
+  }
+  /** The stream goes, and the client's connection once it has taken what is queued for it: with a reset where bytes of its own were not carried, so that it does not take them for sent. */
+  const leave = (reset: boolean): void => {
+    if (!release()) return
+    socket.removeAllListeners('data')
+    const cut = (): void => { if (reset) socket.resetAndDestroy(); else socket.destroy() }
+    if (socket.writableFinished) { cut(); return }
+    socket.once('finish', cut)
+    destroyAfterFlush(socket, FLUSH_WAIT_MS)
   }
   if (early.length > 0) send(early)
   socket.on('data', (chunk: Buffer) => {
     send(chunk)
+    if (farEnded) arm()
     // One chunk waits in the queue at a time, so a fast client cannot fill this process with bytes the tunnel has not taken.
     socket.pause()
     queue = queue.then(() => { if (!closed) socket.resume() })
@@ -308,10 +292,15 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
   let waiting = false
   const arm = (): void => {
     clearTimeout(grace)
-    grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs) // bytes that wait for the client give it a slow reader's time
+    if (farEnded) grace = setTimeout(leave, FLUSH_WAIT_MS, false)
+    else grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs) // bytes that wait for the client give it a slow reader's time
     grace.unref()
   }
-  socket.on('end', () => { clientEnded = true; arm() })
+  socket.on('end', () => {
+    clientEnded = true
+    if (farEnded) queue = queue.then(() => { leave(false) })
+    else arm()
+  })
   socket.resume()
 
   try {
@@ -330,83 +319,13 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
     // The stream ended in error: the client sees a closed connection.
     return finish()
   }
-  // The far end closed: what is queued for the client still goes out. What the client sends now has nowhere to go, and is read so that the close is a clean one.
-  if (!release()) return
-  socket.removeAllListeners('data')
-  socket.resume()
-  destroyAfterFlush(socket, FLUSH_WAIT_MS)
-}
-
-/**
- * `clientPort` is the port the client declared in its request, on this computer: the only one whose datagrams the relay passes
- * on and the only one it answers. A client that declares none is refused before this runs.
- */
-async function associate (control: Socket, lease: Lease, clientPort: number): Promise<void> {
-  let channel: UdpChannel
-  try {
-    channel = await lease.tunnel.bindUdp()
-  } catch {
-    lease.release()
-    control.end(reply(REPLY_HOST_UNREACHABLE))
-    return
-  }
-  const relay: DgramSocket = createSocket('udp4')
-  let closed = false
-  const finish = (): void => {
-    if (closed) return
-    closed = true
-    channel.close()
-    try { relay.close() } catch { /* never bound */ }
-    lease.release()
-    control.destroy()
-  }
-  try {
-    await new Promise<void>((resolve, reject) => {
-      relay.once('error', reject)
-      relay.bind(0, '127.0.0.1', () => { relay.off('error', reject); resolve() })
-    })
-  } catch {
-    finish()
-    return
-  }
-  if (control.destroyed) { finish(); return }
-  relay.on('error', finish)
-  control.on('close', finish)
-  control.on('end', finish)
-  control.on('error', finish)
-  control.on('data', () => {})
-  control.resume()
-  control.write(reply(REPLY_OK, { address: '127.0.0.1', port: relay.address().port }))
-
-  // The client's datagrams come from the port it declared, on loopback; a datagram from any other sender is not the client's.
-  relay.on('message', (message, from) => {
-    if (from.address !== CLIENT_ADDRESS || from.port !== clientPort) return
-    try {
-      const frame = SocksClient.parseUDPFrame(message)
-      if (frame.frameNumber !== 0) return
-      channel.sendTo(frame.remoteHost.host, frame.remoteHost.port, new Uint8Array(frame.data)).catch(() => {})
-    } catch {
-      // A frame that does not parse is dropped, like any lost datagram.
-    }
-  })
-
-  let failures = 0
-  while (!closed) {
-    try {
-      const datagram = await channel.recv(RECEIVE_SLICE_MS)
-      failures = 0
-      if (closed) continue
-      const frame = SocksClient.createUDPFrame({ remoteHost: { host: datagram.host, port: datagram.port }, data: Buffer.from(datagram.data) })
-      relay.send(frame, clientPort, CLIENT_ADDRESS)
-    } catch (error) {
-      if (closed || describe(error).includes('closed')) break
-      if (describe(error).includes('timed out')) continue
-      failures += 1
-      if (failures >= MAX_RECEIVE_ERRORS) break
-      await new Promise<void>((resolve) => { setTimeout(resolve, 200) })
-    }
-  }
-  finish()
+  if (closed) return
+  // The far end has ended. What is queued for the client still goes out, then the end; what the client goes on sending is carried
+  // until it ends too, sends nothing for as long as a slow one is given, or the tunnel takes no more.
+  farEnded = true
+  if (clientEnded) { queue = queue.then(() => { leave(false) }); return }
+  arm()
+  socket.end()
 }
 
 /** `signedIn` is called once the client has signed in and asked for something: false when the server is full of such connections. */

@@ -1,6 +1,7 @@
 // What a socket's `net.connect` reply and its delivered port become in the isolated world: the closures `main-world-sockets.ts`'s
 // `buildSocket` turns into a TcpSocket. Shared by a page's `orivon.net` (./net.ts) and a sealed integration host's
 // `orivonIntegration.net` (../integration-host-net.ts), which differ only in the channel the three control operations travel on.
+import { browserAnswers } from './control-call.js'
 import { createSocketPort } from '../ports/socket.js'
 import type { PortLike } from '../ports/socket.js'
 import type { MainWorldSocketBridge } from './main-world-bridges.js'
@@ -30,7 +31,7 @@ export type SocketControl = (
 
 /** `descriptor`'s socket over its delivered `port`, with `control` carrying close, setNoDelay and setKeepAlive. */
 export function buildSocketBridge (descriptor: SocketDescriptor, port: PortLike, control: SocketControl): MainWorldSocketBridge {
-  const socketPort = createSocketPort({ handleId: descriptor.id, port })
+  const socketPort = createSocketPort({ handleId: descriptor.id, port, browserAnswers })
 
   return {
     id: descriptor.id,

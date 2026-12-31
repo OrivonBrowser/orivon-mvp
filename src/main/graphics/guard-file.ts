@@ -10,10 +10,16 @@ export const GUARD_FILE = 'x11-vulkan.json'
 
 /** The record at `path`; none when the file is missing, unreadable or not a record. */
 export function readGuardRecord (path: string): GuardRecord {
+  const parsed = readRecordFile(path)
+  return parsed === undefined ? NO_GUARD_RECORD : guardRecordFrom(parsed)
+}
+
+/** What the file at `path` holds, or undefined when it is missing or not JSON. */
+export function readRecordFile (path: string): unknown {
   try {
-    return guardRecordFrom(JSON.parse(readFileSync(path, 'utf8')))
+    return JSON.parse(readFileSync(path, 'utf8'))
   } catch {
-    return NO_GUARD_RECORD
+    return undefined
   }
 }
 
@@ -24,7 +30,7 @@ export function writeGuardRecord (path: string, record: GuardRecord): boolean {
     writeFileAtomic(path, JSON.stringify(record))
     return true
   } catch (error) {
-    console.error('[graphics] the WebGPU-on-X11 guard could not keep its record:', error)
+    console.error('[graphics] a guard could not keep its record:', error)
     return false
   }
 }

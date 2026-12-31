@@ -62,6 +62,34 @@ describe('a secure connection the server ends', () => {
     expect(await readAll(await dial(port))).toEqual({ bytes: 5, end: 'ECONNRESET' })
   })
 
+  it('stays open for writing after the server has ended, and the server gets what is written and then the end', async () => {
+    let heard = ''
+    let settle: () => void = () => {}
+    const ended = new Promise<void>((resolve) => { settle = resolve })
+    const port = await secureServer((_raw, tls) => {
+      tls.on('data', (chunk) => { heard += String(chunk) }).once('end', settle)
+      tls.end('hello')
+    })
+    const dialed = await dial(port)
+    expect(await readAll(dialed)).toEqual({ bytes: 5, end: 'done' })
+    const writer = dialed.writable.getWriter()
+    await writer.write(new TextEncoder().encode('after your end'))
+    await writer.close()
+    await ended
+    expect(heard).toBe('after your end')
+  })
+
+  it('fails after one write to a server that is gone for good, which nothing more has to be written to find out', async () => {
+    const port = await secureServer((raw, tls) => { tls.end('hello', () => { setTimeout(() => { raw.destroy() }, 20) }) })
+    const dialed = await dial(port)
+    expect(await readAll(dialed)).toEqual({ bytes: 5, end: 'done' })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const writer = dialed.writable.getWriter()
+    const failed = writer.closed.then(() => 'closed', (error: NodeJS.ErrnoException) => String(error.code))
+    await writer.write(new TextEncoder().encode('after your end')).catch(() => {})
+    expect(await failed).toMatch(/^(EPIPE|ECONNRESET)$/)
+  })
+
   it('fails a write under way when the server resets', async () => {
     const port = await secureServer((raw) => { setTimeout(() => { raw.resetAndDestroy() }, 50) })
     const dialed = await dial(port)

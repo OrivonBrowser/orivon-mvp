@@ -1,6 +1,5 @@
-// What Settings keeps about graphics: whether this Orivon runs on an X11 session (where the WebGPU choice is offered) and
-// the last time Orivon turned that choice off by itself. Both are main's to say; this asks, and asks again when main says
-// the answer changed.
+// What Settings keeps about graphics: for each graphics choice, whether this computer offers it and the last time Orivon
+// turned it off by itself. Both are main's to say; this asks, and asks again when main says the answer changed.
 import type { OrivonInternal } from '../shared/bridge.js'
 import type { SettingsPart } from './settings-parts.js'
 
@@ -25,6 +24,7 @@ export function offerOf (reply: unknown): { readonly offered: boolean, readonly 
 export class GraphicsPart implements SettingsPart {
   offered = false
   revert: Reverted | null = null
+  twoCards: { readonly offered: boolean, readonly revert: Reverted | null } = { offered: false, revert: null }
 
   constructor (private readonly bridge: OrivonInternal, private readonly notify: () => void) {}
 
@@ -43,5 +43,6 @@ export class GraphicsPart implements SettingsPart {
     const answer = offerOf(await this.bridge.request('graphics', { type: 'x11Vulkan' }))
     this.offered = answer.offered
     this.revert = answer.revert
+    this.twoCards = offerOf(await this.bridge.request('graphics', { type: 'twoCards' }))
   }
 }

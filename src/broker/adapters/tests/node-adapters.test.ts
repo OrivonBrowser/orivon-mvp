@@ -296,6 +296,7 @@ describe('listenTcp against a real TCP client', () => {
     expect(accepted?.remotePort).toBe(second.localPort)
 
     second.destroy()
+    await accepted?.destroy('closed')
     await listened.destroy('closed')
   })
 

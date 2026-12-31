@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSocketRelay } from '../socket.js'
 import { createPortRegistry } from '../port-registry.js'
+import type { OrivonError } from '../../../../contracts/errors.js'
 import { fakePort, fakeTcpSocket, tick } from '../../tests/ipc.test-helpers.js'
 import type { PortRegistry } from '../port-registry.js'
 import type { RegisteredSocket } from '../port-transport.js'
@@ -105,6 +106,34 @@ describe('createSocketRelay -- write side (new: routes write/write-end/write-abo
 
     expect(failSpy).toHaveBeenCalledWith('limit', undefined)
     expect(registeredEntry(registry)).toBeUndefined() // the socket-budget slot was actually freed
+  })
+})
+
+describe('createSocketRelay -- a connection cut after the peer has ended its side', () => {
+  it.each([['revoked', 'revoked'], [undefined, 'closed']] as const)('tells the page of it (%s) through the writing side, the end being told already', async (code, told) => {
+    const { socket, settleClosed } = fakeTcpSocket(new ReadableStream({ start (c) { c.close() } }))
+    const port = fakePort()
+
+    createSocketRelay({ origin: ORIGIN, socket, port, registry: createPortRegistry<RegisteredSocket>(), readWindowBytes: 1_000, writeWindowBytes: 1_000 })
+    await tick()
+    expect(port.sent).toEqual([{ kind: 'end', handleId: 'handle-1' }])
+    settleClosed(code === undefined ? undefined : Object.assign(new Error('withdrawn'), { name: 'OrivonError', code }) as OrivonError)
+    await tick()
+
+    expect(port.sent.slice(1)).toEqual([{ kind: 'write-failed', handleId: 'handle-1', code: told }])
+  })
+
+  it('says nothing more once both sides have ended', async () => {
+    const { socket, settleClosed } = fakeTcpSocket(new ReadableStream({ start (c) { c.close() } }), new WritableStream())
+    const port = fakePort()
+
+    createSocketRelay({ origin: ORIGIN, socket, port, registry: createPortRegistry<RegisteredSocket>(), readWindowBytes: 1_000, writeWindowBytes: 1_000 })
+    port.emit({ kind: 'write-end', handleId: 'handle-1' })
+    await tick()
+    settleClosed()
+    await tick()
+
+    expect(port.sent).toEqual([{ kind: 'end', handleId: 'handle-1' }])
   })
 })
 

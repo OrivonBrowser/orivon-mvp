@@ -17,6 +17,9 @@ import { openRegular } from './open-regular.js'
 /** The file system a stream on a lent descriptor uses: the real one, with a `close` that leaves the number open. */
 const LENT = { open: fsOpenCallback, read, write, writev, close: (_fd: number, done: (error: NodeJS.ErrnoException | null) => void) => { done(null) } }
 
+/** The largest read that is made without a look at the file's size. */
+const SMALL_READ = 64 * 1024
+
 /** Destroys `stream` and resolves once it has let go of the descriptor: Node holds `close` back until its pending call returns. */
 async function letGo (stream: ReadStream | WriteStream): Promise<void> {
   if (stream.closed) return
@@ -70,8 +73,9 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         // allocate a buffer the file could never fill. A concurrent write
         // growing the file after this stat is a short read exactly as
         // permitted; one shrinking it is `handle.read`'s own EOF case.
-        const { size } = await handle.stat()
-        const clamped = Math.max(0, Math.min(length, size - position, LIMITS.fileReadBytes))
+        // A small one is allocated as it was asked: a look at the size costs as much as the read.
+        const left = length <= SMALL_READ ? length : (await handle.stat()).size - position
+        const clamped = Math.max(0, Math.min(length, left, LIMITS.fileReadBytes))
         const buffer = Buffer.alloc(clamped)
         const { bytesRead } = await handle.read({ buffer, position, length: clamped })
         // Same copy discipline as readFile above -- see that method's own

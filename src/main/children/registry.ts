@@ -22,6 +22,8 @@ export interface ChildHostRegistry {
    * the same refusal shape `appTabArgsFor` gives an ordinary tab, never an
    * error the calling page could distinguish from "no host exists yet". */
   connect (event: ControlEvent): Promise<void>
+  /** Whether a connect the calling frame sent is still to be answered: the page's sign of life for one that takes long. */
+  answers (event: ControlEvent): boolean
   /** `before-quit`'s own call: every open host, closed. */
   closeAll (): Promise<void>
 }
@@ -143,5 +145,5 @@ export function createChildHostRegistry (
     await pool.closeAll()
   }
 
-  return { connect, closeAll }
+  return { connect, answers: ({ senderFrame }) => senderFrame !== null && connecting.has(senderFrame), closeAll }
 }

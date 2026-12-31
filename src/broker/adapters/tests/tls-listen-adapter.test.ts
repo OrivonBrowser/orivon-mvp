@@ -556,7 +556,7 @@ describe('an accepted socket behaves as a plain accepted socket does', () => {
     if (accepted === null) throw new Error('no connection')
 
     peer.end('done')
-    expect(await readText(accepted.readable, 4)).toBe('done')
+    expect(await readText(accepted.readable, Infinity), 'read to its end').toBe('done')
     const writer = accepted.writable.getWriter()
     await writer.write(new TextEncoder().encode('bye'))
     const reply = await new Promise<string>((resolve) => peer.once('data', (chunk: Buffer) => resolve(chunk.toString())))
