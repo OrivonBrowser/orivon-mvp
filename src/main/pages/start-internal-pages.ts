@@ -37,6 +37,7 @@ import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
 import { secureDnsAnswering } from '../privacy/install-privacy-net.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
+import { ownNamesDomain } from '../own-names/own-names-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
 import { afterStartTail } from './after-start-tail.js'
@@ -216,6 +217,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       refuses: (key, value) => key === 'appearance.newTabBackground' && value === 'custom' ? services.newTabBackground.hasUsableCopy().then((has) => !has) : undefined
     }),
     searchEngines: searchEnginesDomain(services.searchEngines, services.settings, { isPrivate: services.isPrivate }),
+    'own-names': ownNamesDomain(services.ownNames, { isPrivate: services.isPrivate }),
     shortcuts: shortcutsDomain(services.shortcuts),
     startup: startupDomain(services.windows),
     bookmarks: bookmarksDomain(services.bookmarks, {

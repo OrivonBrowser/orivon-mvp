@@ -87,7 +87,7 @@ it ends, so `start-launch.ts` refuses one that is not directly under the temp di
 system names a new one, and present.
 
 **What a private session starts with is a short list** (`private-session.ts`, `public-seed.ts`): the settings,
-keyboard shortcuts, search engines (`search-engines.json`, read and never written there) and the built-in integrations' order and state (`integrations/builtins.json`, the same) of the profile that opened it -- all preferences -- and the light client's checkpoint file,
+keyboard shortcuts, search engines (`search-engines.json`, `own-names.json`, read and never written there) and the built-in integrations' order and state (`integrations/builtins.json`, the same) of the profile that opened it -- all preferences -- and the light client's checkpoint file,
 which is public and without which a `.eth` name would fail once the shipped one is old. Zoom levels, a list of
 sites, are never copied, and neither is the list of IPNS names visited that sits beside the checkpoint: it says
 what the person has browsed. A new profile gets the same seed. Adding to the list is a change

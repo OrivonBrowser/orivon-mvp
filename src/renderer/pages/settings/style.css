@@ -7,7 +7,9 @@
 @import './site-data/site-data.css';
 @import './sites/sites.css';
 @import './web3sites/web3sites.css';
+@import './controls/saved-list.css';
 @import './engines.css';
+@import './own-names.css';
 @import './sidebar.css';
 @import './nav-attention.css';
 @import '../integrations/style.css';

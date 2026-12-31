@@ -138,6 +138,7 @@
     { "prefix": "src/main/local-files", "run": ["sites"] },
     { "prefix": "src/main/memory-saver", "run": ["tabs", "packages/ipfs"] },
     { "prefix": "src/main/omnibox", "run": ["toolbar", "packages/search", "packages/wallet", "packages/helios", "packages/ipfs", "packages/swarm"] },
+    { "prefix": "src/main/own-names", "run": ["toolbar", "shell-pages"] },
     { "prefix": "src/main/os", "run": ["window", "packages/extensions"] },
     { "prefix": "src/main/overlays", "run": ["window", "toolbar", "page", "packages/search", "packages/wallet", "packages/helios", "packages/ipfs", "packages/swarm", "packages/extensions"] },
     { "prefix": "src/main/page-tools", "run": ["page"] },

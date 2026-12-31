@@ -6,6 +6,7 @@ import type { OrivonInternal } from '../shared/bridge.js'
 import { GraphicsPart } from './graphics-part.js'
 import { NewTabPart } from './new-tab-part.js'
 import { OsPart } from './os-part.js'
+import { OwnNamesPart } from './own-names-part.js'
 import { PasswordsPart } from './passwords/passwords-part.js'
 import { RoutePart } from './route-part.js'
 import { SiteDataPart } from './site-data/site-data-part.js'
@@ -29,6 +30,7 @@ export const SETTINGS_PARTS: readonly SettingsPartDef[] = [
   { name: 'graphics', create: (bridge, notify) => new GraphicsPart(bridge, notify) },
   { name: 'newTab', create: (bridge, notify) => new NewTabPart(bridge, notify) },
   { name: 'os', create: (bridge, notify) => new OsPart(bridge, notify) },
+  { name: 'ownNames', create: (bridge, notify, show) => new OwnNamesPart(bridge, notify, show) },
   { name: 'passwords', create: (bridge, notify) => new PasswordsPart(bridge, notify) },
   { name: 'route', create: (bridge, notify) => new RoutePart(bridge, notify) },
   { name: 'siteData', create: (bridge, notify) => new SiteDataPart(bridge, notify) },

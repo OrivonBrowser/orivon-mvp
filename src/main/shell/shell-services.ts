@@ -14,6 +14,7 @@ import { HidApprovals, integrationHidApprovals } from '../devices/hid-approvals.
 import { openSchemeChoices } from '../scheme-routing/migrate-scheme-choices.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import { SearchEngineStore } from '../browsing/search-engine-store.js'
+import { OwnNameStore } from '../own-names/own-name-store.js'
 import { InternalPageRegistry } from '../pages/internal-registry.js'
 import { heldSettings } from '../settings/settings-file.js'
 import { SettingsStore } from '../settings/settings-store.js'
@@ -128,6 +129,8 @@ export interface ShellServices {
   /** The open windows, kept in `session.json`; a private session writes nothing. */
   /** The engines a keyword searches: the built-in ones and the person's own; a private session reads the list and never changes it. */
   readonly searchEngines: SearchEngineStore
+  /** The ways of writing addresses the person added; a private session reads the list and never changes it. */
+  readonly ownNames: OwnNameStore
   readonly session: SessionLog
   readonly settings: SettingsStore
   /** The Web3 Score providers the person has on, mixed, each with one cache for every window. */
@@ -244,6 +247,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     savedPasswords: savedPasswordsSwitch(() => ctx.integrations),
     profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void askQuestion({}, { kind: 'notice', title: 'No private window was opened', message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[private] saying why no window opened failed:', error) }) } }),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
+    ownNames: new OwnNameStore(join(userDataPath, 'own-names.json'), { readOnly: runtime.isPrivate }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
     scoreSources,
