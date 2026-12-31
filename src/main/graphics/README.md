@@ -1,8 +1,10 @@
-# `src/main/graphics/`: WebGPU on an X11 session, and the losses of the graphics process
+# `src/main/graphics/`: WebGPU on Linux, and the losses of the graphics process
 
 **What lives here.** The opt-in setting `graphics.webgpuOnX11` and what it does to this process: whether it
 applies, the switches it sets before Chromium reads them, the guard that turns it off after a bad run, and what Settings
 may ask about it. A website's question for WebGPU (`../site-settings/webgpu-ask.ts`) reads what this run did, through `x11VulkanOffer` and `x11VulkanReading`, and sets the setting from the answer.
+
+It also holds what Orivon does on a Wayland session of a computer with an Intel and an NVIDIA card, where pages get no working WebGPU unless the graphics process sees one card's Vulkan driver alone (section Two graphics cards under Wayland).
 
 **What it depends on.** `electron` (`x11-vulkan-runner.ts` only); [`../settings/`](../settings/) (`readSettingBeforeReady`, `forceSettingsFile`, the store's `set` and `onChange`); [`../privacy/gpc-switch.ts`](../privacy/gpc-switch.ts) (the merge of one feature into `--enable-features`); [`../diagnostics/shell-console.ts`](../diagnostics/shell-console.ts) (`isOrdinaryEnd`, so the guard and the crash records agree on what a bad end is); [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the shape of a domain); [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the guard's record lands whole or not at all).
 
@@ -10,7 +12,7 @@ may ask about it. A website's question for WebGPU (`../site-settings/webgpu-ask.
 
 **Owner stream.** `shell`.
 
-**Electron dependence.** Pure: `x11-vulkan.ts` (the rules and the guard's decisions), `guard-file.ts` (plain `fs`), `gpu-loss-limit.ts` and `graphics-domain.ts`. Tied to Electron: `x11-vulkan-runner.ts`.
+**Electron dependence.** Pure: `x11-vulkan.ts` (the X11 rules and the guard's decisions, which both choices use), `wayland-hybrid.ts` (which card, or why none), `guard-file.ts` (plain `fs`), `two-cards-file.ts` (the record's name), `gpu-loss-limit.ts` (when the losses of the graphics process are too many) and `graphics-domain.ts`. Tied to Electron: `guarded-run.ts` (the guard in this process), `x11-vulkan-runner.ts`, and `wayland-hybrid-runner.ts`, which also reads Linux's `/sys` and `/proc`.
 
 ## Design notes
 
@@ -32,3 +34,17 @@ A setting that reads on beside a revert in the record at start is a turn-off the
 **Granting a site turns the setting on, and the Settings switch is still the only way off.** On an X11 session whose run did not start in this mode, a website's page that gets no adapter is asked for WebGPU anyway, because granting turns the setting on and offers a restart (`../site-settings/webgpu-ask.ts`; ADR-0106). The question is not asked in a run the guard has reverted, which names the revert in Settings and `orivon://gpu` instead, nor in a private window, whose switch is locked. A site that already has an answer is never asked again, so a person who turned the mode off keeps it off whatever the sites they granted ask; the setting is changed only by the grant of a site that had no answer.
 
 **Not measured.** A real Xorg session, which is the case upstream's block was written for (video composited blank on an NVIDIA hybrid laptop). Until a computer like that has run this, whether the video decoder picks the integrated GPU there is *provisional*; a report from `orivon://report` on such a computer would settle it.
+
+## Two graphics cards under Wayland
+
+**The problem.** With both cards' Vulkan drivers in sight of the graphics process, a page gets no adapter when Intel draws (Chromium's block list marks the NVIDIA card active and refuses the bridge from GL to Vulkan), an adapter of the other card whose canvas stays empty when that bridge is forced, and, when NVIDIA draws, a device that is lost at its first use. With the drawing card's driver alone, and `ForceEnableWebGpuInterop` for Intel, both work. No Chromium switch limits the drivers; only the Vulkan loader's variables do.
+
+**The variables are given to the graphics process as it starts, not to a restarted browser.** Chromium makes the graphics process from the zygote, which was started, with its environment, before any script ran: that is why setting a variable from main has no effect. `no-zygote`, set from `boot()` until `ready`, makes the browser start that one process itself, so it inherits main's environment, variables included. The zygote it would have come from applies no sandbox to it, so nothing is lost. Pages' processes are started after `ready`, from the zygote, as ever; the variables are deleted from main at the same moment, so no program Orivon opens has them. `--gpu-launcher` has no effect here, being passed over by the zygote.
+
+**Which card.** The one the graphics process drew on last, read, once the first window is shown, as the WebGL renderer one of Orivon's own pages sees (`app.getGPUInfo` names none, and marks the NVIDIA card active whichever draws) and kept in `wayland-two-cards.json`, which a private session starts with a copy of. A profile that has never run takes the card the firmware drew the start-up screen on (`boot_vga`), which is what a Wayland desktop draws on unless told otherwise; where that is wrong, WebGPU stays as broken as without any of this until the next start.
+
+**When nothing changes.** Anything but Linux with Ozone Wayland, an Intel and an NVIDIA card with no AMD one, and both proprietary drivers installed; a variable or switch that already says which card or how graphics are drawn (`CARD_VARIABLES`, `CARD_SWITCHES`), which covers a program started through `prime-run`. AMD with a second card is not measured.
+
+**Turning it off.** Settings, Performance, Graphics, "Use the screen's graphics card for WebGPU", on by default and shown only on such a computer. The same guard as for X11 turns it off after the graphics process ends badly, pages fall back to the processor, or a run never paints its window; turning it on again forgets that. A graphics process that Chromium starts again within a run comes from the zygote and is not limited.
+
+**For a report.** `gpu.twoCards` holds the card chosen, why (or why nothing was), whether the graphics process really was the browser's own child (`inPlace`; false means it started before `ready` could see it and the run was not limited), the card last drawn on and the last revert.

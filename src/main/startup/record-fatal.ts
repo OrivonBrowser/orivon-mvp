@@ -1,6 +1,6 @@
 // What the browser does when an error ends the process, called by `start.ts` through `index.ts` (startup/fatal-exit.ts waits for what it returns).
 import { recordFatal as recordFatalCrash } from '../diagnostics/diagnostics-runner.js'
-import { x11VulkanStartAborted } from '../graphics/x11-vulkan-runner.js'
+import { graphicsStartAborted } from '../graphics/guarded-run.js'
 import { runBeforeQuit } from '../registry.js'
 import { subsystems } from '../subsystems.js'
 
@@ -21,7 +21,7 @@ export function recordFatal (kind: string, error: unknown): Promise<void> {
 }
 
 function record (kind: string, error: unknown): void {
-  x11VulkanStartAborted()
+  graphicsStartAborted()
   recordFatalCrash(kind, error)
 }
 
