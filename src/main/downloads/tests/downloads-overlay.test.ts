@@ -18,16 +18,17 @@ function rig (list: DownloadEntry[], peek = false) {
     pause: vi.fn(() => true), resume: vi.fn(() => true), cancel: vi.fn(() => true), retry: vi.fn(() => true), remove: vi.fn(() => true),
     keep: vi.fn((id: string) => list.some((each) => each.id === id && each.state === 'held')),
     discard: vi.fn(() => true),
-    open: vi.fn(async () => true), showInFolder: vi.fn(() => true)
+    open: vi.fn(async () => true), showInFolder: vi.fn(() => true), drag: vi.fn(() => true)
   }
-  const tabs = { openInternal: vi.fn(), changed: vi.fn() }
+  const front = {}
+  const tabs = { openInternal: vi.fn(), changed: vi.fn(), activeWebContents: () => front }
   const window = { tabs }
   const services = { downloads }
   const send = vi.fn()
   const close = vi.fn()
   const win = { window, services, send, close } as unknown as OverlayWindow
   const handler = (peek ? downloadsPeekOverlay : downloadsOverlay).attach(win)
-  return { handler, downloads, tabs, send, close, unsubscribed, fire: (change: DownloadEntry | null) => { listener(change) }, window, services }
+  return { handler, downloads, tabs, send, close, unsubscribed, fire: (change: DownloadEntry | null) => { listener(change) }, window, services, front }
 }
 
 describe('the overlay definitions', () => {
@@ -143,6 +144,15 @@ describe('requests from the page', () => {
     downloads.open.mockResolvedValueOnce(false)
     await handler.request({ type: 'open', id: 'a' })
     expect(close).toHaveBeenCalledTimes(2)
+  })
+
+  it('drags the file from the page in front, and stays open for the next one', async () => {
+    const { handler, downloads, close, front } = rig([entry('a', 'completed')])
+    expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: true })
+    expect(downloads.drag).toHaveBeenCalledExactlyOnceWith('a', front)
+    downloads.drag.mockReturnValueOnce(false)
+    expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: false })
+    expect(close).not.toHaveBeenCalled()
   })
 
   it('closes and opens the Downloads page on "Show all downloads"', async () => {

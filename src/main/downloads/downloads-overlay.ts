@@ -6,6 +6,7 @@ import { throttleChanges } from './change-throttle.js'
 import { asBubbleRequest, bubbleRows } from './bubble-rows.js'
 import type { BubbleById } from './bubble-rows.js'
 import type { DownloadService } from './download-service.js'
+import { dragSourceOf } from './drag-source.js'
 import { PEEK_CONTROLLERS } from './peek-controller.js'
 import { attentionFor } from './window-attention.js'
 
@@ -14,7 +15,7 @@ export const DOWNLOADS_PEEK_OVERLAY = 'downloads-peek'
 /** Live rows follow the list at this pace. */
 const ROWS_INTERVAL_MS = 200
 
-const BY_ID: Readonly<Record<Exclude<BubbleById, 'open' | 'showInFolder'>, (service: DownloadService, id: string) => boolean>> = {
+const BY_ID: Readonly<Record<Exclude<BubbleById, 'open' | 'showInFolder' | 'drag'>, (service: DownloadService, id: string) => boolean>> = {
   pause: (service, id) => service.pause(id),
   resume: (service, id) => service.resume(id),
   cancel: (service, id) => service.cancel(id),
@@ -57,6 +58,8 @@ export function createDownloadsBubble (win: OverlayWindow, peek: boolean): Overl
         return { ok: true }
       }
       const { id, type } = asked
+      // The bubble stays: the person may have more than one file to drag out of it.
+      if (type === 'drag') return { ok: downloads.drag(id, dragSourceOf(window)) }
       if (type !== 'open' && type !== 'showInFolder') return { ok: BY_ID[type](downloads, id) }
       const ok = type === 'open' ? await downloads.open(id) : downloads.showInFolder(id)
       if (ok) win.close()

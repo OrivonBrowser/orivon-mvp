@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types.js'
 import type { ShellServices } from '../../shell/shell-services.js'
+import type { PanelViewDef } from '../panel-types.js'
+import { viewById } from '../panel-views.js'
 import { fakeWindow } from './panel-fakes.js'
 import type { FakeWindow } from './panel-fakes.js'
 import { createSidePanelHandler, DEFAULT_OPEN, REFRESH_MS, sidePanelOverlay } from '../side-panel-overlay.js'
@@ -137,6 +139,16 @@ describe('requests', () => {
     expect(store.remove).toHaveBeenCalledWith(['a'])
     ask({ type: 'remove', view: 'downloads', id: 'd1' })
     ask({ type: 'remove', view: 'imaginary', id: 'a' })
+  })
+
+  it('drags a row\'s file in the view that has files, and nothing in the others', () => {
+    const drag = vi.spyOn(viewById('downloads') as Required<PanelViewDef>, 'drag').mockImplementation(() => {})
+    ask({ type: 'drag', view: 'downloads', id: 'd1' })
+    expect(drag).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'd1')
+    ask({ type: 'drag', view: 'bookmarks', id: 'a' })
+    ask({ type: 'drag', view: 'imaginary', id: 'a' })
+    expect(drag).toHaveBeenCalledTimes(1)
+    drag.mockRestore()
   })
 
   it('switches view, refusing one nobody lists', () => {

@@ -22,7 +22,7 @@ export class ClickGuard {
   }
 
   /** Every action in the peek waits for it to settle, and Keep waits for its own row to. */
-  allows (action: BubbleActionId | 'open', id: string): boolean {
+  allows (action: BubbleActionId | 'open' | 'drag', id: string): boolean {
     const now = this.now()
     if (this.peek && now < this.peekReadyAt) return false
     return action !== 'keep' || now >= (this.heldReadyAt.get(id) ?? 0)

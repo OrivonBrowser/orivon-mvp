@@ -99,7 +99,8 @@ export class DownloadsView {
     }
     const row = new DownloadRow(entry, {
       act: (action, target) => { void this.act(action, target) },
-      open: (target) => { void this.act('open', target) }
+      open: (target) => { void this.act('open', target) },
+      drag: (target) => { void this.act('drag', target) }
     })
     this.rows.set(entry.id, row)
     return row
@@ -113,7 +114,7 @@ export class DownloadsView {
     this.clearButton.disabled = !this.state.clearable
   }
 
-  private async act (action: ActionId | 'open', entry: DownloadEntry): Promise<void> {
+  private async act (action: ActionId | 'open' | 'drag', entry: DownloadEntry): Promise<void> {
     if (action === 'remove') this.moveCurrentAway(entry.id)
     this.failure.hidden = true
     if (await this.state.act(action, entry.id)) return

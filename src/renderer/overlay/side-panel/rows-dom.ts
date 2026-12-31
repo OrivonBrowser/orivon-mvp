@@ -2,6 +2,7 @@
 // through `h()`; the match is marked with <mark> pieces cut by `pieces`.
 import { faviconElement } from '../../icons.js'
 import { h } from '../../pages/shared/dom.js'
+import { dragsFile } from '../../pages/shared/file-drag.js'
 import { fileIcon, folderIcon, folderOpenIcon } from '../../pages/shared/icons.js'
 import { pieces } from './rows.js'
 import type { ShownRow } from './rows.js'
@@ -16,6 +17,8 @@ export interface RowOptions {
   domId: string
   /** Which view the row belongs to: a download has no site icon. */
   downloads: boolean
+  /** Asks for the drag of the row's file, when it has one. */
+  drag: () => void
 }
 
 export const ARMED_TEXT = 'Press Delete again to remove'
@@ -57,6 +60,10 @@ function option (row: ShownRow, options: RowOptions): HTMLElement {
     meta === undefined ? null : h('span', { className: options.armed ? 'item-meta sp-armed' : 'item-meta' }, meta)
   )
   if (row.sub === undefined) el.classList.add('no-sub')
+  if (row.file === true) {
+    el.draggable = true
+    dragsFile(el, { start: options.drag })
+  }
   if (row.progress !== undefined) {
     const bar = h('span', { className: 'progress-bar' })
     const track = h('div', { className: row.progress === null ? 'progress indeterminate sp-progress' : 'progress sp-progress', role: 'progressbar', ariaLabel: `Downloading ${row.title}` }, bar)
