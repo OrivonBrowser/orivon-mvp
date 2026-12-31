@@ -3,7 +3,7 @@
 - **Status:** accepted
 - **Date:** 2026-12-31
 - **Type:** architecture
-- **Decided by:** owner (names that are not made of dots, with any sign, brought by an integration or by the person; typing one searches, and the suggestions offer it), AI recommendation accepted by default (the mapping to a host, plain HTTP, how it is shown)
+- **Decided by:** owner (names that are not made of dots, with any sign, brought by an integration or by the person; typing one searches, and the suggestions offer it; core gives the support and brings no such name system), AI recommendation accepted by default (the mapping to a host, plain HTTP, how it is shown)
 
 ## Decision
 
@@ -16,6 +16,7 @@ Settings, which are offered in the same list and open the address the person gav
 
 The Spaces Protocol names people and sites `alice@bitcoin` on Bitcoin. Orivon reads a name only when it is a host: letters, digits, hyphens and dots. In a URL,
 `http://alice@bitcoin/` is the user `alice` at the host `bitcoin`, so such a name cannot be a page's address as it stands.
+Whoever builds an integration for such a name system needs the browser's part of it: this is that part, and the integration is theirs.
 
 ## Alternatives considered
 
