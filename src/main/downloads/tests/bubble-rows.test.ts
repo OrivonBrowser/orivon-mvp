@@ -30,7 +30,7 @@ describe('bubbleRows', () => {
 
 describe('asBubbleRequest', () => {
   it('accepts every action that names a download by its id', () => {
-    for (const type of ['pause', 'resume', 'cancel', 'retry', 'remove', 'open', 'showInFolder', 'keep', 'discard']) {
+    for (const type of ['pause', 'resume', 'cancel', 'retry', 'remove', 'open', 'showInFolder', 'drag', 'keep', 'discard']) {
       expect(asBubbleRequest({ type, id: 'abc' })).toEqual({ type, id: 'abc' })
     }
   })

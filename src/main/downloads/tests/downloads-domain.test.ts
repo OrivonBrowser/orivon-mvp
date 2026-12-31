@@ -11,7 +11,7 @@ function setup () {
     list: vi.fn(() => [{ id: 'a' }]),
     pause: vi.fn(() => true), resume: vi.fn(() => true), cancel: vi.fn(() => true), retry: vi.fn(() => true), remove: vi.fn(() => true),
     keep: vi.fn(() => true), discard: vi.fn(() => true),
-    showInFolder: vi.fn(() => true), open: vi.fn(async () => false), deleteFile: vi.fn(async () => true), clear: vi.fn()
+    showInFolder: vi.fn(() => true), open: vi.fn(async () => false), deleteFile: vi.fn(async () => true), drag: vi.fn(() => true), clear: vi.fn()
   }
   const host: DownloadsHost = {
     isPrivate: false,
@@ -41,6 +41,15 @@ describe('the downloads domain', () => {
     const { call, service } = setup()
     await call('downloads', { type, id: 'abc' })
     expect((service as unknown as Record<string, ReturnType<typeof vi.fn>>)[type]).toHaveBeenCalledWith('abc')
+  })
+
+  it('drags the file from the page that asks, and only for the Downloads page', async () => {
+    const { domain, service } = setup()
+    const contents = {} as WebContents
+    expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'downloads', contents })).toEqual({ ok: true })
+    expect(service.drag).toHaveBeenCalledExactlyOnceWith('abc', contents)
+    expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'settings', contents })).toBeUndefined()
+    expect(service.drag).toHaveBeenCalledTimes(1)
   })
 
   it('answers with what the service said', async () => {

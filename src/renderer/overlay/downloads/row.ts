@@ -3,6 +3,7 @@
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h } from '../../pages/shared/dom.js'
 import { closeIcon, fileIcon, folderOpenIcon, pauseIcon, playIcon, refreshIcon, warningIcon } from '../../pages/shared/icons.js'
+import { dragsFile, hasFile } from '../../pages/shared/file-drag.js'
 import { fractionOf } from '../../pages/shared/format-bytes.js'
 import { lineFor, rowActions, showsFolderBadge } from './line.js'
 import type { BubbleAction, BubbleActionId } from './line.js'
@@ -29,19 +30,21 @@ export class BubbleRow {
   private readonly actions = h('div', { className: 'dlb-actions' })
   private held = false
 
-  constructor (entry: DownloadEntry, private readonly act: (action: BubbleActionId, entry: DownloadEntry) => void) {
+  constructor (entry: DownloadEntry, private readonly act: (action: BubbleActionId | 'drag', entry: DownloadEntry) => void) {
     this.entry = entry
     this.element = h('li', { className: 'dlb-row', role: 'listitem', tabIndex: -1 },
       this.icon,
       h('div', { className: 'dlb-main' }, this.name, h('div', { className: 'dlb-line' }, this.line, this.badge), this.progress),
       this.actions)
     this.element.dataset['id'] = entry.id
+    dragsFile(this.element, { start: () => { this.act('drag', this.entry) }, except: this.actions })
     this.update(entry)
   }
 
   update (entry: DownloadEntry): void {
     this.entry = entry
     this.element.className = `dlb-row is-${entry.state}${entry.danger ? ' is-danger' : ''}${entry.missing === true ? ' is-missing' : ''}`
+    this.element.draggable = hasFile(entry)
     const held = entry.state === 'held'
     if (held !== this.held) {
       this.held = held

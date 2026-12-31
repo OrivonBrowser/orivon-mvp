@@ -110,6 +110,7 @@ export function createSidePanelHandler (win: OverlayWindow): OverlayHandler {
         case 'open': open(asked.view, asked.id, asked.how); return undefined
         case 'remove': viewById(asked.view)?.remove?.(win, asked.id); return undefined
         case 'menu': menu(asked.view, asked.id); return undefined
+        case 'drag': viewById(asked.view)?.drag?.(win, asked.id); return undefined
         case 'view': host.choose(asked.view); return undefined
         case 'picker': host.pickerToggled(asked.open); return undefined
         case 'page': {

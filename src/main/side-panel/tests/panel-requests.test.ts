@@ -7,6 +7,7 @@ describe('asRequest', () => {
     expect(asRequest({ type: 'open', view: 'history', id: '4', how: 'window' })).toEqual({ type: 'open', view: 'history', id: '4', how: 'window' })
     expect(asRequest({ type: 'remove', view: 'history', id: '4' })).toEqual({ type: 'remove', view: 'history', id: '4' })
     expect(asRequest({ type: 'menu', view: 'history', id: '4' })).toEqual({ type: 'menu', view: 'history', id: '4' })
+    expect(asRequest({ type: 'drag', view: 'downloads', id: '4' })).toEqual({ type: 'drag', view: 'downloads', id: '4' })
     expect(asRequest({ type: 'view', view: 'ext:abc' })).toEqual({ type: 'view', view: 'ext:abc' })
     expect(asRequest({ type: 'page', view: 'history' })).toEqual({ type: 'page', view: 'history' })
     expect(asRequest({ type: 'picker', open: true })).toEqual({ type: 'picker', open: true })

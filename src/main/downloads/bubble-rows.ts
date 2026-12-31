@@ -17,7 +17,7 @@ export function bubbleRows (list: readonly DownloadEntry[], limit = BUBBLE_ROWS)
     .map(({ entry }) => ({ ...entry, savePath: '', referrer: '' }))
 }
 
-const BY_ID = ['pause', 'resume', 'cancel', 'retry', 'remove', 'open', 'showInFolder', 'keep', 'discard'] as const
+const BY_ID = ['pause', 'resume', 'cancel', 'retry', 'remove', 'open', 'showInFolder', 'drag', 'keep', 'discard'] as const
 export type BubbleById = typeof BY_ID[number]
 
 export type BubbleRequest =

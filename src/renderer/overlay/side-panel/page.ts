@@ -163,7 +163,7 @@ export const sidePanelPage: OverlayPage = {
       const tree = isTree()
       let count = 0
       list.replaceChildren(...shown.map((row) => rowElement(row, {
-        query, tree, armed: armed === row.id, domId: `sp-row-${String(count++)}`, downloads: meta?.icon === 'downloads'
+        query, tree, armed: armed === row.id, domId: `sp-row-${String(count++)}`, downloads: meta?.icon === 'downloads', drag: () => { send({ type: 'drag', view, id: row.id }) }
       })))
       setSelected(selected, false)
       drawFoot(meta)
