@@ -1,11 +1,11 @@
 // Transcribed from docs/architecture/integrations.md, section "Names that are not hosts".
 //
-// name-forms.ts - How people write the names of a name system whose names are not hosts, such as `alice@bitcoin`
+// name-forms.ts - How people write the names of a name system whose names are not hosts, such as `alice@place`
 //
 // Held in its own file so integrations.ts stays under the source-size limit;
 // `NameResolutionIntegration.writtenAs` there lists these.
 
-/** Where the sign of a `NameForm` stands: `@bitcoin`, `alice@bitcoin` or `bitcoin@`. */
+/** Where the sign of a `NameForm` stands: `@place`, `alice@place` or `place@`. */
 export type NameSignPlace = 'before' | 'between' | 'after'
 
 /**
@@ -14,9 +14,9 @@ export type NameSignPlace = 'before' | 'between' | 'after'
  *
  * | Written | Host |
  * |---|---|
- * | `@bitcoin` (`before`), `bitcoin@` (`after`) | `bitcoin.example` |
- * | `alice@bitcoin` (`between`) | `alice--bitcoin.example` |
- * | `sub.alice@bitcoin` (`between`) | `sub.alice--bitcoin.example` |
+ * | `@place` (`before`), `place@` (`after`) | `place.example` |
+ * | `alice@place` (`between`) | `alice--place.example` |
+ * | `sub.alice@place` (`between`) | `sub.alice--place.example` |
  *
  * The two labels at the sign share one label of the host, so that two names never share cookies or storage. A label is what a host label is, lower-case,
  * with no two hyphens in a row but those of `xn--`; what follows a sign, or comes before one written after, is one label. A name whose host would hold a
