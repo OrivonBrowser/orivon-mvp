@@ -24,6 +24,7 @@ import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { givenSitesOf } from '../consent/given-sites-wiring.js'
 import { shownGrantRisk } from '../consent/grant-level.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
@@ -141,7 +142,11 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
         await Promise.all(blankPagesRunningAs(origin, webContents.getAllWebContents(), ignoredViews).map(closeAndWait))
         await forgetServingFor(origin)
       } },
-      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin); await forgetSiteModelIds(origin) }, permissionsFailed),
+      permissions: permissionsStep(async (origin) => {
+        await ctx.broker?.forgetOrigin(origin)
+        if (ctx.broker !== undefined) givenSitesOf(ctx).reset(origin)
+        await forgetSiteModelIds(origin)
+      }, permissionsFailed),
       sharedLibraries,
       choices: choicesStep({
         schemes: services.schemeChoices,

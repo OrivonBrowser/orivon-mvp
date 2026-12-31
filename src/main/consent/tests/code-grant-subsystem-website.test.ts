@@ -8,6 +8,8 @@ vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion }))
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: () => () => {} }))
 vi.mock('../../verifier/loaded-under-origin.js', () => ({ loadedUnderOrigin: async () => 'checked' as const, onPlainHttp: () => false }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ uncheckedSourceNow: () => undefined }))
+// No site is given anything here: every question is drawn (`given-sites.test.ts` covers the ones that are not).
+vi.mock('../given-sites-wiring.js', () => ({ givenSitesOf: () => ({ use: (ask: unknown) => ask }) }))
 vi.mock('../../children/child-host.js', () => ({ isChildHostFor: () => false }))
 
 const { codeGrantSubsystem } = await import('../code-grant-subsystem.js')

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "address": "search.orivon.eth",
+      "capabilities": {
+        "trust": { "score": true },
+        "id": { "curves": ["P-256"] },
+        "install": { "id": true },
+        "net": { "https": { "connect": ["search-api.orivonstack.com:443"] } }
+      },
+      "standards": {
+        "IPFS_0_3": ["read"],
+        "NAMES_0_1": ["resolve"],
+        "ETH_NET_0_1_READONLY": ["read"],
+        "LLM_0_1": ["respond"]
+      }
+    }
+  ]
+}

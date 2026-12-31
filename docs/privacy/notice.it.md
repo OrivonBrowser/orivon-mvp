@@ -1,6 +1,6 @@
 # Informativa sulla privacy
 
-Versione dell'informativa: 6
+Versione dell'informativa: 7
 
 Orivon Browser tiene la cronologia della tua navigazione sul tuo computer. Questa pagina dice che cosa ne esce,
 perché, e che cosa puoi fare. È scritta per chi usa il browser; l'elenco tecnico che la sostiene
@@ -14,8 +14,9 @@ informativa è [`notice.md`](notice.md), che è il testo di riferimento se le du
 > - Conta il **tempo**: per quanto usi il browser, e per quanto su siti Web3, Web2.5 e altri. Nomina
 >   un sito solo se è un sito Web3 o Web2.5 con un nome pubblico. Per i pacchetti di integrazioni aggiunti
 >   tramite un sito Featured, conta anche quali sono installati e in quanti giorni ciascuno è stato usato.
-> - **Non invia indirizzi di pagine, testi cercati o cronologia, e il tuo indirizzo IP non viene
->   mai scritto su disco.**
+> - **I suoi rapporti non contengono indirizzi di pagine, testi cercati o cronologia, e il tuo indirizzo IP non viene
+>   mai scritto su disco.** L'unico posto da cui partono delle ricerche è **Orivon Search**, il nostro motore di ricerca: con la
+>   telemetria attiva, quel sito accende le proprie statistiche, che contengono le parole cercate lì.
 > - Va al **nostro server** (`telemetry.orivonstack.com`), gestito da noi, senza società di analisi
 >   di mezzo.
 > - Puoi **vedere esattamente che cosa viene inviato**, **spegnerla quando vuoi** e **cancellare
@@ -78,7 +79,7 @@ nominato, né conservato per questo. Un pacchetto è usato in un giorno (UTC) qu
 pagina del pacchetto è stata aperta; un giorno conta una volta sola per quanto spesso accada, e un pacchetto senza alcuna integrazione a cui si fanno chiamate conta solo tramite la sua
 pagina. Un pacchetto che rimuovi resta nel rapporto di quel mese come non installato.
 
-Che cosa resta fuori, detto chiaramente. Nessun indirizzo di pagina, nessun percorso, nessun testo
+Che cosa resta fuori dai rapporti, detto chiaramente. Nessun indirizzo di pagina, nessun percorso, nessun testo
 cercato, nessun titolo di pagina, nessun segnalibro, nessuna password, nessun nome di file,
 nessun elenco dell'ordine o degli orari delle tue visite, nessun identificativo pubblicitario. Il
 rapporto sui siti nomina siti Web3 e Web2.5 pubblici e i secondi trascorsi su ciascuno in un
@@ -90,7 +91,18 @@ Un sito che permetti può ottenere un id per questo computer. Finché la telemet
 riga "Riconosci questo computer su questo sito") può ottenere un id per questo computer su quel solo sito, ricavato dal tuo ID di
 installazione con una funzione di hash a senso unico con chiave. È diverso per ogni sito, uguale in ogni profilo di questo computer, e il
 sito non può risalire al tuo ID di installazione. Il nostro server, che riceve il tuo ID di installazione, può ricavare lo stesso id, per
-confermare che appartiene a un'installazione che invia statistiche d'uso. Con la telemetria spenta, nessun sito ne ottiene uno.
+confermare che appartiene a un'installazione che invia statistiche d'uso. Con la telemetria spenta, nessun sito ne ottiene uno. A Orivon Search
+(`search.orivon.eth`) questo è permesso fin dall'inizio, senza chiedertelo, ma riceve un id solo se hai accettato questa versione
+dell'informativa. Gli serve a una cosa sola, sapere che l'hai accettata, e non conserva né invia l'id: la riga è sotto la chiave nella barra degli
+indirizzi quando sei su quel sito, e spegnendola lì il permesso finisce.
+
+**Le statistiche di Orivon Search.** Orivon Search è il motore di ricerca con cui Orivon parte per il Web3, un sito pubblicato da noi. Quando può sapere che hai accettato questa versione
+dell'informativa, accende le proprie statistiche d'uso senza chiedertelo una seconda volta. Invia allora al nostro server che le riceve (`search-api.orivonstack.com`), per ogni ricerca fatta lì: le
+parole scritte e un codice ricavato da esse, la scheda e i filtri usati, i codici dei risultati mostrati, quanto è durata la ricerca e quanto ha scaricato; per ogni risultato aperto, quale
+e in che posizione; e che sei tornato ai risultati, o che hai cercato di nuovo. Partono con un numero casuale creato dal sito, sostituito ogni 30 giorni, e mai con il tuo
+ID di installazione: non vengono quindi unite ai rapporti qui sopra, e il pulsante che cancella i tuoi dati non le raggiunge. Il server conserva le parole solo di una ricerca che non ha trovato nulla, e solo se
+sembrano un nome o sono da una a quattro parole semplici. Una ricerca fatta su qualsiasi altro motore non ci viene mai inviata. Puoi spegnerle, o vederne i dettagli, in fondo a ogni pagina di Orivon Search e
+nelle sue impostazioni, e la tua risposta lì vale sempre prima di questa. Con la telemetria spenta, o se hai rifiutato questa parte, il sito ti chiede prima di inviare qualsiasi cosa.
 
 Inviato quando attivi la telemetria, quando apri e quando chiudi il browser, circa una volta al
 giorno nel frattempo, e una volta in più all'inizio del mese per chiudere i totali del mese precedente. Non si invia nulla da una versione di sviluppo, da una
@@ -114,9 +126,10 @@ preselezionato e per entrare devi premerne uno: la tua risposta è quindi un att
 casella lasciata com'era. La finestra compare solo finché non hai risposto. Puoi cambiare idea in
 qualsiasi momento con l'interruttore nelle Impostazioni; revocare è facile quanto acconsentire, e
 il browser non peggiora in nulla. Se hai risposto di no, nulla te lo richiede per sei mesi. Se
-hai acconsentito e questa informativa cambia poi ciò che viene inviato, con la nuova versione non
-si invia nulla finché non rispondi di nuovo: al successivo avvio di Orivon la stessa finestra te
-lo chiede, con una riga che dice che cosa è cambiato.
+hai acconsentito e questa informativa poi cambia, ciò che aggiunge non viene inviato finché non rispondi di nuovo: al successivo avvio di Orivon la stessa
+finestra te lo chiede, con una riga che dice che cosa è cambiato. Se ciò che si aggiunge è separato dai rapporti, come le statistiche di Orivon Search, un no rifiuta solo
+quello, e non ti viene richiesto: ciò che avevi accettato continua com'era, prima e dopo la tua risposta, finché non spegni la telemetria nelle Impostazioni. Se sono i rapporti
+stessi a contenere più di quanto avevi accettato, non si invia proprio nulla finché non rispondi.
 
 **Un identificativo è un dato personale?** Sì, lo trattiamo come tale. Da esso non possiamo sapere
 chi sei, ma con esso possiamo ritrovare le tue righe: per questo è protetto come un dato personale
@@ -153,7 +166,7 @@ su `telemetry.orivonstack.com`, su un server virtuale preso in affitto da OVH SA
 in Francia. Le righe stanno in un database su quel server. I dati di telemetria non escono mai dall'UE (una segnalazione di problemi che invii può uscirne:
 vedi [Le segnalazioni di problemi che invii](#le-segnalazioni-di-problemi-che-invii)). Se cambia,
 cambia prima questa informativa e il numero di versione in alto aumenta: il consenso dato prima
-smette di valere finché non la riattivi nelle Impostazioni. Il codice sorgente del server non è pubblicato;
+smette di valere finché non rispondi di nuovo. Il codice sorgente del server non è pubblicato;
 questa informativa è la descrizione di ciò che conserva e per quanto tempo.
 
 ## I tuoi diritti
@@ -320,8 +333,8 @@ rigorosa, perché è sempre la tua risposta esplicita.
 
 ## Modifiche
 
-Quando un messaggio della telemetria cambia o ne viene aggiunto uno, il numero di versione in alto
-aumenta. Un consenso dato con una versione precedente smette di valere: non si invia nulla finché
-non riattivi la telemetria nelle Impostazioni. Una segnalazione di problemi non dipende da quel
+Quando un messaggio della telemetria cambia, o si aggiunge qualcosa, il numero di versione in alto
+aumenta e ti viene chiesto di nuovo. Se un messaggio arriva a contenere di più, un consenso dato con una versione precedente smette di valere: non si invia
+nulla finché non rispondi. Se ciò che si aggiunge è separato dai messaggi, per quelli il consenso di prima continua, e solo ciò che è stato aggiunto aspetta la tua risposta. Una segnalazione di problemi non dipende da quel
 consenso: lo dai per ogni segnalazione, con la segnalazione intera davanti, quindi un cambiamento
 in ciò che contiene è scritto qui e mostrato nel modulo, senza che la versione aumenti.
