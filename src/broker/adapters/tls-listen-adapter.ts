@@ -110,6 +110,9 @@ interface Established {
   readonly peer: { readonly remoteAddress: string, readonly remotePort: number, readonly localAddress: string, readonly localPort: number }
 }
 
+/** How a PEM key says it is encrypted, in PKCS#8 and in the older form. */
+const ENCRYPTED_KEY_PEM = /BEGIN ENCRYPTED PRIVATE KEY|Proc-Type: 4,ENCRYPTED/
+
 /**
  * The refusal for credentials the runtime cannot load. The message names the
  * option and never the runtime's own text, which can quote the input.
@@ -118,10 +121,20 @@ function credentialsRefusal (tls: SecureListenTls, error: unknown): Error {
   const code = errnoOf(error)
   let problem: string
   if (code === 'ERR_OSSL_X509_KEY_VALUES_MISMATCH') problem = 'key does not match cert'
-  else if (code === 'ERR_OSSL_BAD_DECRYPT') problem = 'passphrase is wrong or missing for the key or pfx'
+  else if (code === 'ERR_OSSL_BAD_DECRYPT' || failedToDecrypt(tls, code)) problem = 'passphrase is wrong or missing for the key or pfx'
   else if (tls.pfx !== undefined) problem = 'pfx could not be loaded as a PKCS#12 bundle'
   else problem = 'cert or key could not be loaded as PEM'
   return fail('invalid', problem, undefined, code)
+}
+
+/**
+ * A wrong passphrase decrypts by chance to bytes with valid padding about once in 256 times, and OpenSSL then fails to
+ * parse them under another code than the decryption's own. So an encrypted key beside a certificate that loads is told
+ * as the passphrase's failure, but for the TLS library's own refusals (`ERR_SSL_*`), which come after the key opened.
+ */
+function failedToDecrypt (tls: SecureListenTls, code: string | undefined): boolean {
+  if (tls.key === undefined || !ENCRYPTED_KEY_PEM.test(tls.key) || code?.startsWith('ERR_SSL_') === true) return false
+  return pemFacts(tls) !== undefined
 }
 
 /**

@@ -1,7 +1,7 @@
 // The app's /thread.js for ./node-processes-entry.ts: one mode wakes a page that waits, and can write a file first for the
 // page to read as soon as it is awake; the other runs the sync forms of `child_process` and posts what they answered.
 
-import { execFileSync, execSync, spawnSync } from 'node:child_process'
+import { execFileSync, execSync, fork, spawn, spawnSync } from 'node:child_process'
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 
@@ -40,11 +40,33 @@ function sync (): unknown {
   }
 }
 
-const data = workerData as { mode: 'wake', flag: Int32Array, write?: boolean } | { mode: 'sync' }
+/** Once the page waits, forks a module or starts a program, and wakes the page with what it answered. */
+function starts (flag: Int32Array, what: 'fork' | 'program'): void {
+  const answer = (value: unknown): void => {
+    Atomics.store(flag, 1, typeof value === 'number' ? value : -1)
+    Atomics.store(flag, 0, 1)
+    Atomics.notify(flag, 0)
+  }
+  // The page stores this just before it waits; the pause lets it get there.
+  Atomics.wait(flag, 2, 0, 20_000)
+  setTimeout(() => {
+    const child = what === 'fork' ? fork('/fork.js', ['answer']) : spawn('/bin/wasix.wasm', ['print'])
+    child.on('error', () => { answer(-1) })
+    if (what === 'fork') child.on('message', answer)
+    else {
+      child.stdin?.end()
+      child.on('exit', answer)
+    }
+  }, 200)
+}
+
+const data = workerData as { mode: 'wake', flag: Int32Array, write?: boolean } | { mode: 'starts', flag: Int32Array, what: 'fork' | 'program' } | { mode: 'sync' }
 if (data.mode === 'wake') {
   if (data.write) writeFileSync('woke.txt', 'written while the page waited')
   Atomics.store(data.flag, 0, 1)
   Atomics.notify(data.flag, 0)
+} else if (data.mode === 'starts') {
+  starts(data.flag, data.what)
 } else {
   try {
     parentPort?.postMessage(sync())

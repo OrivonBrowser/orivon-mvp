@@ -5,7 +5,7 @@
 
 import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
-import { connect as tlsConnect } from 'node:tls'
+import { connect as tlsConnect, createSecureContext } from 'node:tls'
 import type { ConnectionOptions, TLSSocket } from 'node:tls'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../../contracts/index.js'
@@ -320,6 +320,28 @@ describe('credentials the runtime cannot load reject the call before a port open
 
     expect(code).toBe('invalid')
     expect(message).toMatch(/passphrase/)
+  })
+
+  /** A wrong passphrase whose decryption ends with valid padding, so that OpenSSL fails at the parse: one in about 256. */
+  function chancePassphrase (key: string, cert: string): string {
+    for (let tried = 0; tried < 5_000; tried++) {
+      const passphrase = `TOPSECRETPASSPHRASE-${tried}`
+      try {
+        createSecureContext({ cert, key, passphrase })
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ERR_OSSL_BAD_DECRYPT') return passphrase
+      }
+    }
+    throw new Error('no passphrase found that fails after the decryption')
+  }
+
+  it('says the passphrase is wrong also where the decryption passes by chance', async () => {
+    const passphrase = chancePassphrase(clientCert.encryptedKey, clientCert.cert)
+    const { code, message } = await refusal({ key: clientCert.encryptedKey, cert: clientCert.cert, passphrase })
+
+    expect(code).toBe('invalid')
+    expect(message).toMatch(/passphrase/)
+    expect(message).not.toContain(passphrase)
   })
 
   it('refuses a pfx that is not PKCS#12', async () => {
