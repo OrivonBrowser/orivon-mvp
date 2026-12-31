@@ -658,10 +658,6 @@ jobs:
         run: |
           set -euo pipefail
           dir=packaging/windows-setup
-          if [ ! -f "$dir/Orivon-Setup.exe" ]; then
-            echo "::notice title=Windows setup::$dir/Orivon-Setup.exe is not committed, so the release does not carry it"
-            exit 0
-          fi
           (cd "$dir" && sha256sum -c Orivon-Setup.exe.sha256)
           cp "$dir/Orivon-Setup.exe" release/
 

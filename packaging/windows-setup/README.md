@@ -27,11 +27,12 @@ one people have cannot install Orivon any more, and then expect the warning.
 | `build.ps1` | Builds it with Microsoft's compiler, the same bytes each time for one version of the compiler |
 | `tests/scenarios.mjs` | Everything that can go wrong on the way, with the program built for a test key |
 | `tests/real.mjs` | The released program with a real release: no warning from Windows, and Orivon runs |
+| `tests/orivon-setup-0.2.2.txt` | A list Orivon's key signed, with which `real.mjs --list` proves the committed file itself |
 | `tests/published.mjs` | What the four addresses serve today |
 
 [`windows-setup.yml`](../../.github/workflows/windows-setup.yml) runs them on each Windows there is a runner for, the
-scenarios in four parts side by side (`--part 1/4`; `--only 'Cancel|proxy'` picks some), and the last two every week against
-what is published. `scenarios.mjs` changes the hosts file, the trusted certificates and the registry: never run it on
+scenarios in four parts side by side (`--part 1/4`; `--only 'Cancel|proxy'` picks some), and `real.mjs` and `published.mjs` every week against
+what is published once a release carries the program. `scenarios.mjs` changes the hosts file, the trusted certificates and the registry: never run it on
 a computer somebody uses.
 
 **What it may depend on.** Windows' own libraries, and [`vendor/monocypher/`](../../vendor/monocypher/) for the

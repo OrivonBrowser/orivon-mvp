@@ -2,7 +2,7 @@
 // change once released, so the words of the list, its addresses and its keys are frozen here.
 // test:changed reads packaging/windows-setup/ build/
 import { createHash, createPublicKey, generateKeyPairSync } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { SETUP_LIST_NAME, SETUP_PROGRAM_NAME, SETUP_RELEASE_TAG, serialOf, setupListBody, signSetupList, verifiedSetupList, windowsPackage } from '../setup-list.mjs'
@@ -88,7 +88,7 @@ describe('the program\'s source', () => {
 })
 
 describe('the committed program', () => {
-  it.skipIf(!existsSync(PROGRAM))(`${SETUP_PROGRAM_NAME} is the file its .sha256 names (skipped until it is committed)`, () => {
+  it(`${SETUP_PROGRAM_NAME} is the file its .sha256 names`, () => {
     const [hash, name] = readFileSync(`${PROGRAM}.sha256`, 'utf8').trim().split(/\s+\*?/)
     expect(name).toBe(SETUP_PROGRAM_NAME)
     expect(createHash('sha256').update(readFileSync(PROGRAM)).digest('hex')).toBe(hash)
