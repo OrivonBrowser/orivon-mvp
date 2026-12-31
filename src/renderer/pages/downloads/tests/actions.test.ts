@@ -69,6 +69,7 @@ describe('failureText', () => {
   it('names the file and what did not happen', () => {
     expect(failureText('deleteFile', 'a.txt')).toBe('a.txt could not be moved to the trash. It is still on this computer.')
     expect(failureText('open', 'a.txt')).toBe('a.txt could not be opened.')
+    expect(failureText('drag', 'a.txt')).toBe('a.txt could not be dragged. It may have been moved or deleted.')
   })
 
   it('says nothing for an action whose row shows its own state', () => {

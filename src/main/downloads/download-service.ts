@@ -7,44 +7,12 @@ import type { DownloadItem, WebContents } from 'electron'
 import { wasAsked } from './asked-downloads.js'
 import { isDangerousFile } from './dangerous-file.js'
 import { holdPath, isHoldPath, keepPath, released, restoreEntries, shouldHold } from './danger-hold.js'
-import { MAX_ADDRESS_LENGTH, boundedText, isActive, isSettled, safeFileName, storedAddress, summarise, uniquePath } from './download-model.js'
+import { MAX_ADDRESS_LENGTH, boundedText, isActive, isSettled, pageAddress, safeFileName, storedAddress, summarise, uniquePath } from './download-model.js'
+import type { DownloadDeps, DownloadSession } from './download-deps.js'
 import { MAX_ENTRIES } from './download-store.js'
 import type { DownloadStore } from './download-store.js'
+import type { DragSource } from './drag-source.js'
 import type { DownloadChange, DownloadEntry, DownloadReason, DownloadState, DownloadSummary } from './download-types.js'
-
-/** What the service needs from the machine it runs on. */
-export interface DownloadDeps {
-  /** The folder files are saved to. */
-  folder: () => string
-  /** The operating system's own Downloads folder, for when `folder` cannot be made. */
-  fallbackFolder: () => string
-  askWhere: () => boolean
-  fileExists: (path: string) => boolean
-  /** A path no download may be saved to even when nothing is there: a local file the person let use Orivon permissions. */
-  reservedPath?: (path: string) => boolean
-  /** Makes the folder when it is missing; false when it cannot be made or written. */
-  ensureFolder: (dir: string) => boolean
-  /** Whether files can be written into an existing folder. */
-  folderWritable: (dir: string) => boolean
-  openPath: (path: string) => Promise<string>
-  showInFolder: (path: string) => void
-  trash: (path: string) => Promise<void>
-  /** Renames a file inside one folder. Throws when it cannot. */
-  rename: (from: string, to: string) => void
-  /** Deletes a file; nothing to delete is not an error. Throws when it cannot. */
-  removeFile: (path: string) => void
-  /** Asks for `url` again, as a new download, in `session`, or in the default session when none is given. */
-  fetchAgain: (url: string, session?: DownloadSession) => void
-  /** Whether a page's session is one other than the default: a routed app's, an embed's, a confined one. */
-  isOwnSession: (session: DownloadSession) => boolean
-  now: () => number
-  newId: () => string
-}
-
-/** The part of a session a download can be asked for again in. */
-export interface DownloadSession {
-  downloadURL: (url: string) => void
-}
 
 export interface StartInfo {
   readonly id: string
@@ -67,15 +35,6 @@ interface Live {
   readonly item: DownloadItem
   readonly contentsId: number | undefined
   registered: boolean
-}
-
-function pageAddress (contents: WebContents | undefined): string {
-  try {
-    const url = contents === undefined || contents.isDestroyed() ? '' : contents.getURL()
-    return /^https?:/iu.test(url) ? url : ''
-  } catch {
-    return ''
-  }
 }
 
 export class DownloadService {
@@ -236,11 +195,23 @@ export class DownloadService {
     return await this.deps.openPath(entry.savePath) === ''
   }
 
-  showInFolder (id: string): boolean {
+  /** Where a finished download's file is; undefined until it has finished, and once the file is gone. */
+  private savedPath (id: string): string | undefined {
     const entry = this.find(id)
-    if (entry === undefined || entry.state !== 'completed' || !this.deps.fileExists(entry.savePath)) return false
-    this.deps.showInFolder(entry.savePath)
+    return entry?.state === 'completed' && this.deps.fileExists(entry.savePath) ? entry.savePath : undefined
+  }
+
+  showInFolder (id: string): boolean {
+    const path = this.savedPath(id)
+    if (path === undefined) return false
+    this.deps.showInFolder(path)
     return true
+  }
+
+  /** Starts the drag of a finished file, for the person to drop where they want it. */
+  drag (id: string, from: DragSource): boolean {
+    const path = this.savedPath(id)
+    return path !== undefined && this.deps.startDrag(path, from)
   }
 
   /** Gives a held file its real name; from then on it is an ordinary finished download that Orivon still never opens. */

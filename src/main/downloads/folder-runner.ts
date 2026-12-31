@@ -8,7 +8,8 @@ import type { BaseWindow } from 'electron'
 import type { ShellServices } from '../shell/shell-services.js'
 import type { SettingsStore } from '../settings/settings-store.js'
 import { pickFolder } from '../shell/file-dialogs.js'
-import type { DownloadDeps } from './download-service.js'
+import type { DownloadDeps } from './download-deps.js'
+import { startFileDrag } from './file-drag.js'
 import type { DownloadsHost } from './downloads-domain.js'
 
 /** The folder the operating system offers for downloads. */
@@ -72,6 +73,7 @@ export function machineDeps (settings: Pick<SettingsStore, 'get'>): DownloadDeps
     folderWritable,
     openPath: async (path) => await shell.openPath(path),
     showInFolder: (path) => { shell.showItemInFolder(path) },
+    startDrag: startFileDrag,
     trash: async (path) => { await shell.trashItem(path) },
     rename: renameSync,
     removeFile: (path) => { rmSync(path, { force: true }) },

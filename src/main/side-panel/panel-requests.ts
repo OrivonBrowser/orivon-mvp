@@ -8,6 +8,7 @@ export type PanelRequest =
   | { type: 'open', view: string, id: string, how: OpenHow }
   | { type: 'remove', view: string, id: string }
   | { type: 'menu', view: string, id: string }
+  | { type: 'drag', view: string, id: string }
   | { type: 'view', view: string }
   | { type: 'picker', open: boolean }
   | { type: 'page', view: string }
@@ -37,7 +38,7 @@ export function asRequest (command: unknown, modes: readonly string[] = []): Pan
     case 'open':
       if (!text(view, MAX_VIEW) || !text(id, MAX_ID) || (how !== 'current' && how !== 'background' && how !== 'window')) return undefined
       return { type, view, id, how }
-    case 'remove': case 'menu':
+    case 'remove': case 'menu': case 'drag':
       return text(view, MAX_VIEW) && text(id, MAX_ID) ? { type, view, id } : undefined
     case 'view': case 'page':
       return text(view, MAX_VIEW) ? { type, view } : undefined

@@ -24,6 +24,8 @@ export interface PanelRow {
   expanded?: boolean
   /** 0 to 1 for a download in progress; null while its size is unknown. Absent when there is no bar. */
   progress?: number | null
+  /** The row has a file on this computer that can be dragged out of the browser. */
+  file?: true
 }
 
 export interface PanelViewDef {
@@ -46,6 +48,8 @@ export interface PanelViewDef {
   opened?: (ctx: WindowContext, id: string) => void
   /** What a click does for a row that is not an address (a download opens its file). */
   activate?: (ctx: WindowContext, id: string) => void
+  /** Starts the drag of a row's file; only for a view whose rows say `file`. */
+  drag?: (ctx: WindowContext, id: string) => void
   /** Removes the thing a row stands for; absent when this view never deletes. */
   remove?: (ctx: WindowContext, id: string) => void
   /** Calls `changed` whenever the store behind the rows changes; returns the stop. */
