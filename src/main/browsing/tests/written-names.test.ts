@@ -37,10 +37,10 @@ describe('writtenAddress', () => {
 })
 
 describe('Enter on the name the tab shows', () => {
-  it('opens it with any path, keeping the page\'s scheme', () => {
-    expect(shownNameUrl('alice@place', PAGE)).toBe('https://alice--place.example/')
+  it('opens it with any path, over http whatever the page came over', () => {
+    expect(shownNameUrl('alice@place', PAGE)).toBe('http://alice--place.example/')
     expect(shownNameUrl('Alice@Place/a?b#c', 'http://alice--place.example/')).toBe('http://alice--place.example/a?b#c')
-    expect(typedAddress('alice@place/a', search, undefined, PAGE)).toEqual({ kind: 'url', url: 'https://alice--place.example/a' })
+    expect(typedAddress('alice@place/a', search, undefined, PAGE)).toEqual({ kind: 'url', url: 'http://alice--place.example/a' })
   })
 
   it.each([
@@ -51,6 +51,12 @@ describe('Enter on the name the tab shows', () => {
     ['a blank page', 'alice@place', 'about:blank']
   ])('does not for %s', (_case, raw, page) => {
     expect(shownNameUrl(raw, page)).toBeUndefined()
+  })
+
+  it('opens a long address of the page, and never hands it to the search', () => {
+    const typed = `alice@place/cb?state=${'s'.repeat(5000)}`
+    expect(typedAddress(typed, search, undefined, PAGE)).toEqual({ kind: 'url', url: typed.replace('alice@place', 'http://alice--place.example') })
+    expect(writtenParts(`accounts.google.com@place/${'a'.repeat(5000)}`)).toEqual({ before: 'accounts.google.', name: 'com@place' })
   })
 
   it('searches when the caller has no page', () => {

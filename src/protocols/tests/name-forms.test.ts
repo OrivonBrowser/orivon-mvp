@@ -56,14 +56,26 @@ describe('a written name and its host', () => {
     expect(hosts.size).toBeGreaterThan(15)
   })
 
+  it('reads a name before a path of any length, which is kept as it was typed', () => {
+    const rest = `/cb?state=${'a'.repeat(9000)}`
+    expect(at.read(`alice@place${rest}`)[0]).toMatchObject({ host: 'alice--place.example', rest })
+    expect(at.read('alice@place/m\u00b2')[0]?.rest).toBe('/m\u00b2')
+  })
+
+  it('takes no text a URL parser reads as more than a label', () => {
+    const table = withForms({ ...AT, sign: '~', places: ['between', 'before'] })
+    for (const text of ['\u00e9@evil~place', '\u00e9:80~place', '~\u00e9@evil', '~\u00e9%2f']) expect(table.read(text), text).toEqual([])
+  })
+
   it('keeps the path, the query and the fragment apart', () => {
     expect(at.read('alice@place/a?b#c')[0]).toMatchObject({ name: 'alice@place', rest: '/a?b#c' })
     expect(at.read('@place?x')[0]).toMatchObject({ host: 'place.example', rest: '?x' })
+    expect(at.read('alice@place#top')[0]).toMatchObject({ host: 'alice--place.example', rest: '#top' })
   })
 })
 
 describe('any sign', () => {
-  it.each([['#', '#tag', 'tag.n'], ['~', '~bob', 'bob.n'], ['$$', '$$bob', 'bob.n'], ['\u{1f98a}', '\u{1f98a}bob', 'bob.n']])('%s before a name', (sign, name, host) => {
+  it.each([['~', '~bob', 'bob.n'], ['$$', '$$bob', 'bob.n'], ['\u{1f98a}', '\u{1f98a}bob', 'bob.n']])('%s before a name', (sign, name, host) => {
     const table = withForms({ ...AT, namespace: '.n', sign, places: ['before'] })
     expect(hostOf(table, name)).toBe(host)
     expect(table.writtenOf(host)?.name).toBe(name)
@@ -77,14 +89,19 @@ describe('any sign', () => {
     expect(table.read('!bob')).toEqual([])
   })
 
-  it('a fragment after a name whose sign is the fragment\'s own character', () => {
-    const table = withForms({ ...AT, sign: '#', places: ['before', 'between'] })
-    expect(table.read('bob#block#top')[0]).toMatchObject({ host: 'bob--block.example', rest: '#top' })
+  it('takes a sign nothing in an address or a word looks like', () => {
+    for (const sign of ['@', '~', '$', '+', '$$', '!', '\u20bf', '\u{1f98a}', '\u{1f98a}\u{1f98a}']) expect(isNameSign(sign), sign).toBe(true)
+    for (const sign of ['', 'a', '1', ' ', '.', '-', '/', '\\', '?', '#', '%', ':', '::', ',', '_', '|', "'", '@a', '@@@@@', '\u200b', '\u202e', '\uff20', '\n']) expect(isNameSign(sign), JSON.stringify(sign)).toBe(false)
   })
 
-  it('takes a sign no address uses and no word holds', () => {
-    for (const sign of ['@', '#', '~', '$', '+', '$$', '\u{1f98a}']) expect(isNameSign(sign), sign).toBe(true)
-    for (const sign of ['', 'a', '1', ' ', '.', '-', '/', '\\', '?', '%', ':', '::', '@a', '@@@@@', '\u200b', '\u202e', '\uff20', '\n']) expect(isNameSign(sign), JSON.stringify(sign)).toBe(false)
+  it('refuses every character drawn like a part of an address', () => {
+    const drawnAlike = ['\u2215', '\u2044', '\u29f8', '\u2571', '\u2236', '\ua789', '\u2010', '\u2011', '\u2212', '\u00b7', '\u2024', '\u2027', '\u25aa', '\u25fd', '\u25fe', '\u2796']
+    for (const sign of drawnAlike) expect(isNameSign(sign), sign.codePointAt(0)?.toString(16)).toBe(false)
+  })
+
+  it('reads an emoji with the mark a keyboard adds to it', () => {
+    const table = withForms({ ...AT, sign: '\u{1f98a}', places: ['before'] })
+    expect(hostOf(table, '\u{1f98a}\ufe0fbob')).toBe('bob.example')
   })
 
   it('takes one place or two that never share a host', () => {
@@ -108,7 +125,7 @@ describe('the table', () => {
   })
 
   it('keeps one form a namespace and leaves out one that breaks the rules', () => {
-    expect(withForms(AT, { ...AT, sign: '#' }, { ...OTHER, sign: 'a' }, { ...OTHER, places: [] }, { ...OTHER, namespace: '*' }).all()).toEqual([AT])
+    expect(withForms(AT, { ...AT, sign: '~' }, { ...OTHER, sign: 'a' }, { ...OTHER, places: [] }, { ...OTHER, namespace: '*' }).all()).toEqual([AT])
   })
 
   it('asks a server for the written name, when a header can hold it', () => {
@@ -124,11 +141,23 @@ describe('the table', () => {
     expect(new NameForms().inWords('alice--place.example')).toBe('alice--place.example')
   })
 
-  it('says what a stored address holds for the start of a name', () => {
-    expect(at.storedStart('alice@bit')).toBe('alice--bit')
-    expect(at.storedStart('alice@')).toBe('alice--')
-    expect(at.storedStart('@bit')).toBe('bit')
-    expect(at.storedStart('@')).toBeUndefined()
-    expect(at.storedStart('alice')).toBeUndefined()
+  it('says what a stored address holds when it is shown with the text in it', () => {
+    expect(at.storedParts('alice@pl')).toEqual(['alice--pl'])
+    expect(at.storedParts('alice@')).toEqual(['alice--'])
+    expect(at.storedParts('@Pl')).toEqual(['//pl', '--pl'])
+    expect(at.storedParts('alice@place/a')).toEqual(['alice--place/a'])
+    expect(withForms({ ...AT, places: ['between'] }).storedParts('@pl')).toEqual(['--pl'])
+    expect(withForms({ ...AT, sign: '!', places: ['after'] }).storedParts('pl!')).toEqual(['//pl'])
+    for (const text of ['@', 'alice', '', 'a phrase @pl']) expect(at.storedParts(text), text).toEqual([])
+  })
+
+  it('tells an address that may be such a name from its text alone', () => {
+    expect(at.mayShow('http://alice--place.example/')).toBe(true)
+    expect(at.mayShow('https://vitalik.eth/')).toBe(false)
+    expect(new NameForms().mayShow('http://alice--place.example/')).toBe(false)
+  })
+
+  it('leaves out a namespace no host can stand under', () => {
+    expect(withForms({ ...AT, namespace: '.42' }, { ...AT, namespace: '.0x1' }, AT).all()).toEqual([AT])
   })
 })

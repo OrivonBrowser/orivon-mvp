@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ResolutionError } from '../resolution/records.js'
+import { AtServerAddress, ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { PLAIN_ORIGIN } from '../address.js'
@@ -63,6 +63,13 @@ describe('ProtocolRegistry.resolve', () => {
     const resolved = await registryOf([failing, second]).resolve('vitalik.eth')
     expect(resolved.resolver).toBe('second')
     expect(failing.calls).toEqual(['vitalik.eth'])
+  })
+
+  it('asks no other resolver once one says the name is at a server, and says so to who asked', async () => {
+    const first = resolver('first', ['.eth'], async () => { throw new AtServerAddress('vitalik.eth') })
+    const second = resolver('second', ['.eth'], async () => [record()])
+    await expect(registryOf([first, second]).resolve('vitalik.eth')).rejects.toBeInstanceOf(AtServerAddress)
+    expect(second.calls).toEqual([])
   })
 
   it('never asks a resolver for a namespace it does not declare', async () => {

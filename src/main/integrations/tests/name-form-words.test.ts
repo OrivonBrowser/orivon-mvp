@@ -16,7 +16,7 @@ describe('the row of a name resolver', () => {
   it('adds what its names look like, at the same risk', () => {
     const own = nameResolutionRow(undefined)
     expect(resolverRow(resolver([{ namespace: '.example', sign: '@', places: ['between', 'before'] }, { namespace: '.other', sign: '!', places: ['after'] }])))
-      .toEqual({ risk: own.risk, words: `${own.words}; the address bar offers names written like name@place, @place and place! through it` })
+      .toEqual({ risk: own.risk, words: `${own.words}; the address bar offers names written like name@place, @place and name! through it` })
   })
 
   it('words the line of an update', () => {

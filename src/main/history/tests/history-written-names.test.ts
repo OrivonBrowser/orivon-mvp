@@ -26,6 +26,19 @@ describe('the history of a written name', () => {
     expect(urls(store.list({ search: 'Other' }))).toEqual(['https://other.test/'])
   })
 
+  it('never takes the word after a sign for a word of another address', () => {
+    const store = new SqliteHistoryStore(':memory:')
+    store.record('http://alice--place.example/', 'Home', 1)
+    store.record('http://place.example/', 'The place', 2)
+    store.record('https://marketplace.test/', 'Market', 3)
+    store.record('https://video.test/@place', 'A handle', 4)
+    const found = (entries: ReadonlyArray<{ url: string }>): string[] => entries.map((entry) => entry.url).sort()
+    const wanted = ['http://alice--place.example/', 'http://place.example/', 'https://video.test/@place']
+    expect(found(store.list({ search: '@place' }))).toEqual(wanted)
+    expect(found(store.listOrdered({ search: '@place', order: 'title' }))).toEqual(wanted)
+    expect(found(store.suggest('@place', 9))).toEqual(wanted)
+  })
+
   it('sends the History page the written name beside the URL it opens', async () => {
     const store = new SqliteHistoryStore(':memory:')
     store.record('http://alice--place.example/', 'Home', 1)

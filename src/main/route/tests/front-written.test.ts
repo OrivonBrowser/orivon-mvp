@@ -47,15 +47,16 @@ async function pausedTo (port: number): Promise<Socket> {
   })
 }
 
-interface Rig { readonly front: RouteFront, readonly dialled: FrontTarget[], readonly engine: FrontTarget[], readonly refused: string[] }
+interface Rig { readonly front: RouteFront, readonly router: NameRouter, readonly verifier: number[], readonly dialled: FrontTarget[], readonly engine: FrontTarget[], readonly refused: string[] }
 
 async function rig (outcome: NameOutcome, serverPort = 0, engineMissing = false): Promise<Rig> {
   const router = new NameRouter()
   router.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+  const verifier: number[] = []
   const dialled: FrontTarget[] = []
   const engine: FrontTarget[] = []
   const refused: string[] = []
-  const opener = createIntegrationOpener({ router, askOutcome: async () => outcome, verifierPort: (port) => port === 443 ? 4443 : undefined, refused: (host, _port, reason) => { refused.push(`${host}:${reason}`) } })
+  const opener = createIntegrationOpener({ router, askOutcome: async () => outcome, verifierPort: (port) => port === 443 ? 4443 : undefined, dialVerifier: async (port) => { verifier.push(port); return await pausedTo(serverPort) }, refused: (host, _port, reason) => { refused.push(`${host}:${reason}`) } })
   const front = await startRouteFront({
     open: async (target) => await opener(target, {
       counts: createFrontCounts('name'),
@@ -71,7 +72,7 @@ async function rig (outcome: NameOutcome, serverPort = 0, engineMissing = false)
     })
   })
   cleanups.push(async () => { await front.close() })
-  return { front, dialled, engine, refused }
+  return { front, router, verifier, dialled, engine, refused }
 }
 
 async function ask (front: RouteFront, url: string, method = 'GET'): Promise<IncomingMessage> {
@@ -126,6 +127,28 @@ describe('a plain request to the server of a written name', () => {
     }
     expect([...dialled, ...engine]).toEqual([])
     expect(refused).toEqual([])
+  })
+
+  it('carries the plain request of a name that had no answer a moment ago, at the first try', async () => {
+    const at = await server()
+    const { front, router } = await rig(ADDRESSED, at.port)
+    router.record(HOST, 'content', undefined)
+    expect((await ask(front, `http://${HOST}/`)).statusCode).toBe(200)
+  })
+
+  it('hands an https connection for a name at a server to the verifier, and never dials the server for it', async () => {
+    const at = await server()
+    const { front, verifier, dialled } = await rig(ADDRESSED, at.port)
+    const connectTo = async (host: string): Promise<string> => {
+      const socket = netConnect({ host: '127.0.0.1', port: front.port })
+      cleanups.push(() => { socket.destroy() })
+      socket.write(`CONNECT ${host}:443 HTTP/1.1\r\nHost: ${host}:443\r\nProxy-Authorization: Basic ${Buffer.from(`${front.username}:${front.secret}`).toString('base64')}\r\n\r\n`)
+      return await new Promise<string>((resolve) => { socket.once('data', (chunk: Buffer) => { resolve(chunk.toString()) }) })
+    }
+    expect(await connectTo(HOST)).toMatch(/^HTTP\/1\.1 200/)
+    expect([verifier, dialled]).toEqual([[4443], []])
+    expect(await connectTo('www.alice.ox')).toMatch(/^HTTP\/1\.1 200/)
+    expect([verifier.length, dialled.length]).toEqual([1, 1])
   })
 
   it('refuses any other method for such a name, never redirecting a body', async () => {

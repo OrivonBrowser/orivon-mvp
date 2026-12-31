@@ -121,6 +121,10 @@ it('[app:names-open-as-their-system-writes-them] a name written with a sign is s
       check('a path of the site the tab shows opens too, and its redirect to a written name is followed', (await waitForTab(chrome, { title: 'Page of Alice /after' }, LOAD_TIMEOUT_MS)).ok)
       check('the bar shows where the redirect led', await waitFor(async () => (await activeTabInfo(chrome)).address === 'alice@place/after'))
 
+      await typed(running, chrome, 'https://alice--place.signed/secure')
+      await chrome.keyboard.press('Enter')
+      check('an https address of a name at a server ends at its server over http', (await waitForTab(chrome, { title: 'Page of Alice /secure' }, LOAD_TIMEOUT_MS)).ok && (await activeTabInfo(chrome)).address === 'alice@place/secure')
+
       await openOffered(running, chrome, '~bob')
       check('another sign works the same', (await waitForTab(chrome, { title: 'Page of Bob' }, LOAD_TIMEOUT_MS)).ok && await waitFor(async () => (await activeTabInfo(chrome)).address === '~bob'))
       await openOffered(running, chrome, '@place')
