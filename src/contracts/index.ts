@@ -112,6 +112,7 @@ export type {
 export type { CallRow, LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
 export { LOAD_ROW_LIMITS } from './integration-protocols.js'
 
+export type { NameForm, NameSignPlace } from './name-forms.js'
 export type { NameGateway } from './name-gateways.js'
 
 export type { SearchIntegration } from './integration-search.js'

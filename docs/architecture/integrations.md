@@ -85,7 +85,7 @@ lower-case hexadecimal digits.
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_2` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `tunnelOnly?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
-| `name-resolution` | The records of a namespace such as `.sol`, the account a name is paid to and the account that controls it | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`, `NAMES_OWNER_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` only beside one of the first three), `contracts?` (section Name resolution) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol`, the account a name is paid to and the account that controls it | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`, `NAMES_OWNER_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` only beside one of the first three), `contracts?` (section Name resolution), `gateways?` (section Name gateways), `writtenAs?` (section Names that are not hosts) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?`, `net?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
@@ -983,6 +983,40 @@ moment its row is written, on every kind of computer. A private window adds no i
 
 **After a removal.** The row, the record and the grants go at once, and a name under the namespace is the engine's again unless another resolver
 is on for it.
+
+### Names that are not hosts
+
+Some name systems do not write their names with dots: the Spaces Protocol writes `alice@bitcoin`. A resolver says so with `writtenAs`, at most one form for
+each of its namespaces: `{ namespace: '.example', sign: '@', places: ['before', 'between'] }`. The sign is the integration's to choose, 1 to 4 characters, none of them a
+letter, a digit, a space, an invisible character or one of `. - / \ ? % :`, which addresses use. The browser holds no list of signs.
+
+A page is known by a host, so each written name stands for one host under the namespace, and each such host for one name:
+
+| Written | Where the sign stands | Host |
+|---|---|---|
+| `@bitcoin`, `bitcoin@` | `before`, `after` | `bitcoin.example` |
+| `alice@bitcoin` | `between` | `alice--bitcoin.example` |
+| `sub.alice@bitcoin` | `between` | `sub.alice--bitcoin.example` |
+
+The two labels at the sign share one label of the host, so two names never share cookies or storage. `before` and `after` are never both listed, since their names would
+stand for one host. A name whose host would hold a label over 63 characters has none, so it is not offered. The namespace is one of the resolver's own, never `*` and never a
+top-level domain ICANN delegates.
+
+**Typing such a name searches.** Text with a sign in it is an e-mail address, a handle or a search far more often than a name, and the person did not say which name system
+they mean. So Enter does what it does with any text that is no address, and the suggestions under the address bar offer the name with each resolver whose form it fits, as
+`Open with <integration>`, in the list that holds the bookmarks, the history and the open tabs. The row stands under the first one and is never selected by itself, and the
+address bar never finishes text into such a name. Nothing is asked of a resolver before the person chooses its row. While a tab shows a site under a written name, Enter on that name
+in the same tab opens it, with any path: that is the address the tab already shows.
+
+**How it opens.** At `http://<host>/`: a server is asked over plain HTTP on port 80, with the written name in `Host` when it is ASCII, and a redirect it makes to a written name is
+turned into that name's host. No public certificate covers such a name, so the page is marked "Not secure". When the name holds content instead of an address, or opens
+nothing, the browser moves the tab to `https://<host>/`, where the verifier serves the content or the page that says why. `resolve` is given the host, never the written name.
+
+**How it is shown.** As it is written, wherever the browser shows an address, with the label at the sign and what follows it in the strong tone, so `example.com@place` never reads as
+`example.com`. What is stored (history, bookmarks, a session) is the URL. Where two resolvers use one sign, only the names of the first in the registry are shown as
+written; the others' show their host, so one text never stands for two sites.
+
+A form grants nothing. An update that adds one, or changes one, asks the person again.
 
 ## The page
 
