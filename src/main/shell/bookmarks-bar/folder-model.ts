@@ -1,4 +1,5 @@
 // What the folder menu lists for one folder, and the requests its page may make. Pure: the store is handed in.
+import { shownField } from '../../browsing/written-address.js'
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
 import { isClickDisposition, OPEN_ALL_LIMIT } from './open-bookmark.js'
 import type { ClickDisposition } from './open-bookmark.js'
@@ -11,6 +12,8 @@ export interface FolderRow {
   kind: 'url' | 'folder'
   title: string
   url?: string
+  /** The name written with a sign that `url` is shown as. */
+  shown?: string
   favicon?: string | null
 }
 
@@ -45,7 +48,7 @@ export function folderModel (store: Pick<BookmarkStore, 'node' | 'children' | 'p
   const children = store.children(id).slice(from ?? 0)
   const rows = children.slice(0, MAX_ROWS).map((child): FolderRow => child.kind === 'folder'
     ? { id: child.id, kind: 'folder', title: child.title }
-    : { id: child.id, kind: 'url', title: child.title, url: child.url ?? '', favicon: child.favicon ?? null })
+    : { id: child.id, kind: 'url', title: child.title, url: child.url ?? '', ...shownField(child.url), favicon: child.favicon ?? null })
   const model: FolderModel = { id, title: folder.title, rows, more: Math.max(children.length - MAX_ROWS, 0), pages: children.filter((child) => child.kind === 'url').length, openAllLimit: OPEN_ALL_LIMIT }
   if (from !== undefined) model.from = from
   return model

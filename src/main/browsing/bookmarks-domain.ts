@@ -7,6 +7,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { BookmarkNode, BookmarkTreeInput } from './bookmark-types.js'
 import { ID_PATTERN, MAX_NODES } from './bookmark-tree.js'
+import { shownField } from './written-address.js'
 import type { BookmarkStore } from './bookmarks.js'
 import { MAX_UNDO_NODES, UNDO_MS, restore, snapshot, topLevel } from './bookmarks-undo.js'
 import type { RemovedBatch } from './bookmarks-undo.js'
@@ -62,6 +63,7 @@ function rowOf (store: Store, node: BookmarkNode, icons: string[]): Record<strin
   return {
     id: node.id, kind: node.kind, title: node.title, added: node.added, icon,
     ...(node.url === undefined ? {} : { url: node.url }),
+    ...shownField(node.url),
     ...(node.kind === 'folder' ? { items: store.children(node.id).length, pages: store.children(node.id).filter((child) => child.kind === 'url').length } : {})
   }
 }

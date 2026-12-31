@@ -36,8 +36,8 @@ export const bookmarkFolderPage: OverlayPage = {
 
     function rowFor (row: FolderRow): HTMLElement {
       const folder = row.kind === 'folder'
-      const label = row.title.length > 0 ? row.title : (row.url ?? '')
-      const button = h('button', { type: 'button', className: 'bmf-row', role: 'menuitem', title: folder ? label : (row.url ?? label) },
+      const label = row.title.length > 0 ? row.title : (row.shown ?? row.url ?? '')
+      const button = h('button', { type: 'button', className: 'bmf-row', role: 'menuitem', title: folder ? label : (row.shown ?? row.url ?? label) },
         h('span', { className: 'bmf-icon' }, folder ? folderIcon() : faviconElement(row.favicon ?? null)),
         h('span', { className: 'bmf-label' }, label),
         folder && h('span', { className: 'bmf-chevron' }, chevronRightIcon()))

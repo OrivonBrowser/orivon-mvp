@@ -12,6 +12,8 @@ export interface HistoryEntry {
   readonly visitCount: number
   /** The site's icon as a data URL; absent when the site has none or the listing did not look. */
   readonly favicon?: string | null
+  /** The name written with a sign that `url` is shown as; set only on a row sent to the History page. */
+  readonly shown?: string
 }
 
 /** A page the address bar may offer for what was typed. */

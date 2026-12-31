@@ -21,7 +21,7 @@ function deps (more: Partial<SuggestDeps> = {}): SuggestDeps {
   }
 }
 const context = (suggest: SuggestDeps | undefined): SuggestContext => ({
-  now: 0, isPrivate: false, history: { suggest: () => [] }, bookmarks: () => [], tabs: () => [], ...(suggest === undefined ? {} : { suggest })
+  now: 0, isPrivate: false, history: { suggest: () => [] }, bookmarks: () => [], tabs: () => [], nameOffers: () => [], ...(suggest === undefined ? {} : { suggest })
 })
 const ask = async (text: string, suggest: SuggestDeps | undefined, signal = new AbortController().signal): ReturnType<typeof engineSuggestions> => await engineSuggestions(text, context(suggest), signal)
 

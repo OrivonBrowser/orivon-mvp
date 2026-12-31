@@ -65,7 +65,7 @@ afterEach(() => { setSiteRoutes(undefined); claim(false) })
 /** The address a tab with `choice` loads for `raw` typed into its address bar, and the session its view moves to for it. */
 function tabTypes (raw: string, choice: TabTunnelChoice | undefined, gatewayTarget: ((url: string) => string | undefined) | undefined): { target: string, partition: string | undefined } {
   repartitionForTarget.mockClear()
-  const record = { view: { webContents: { isDestroyed: () => false, loadURL: vi.fn(async (_url: string) => {}) } }, partition: SENTINEL, tunnelChoice: choice, host: { broker: undefined } }
+  const record = { view: { webContents: { isDestroyed: () => false, getURL: () => '', loadURL: vi.fn(async (_url: string) => {}) } }, partition: SENTINEL, tunnelChoice: choice, host: { broker: undefined } }
   const env = { record: () => record, liveWebContents: () => undefined, openInternal: vi.fn(), viewSource: vi.fn(() => true), searchUrl: search, ...(gatewayTarget === undefined ? {} : { gatewayTarget }) } as unknown as Env
   navigateTab(env, 'tab-1', raw)
   const target = repartitionForTarget.mock.calls[0]?.[2] ?? ''

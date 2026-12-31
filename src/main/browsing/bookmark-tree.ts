@@ -2,6 +2,7 @@
 // refuses), so the store that keeps the tree holds one reference and a refused call changes nothing.
 // A tree is two maps, the nodes by id and each folder's child ids in order, which keeps an id lookup and a
 // move O(1) in the node count; an operation copies the maps once, which is cheap at the node cap.
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import { randomBytes } from 'node:crypto'
 import type { BookmarkNode, BookmarkRoot } from './bookmark-types.js'
 import { sanitizeBrowserUrl } from './local-file-input.js'
@@ -224,9 +225,12 @@ export function flattenUrls (tree: BookmarkTree, roots: readonly BookmarkRoot[] 
 export function searchUrls (tree: BookmarkTree, text: string, limit: number): BookmarkNode[] {
   const needle = text.trim().toLowerCase()
   if (needle === '' || limit <= 0) return []
+  // What the address of a name written with a sign holds for the same text.
+  const stored = NAME_FORMS.storedStart(needle) ?? needle
   const out: BookmarkNode[] = []
   for (const node of flattenUrls(tree)) {
-    if (node.title.toLowerCase().includes(needle) || (node.url ?? '').toLowerCase().includes(needle)) {
+    const url = (node.url ?? '').toLowerCase()
+    if (node.title.toLowerCase().includes(needle) || url.includes(needle) || url.includes(stored)) {
       out.push(node)
       if (out.length >= limit) break
     }

@@ -8,6 +8,8 @@ export interface Row {
   readonly kind: 'url' | 'folder'
   readonly title: string
   readonly url?: string
+  /** The name written with a sign that `url` is shown as. */
+  readonly shown?: string
   /** The row's icon as a data URL, resolved from the reply's table. */
   readonly icon: string | null
   /** A folder's child count, and how many of them are pages. */

@@ -4,7 +4,7 @@ import type { PageRow } from '../../../main/omnibox/omnibox-service.js'
 
 export interface RowsMessage { seq: number, rev: number, rows: PageRow[], selected: number }
 
-const KINDS = ['verbatim', 'search', 'history', 'bookmark', 'tab']
+const KINDS = ['verbatim', 'search', 'history', 'bookmark', 'tab', 'name']
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 function ranges (value: unknown): Array<[number, number]> {

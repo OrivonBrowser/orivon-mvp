@@ -14,7 +14,7 @@ function make (rows: SuggestionRow[] = [], more: Partial<OmniboxDeps> = {}): { s
   const late: Snapshot[] = []
   const source: SuggestSource = () => rows
   const deps: OmniboxDeps = {
-    context: () => ({ now: 0, isPrivate: false, history: { suggest: () => [] }, bookmarks: () => [], tabs: () => [] }) satisfies SuggestContext,
+    context: () => ({ now: 0, isPrivate: false, history: { suggest: () => [] }, bookmarks: () => [], tabs: () => [], nameOffers: () => [] }) satisfies SuggestContext,
     verbatim: (text) => text.trim() === '' ? null : goTo(text),
     autocomplete: () => true,
     resolve: (text) => `https://${text}/`,

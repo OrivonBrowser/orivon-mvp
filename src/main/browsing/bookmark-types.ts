@@ -25,6 +25,8 @@ export interface BarItem {
   kind: 'url' | 'folder'
   title: string
   url?: string
+  /** The name written with a sign that `url` is shown as, for the chrome, which holds no table of the forms. */
+  shown?: string
   favicon?: string | null
 }
 

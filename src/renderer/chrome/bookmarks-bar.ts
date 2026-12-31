@@ -55,13 +55,13 @@ export function createBookmarksBar (): ChromeModule {
   }
 
   function itemElement (item: BarItem): HTMLButtonElement {
-    const label = item.title.length > 0 ? item.title : (item.url ?? '')
+    const label = item.title.length > 0 ? item.title : (item.shown ?? item.url ?? '')
     const el = h('button', { type: 'button', className: item.title.length > 0 ? 'bmitem' : 'bmitem icon-only', tabIndex: -1 },
       item.kind === 'folder' ? folderIcon() : faviconElement(item.favicon ?? null),
       item.title.length > 0 && h('span', { className: 'bmtitle' }, item.title))
     el.dataset['id'] = item.id
     el.dataset['kind'] = item.kind
-    el.title = item.kind === 'url' ? (item.url ?? label) : label
+    el.title = item.kind === 'url' ? (item.shown ?? item.url ?? label) : label
     el.setAttribute('aria-label', label)
     if (item.kind === 'folder') el.setAttribute('aria-haspopup', 'menu')
     if (mark !== undefined) {
