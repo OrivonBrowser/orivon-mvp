@@ -37,6 +37,7 @@ hold but `xn--`, gives that and keeps each name a site of its own. Suggestions a
 - A page at a server's address opens over plain HTTP: no authority signs certificates for such names. It is marked "Not secure" and is no secure context.
 - A link to such a name in a page is written with its host.
 - Names whose host would hold a label over 63 characters do not open.
+- A name system that writes `#` cannot use it here: in an address it starts the fragment, and many readers of an address cut there.
 
 ## Reversibility
 

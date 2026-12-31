@@ -24,7 +24,8 @@ export type NameSignPlace = 'before' | 'between' | 'after'
  *
  * The manifest is read as follows:
  * - `namespace` is one of the resolver's own `namespaces`, listed by one form at most, never `*` and never a top-level domain ICANN delegates.
- * - `sign` is 1 to 4 characters, none of them a letter, a digit, a space, an invisible character or one of `. - / \ ? % :`, which addresses use.
+ * - `sign` is 1 to 4 characters, each one of `! $ & * + < = > @ ^ ~`, a currency sign or an emoji. Any other is refused, `#` and `:` among them, since it may be taken for a part
+ *   of an address or of a word.
  * - `places` lists one place or two, each once, and never both `before` and `after`, whose names would stand for the same host.
  *
  * What the browser does with it:
@@ -32,7 +33,7 @@ export type NameSignPlace = 'before' | 'between' | 'after'
  *   every other resolver whose form the text fits. Nothing is asked of the resolver before the person chooses it.
  * - `resolve` is given the host, never the written name.
  * - The page opens at `http://<host>/`, and at `https://<host>/` when the name holds content instead of an address. A server is asked over plain HTTP
- *   on port 80, with the written name in `Host` when it is ASCII. The browser marks such a page 'Not secure'.
+ *   on port 80, with the written name in `Host` when it is ASCII, and never over https. The browser marks such a page 'Not secure'.
  * - The name is shown as it is written. Where two resolvers use one sign, only the names of the first in the registry are; the others' show their host.
  *
  * A form grants nothing. An update that adds one, or changes one, asks the person again.
