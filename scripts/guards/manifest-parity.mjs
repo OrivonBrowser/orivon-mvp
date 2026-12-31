@@ -38,6 +38,7 @@ const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
 const INTEGRATION_CRYPTO_CONTRACT_FILE = 'src/contracts/crypto-integration.ts'
 const WALLET_INTEGRATIONS_CONTRACT_FILE = 'src/contracts/wallet-integrations.ts'
 const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
+const NAME_FORMS_CONTRACT_FILE = 'src/contracts/name-forms.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
@@ -119,6 +120,8 @@ export const PARITY_MAP = [
     ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: 'src/contracts/name-calls.ts' })),
   // The gateways a name resolver declares are read by their own file, and held in their own contract file.
   { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
+  // The way a resolver's names are written, by its own file and contract file too.
+  { interfaceName: 'NameForm', loaderFile: 'src/loader/manifest/name-forms.ts', arrayName: 'NAME_FORM_KEYS', contractFile: NAME_FORMS_CONTRACT_FILE },
   // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
   { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
   // The Bare worker contracts live in their own file for the same reason.
@@ -142,11 +145,6 @@ export const PARITY_MAP = [
  * removed them. Each entry below is a capability in that same state.
  */
 export const DELIBERATELY_DEFERRED = [
-  {
-    interfaceName: 'NameResolutionIntegration',
-    field: 'writtenAs',
-    reason: 'ADR-0304: the loader skips a resolver that lists it until the names it describes open, which removes this entry.'
-  },
   {
     interfaceName: 'Capabilities',
     field: 'clipboard',

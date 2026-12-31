@@ -15,6 +15,8 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { foundRowId } from '../../protocols/found-domains.js'
 import type { FoundDomain } from '../../protocols/found-domains.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
+import type { LiveNameForm, NameForms } from '../../protocols/name-forms.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
 import { routableResolverRow } from '../integrations/registry-store.js'
@@ -174,6 +176,56 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
   ]
 }
 
+/** The forms of names in force, and word of each change of them. */
+export interface FormSource {
+  readonly list: () => readonly LiveNameForm[]
+  readonly onChange: (listener: () => void) => () => void
+}
+
+const formListeners = new Set<() => void>()
+
+/** The browser's table of the forms of names as main fills it: the verifier host is told of each change. */
+export const FED_NAME_FORMS: FormSource & Pick<NameForms, 'set'> = {
+  list: () => NAME_FORMS.all(),
+  set: (forms) => {
+    NAME_FORMS.set(forms)
+    for (const listener of [...formListeners]) listener()
+  },
+  onChange: (listener) => {
+    formListeners.add(listener)
+    return () => { formListeners.delete(listener) }
+  }
+}
+
+/**
+ * The forms of the names of the resolvers in force: of each row the router takes that is on, the form for the row's own namespace, while `router` puts that namespace on the
+ * integration path. The namespaces come in the registry's order, and the rows of one in the person's, so where two write one namespace the person's first says how.
+ */
+export function nameFormsOf (source: NameRouterSource, router: Pick<NameRouter, 'pathOf'>): LiveNameForm[] {
+  const forms = new Map<string, Array<{ readonly order: number, readonly form: LiveNameForm }>>()
+  for (const entry of source.entries()) {
+    try {
+      if (entry.type !== 'name-resolution' || entry.declaration?.type !== 'name-resolution') continue
+      const form = entry.declaration.writtenAs?.find(({ namespace }) => namespace === entry.key)
+      if (form === undefined || refusalOf(entry) !== undefined || stateOf(entry, source) !== 'on' || router.pathOf(`name${entry.key}`) !== 'integration') continue
+      const rows = forms.get(entry.key) ?? []
+      rows.push({ order: entry.order, form: { ...form, row: entry.id, by: entry.name } })
+      forms.set(entry.key, rows)
+    } catch {
+      // A row that cannot be read is left out, and `nameGroupsOf` says so.
+    }
+  }
+  return [...forms.values()].flatMap((rows) => rows.sort((a, b) => a.order - b.order).map(({ form }) => form))
+}
+
+/** Feeds `table` now and at every change of the registry or of the paths of `router`, which is fed before it. Returns how to stop. */
+export function followNameForms (source: NameRouterSource, router: Pick<NameRouter, 'pathOf' | 'onChange'>, table: Pick<NameForms, 'set'> = FED_NAME_FORMS): () => void {
+  const feed = (): void => { table.set(nameFormsOf(source, router)) }
+  feed()
+  const stops = [source.onChange(feed), router.onChange(feed)]
+  return () => { for (const stop of stops) stop() }
+}
+
 /** Feeds `router` now and at every change of the registry or of the record of found domains. Returns how to stop. */
 export function followNameRouter (source: NameRouterSource, router: Pick<NameRouter, 'setGroups'>, log: (message: string) => void, found?: FoundSource, pending?: PendingSource): () => void {
   const told = new Set<string>()
@@ -187,6 +239,7 @@ export function followNameRouter (source: NameRouterSource, router: Pick<NameRou
 export function feedNameRouterFrom (source: NameRouterSource, found?: FoundSource, pending?: PendingSource): void {
   setNameRouterReader(() => NAME_ROUTER.snapshot())
   followNameRouter(source, NAME_ROUTER, (message) => { console.warn(message) }, found, pending)
+  followNameForms(source, NAME_ROUTER)
 }
 
 /** The one call main makes for names and schemes: the registry feeds the namespaces and the address schemes the verifier claims, and the live router with the domains found for a proxy. */

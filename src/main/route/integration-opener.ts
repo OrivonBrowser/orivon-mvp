@@ -8,11 +8,13 @@ import type { Socket } from 'node:net'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { NameDecision, NameRouter } from '../../protocols/name-router.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import { paceOn } from '../../protocols/verifier-host/pace.js'
 import { NameOutcomeBusy } from '../verifier/name-outcome-asker.js'
 import type { AskLimit } from './ask-limit.js'
 import { FrontRefusal, localStream, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
+import { writtenStream } from './front-written.js'
 import { dialledAddresses, portDialledAt } from './front-addresses.js'
 import { createHostConnections } from './host-connections.js'
 import type { HostConnections } from './host-connections.js'
@@ -156,6 +158,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     const read: FrontTarget = { ...target, host }
     if (target.port !== 443 && target.port !== 80) return refuse(403, NAME_PORT_NOT_CARRIED, 'port')
     const carriedPort = target.port
+    const plainWritten = target.plain === true && carriedPort === 80 && NAME_FORMS.holds(host)
 
     const budgetMs = paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS
     const leave = route.asks.enter()
@@ -214,6 +217,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. The stream is marked local: its bytes are the listener's, and answer no tunnel's wait. */
     const viaVerifier = async (): Promise<Socket> => {
       const port = shared.verifierPort(carriedPort, route.tunnel)
+      // A written name opens over plain http, so where it holds content, or nothing, its plain request is sent on to https, which the verifier answers.
+      if (port === undefined && plainWritten) throw new FrontRefusal(403, NAME_NEEDS_HTTPS, true)
       if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
       return await dialled(async () => localStream(await dialVerifier(port, target.signal)), 'content')
     }
@@ -225,11 +230,13 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       case 'address': {
         const usable = outcome.addresses.filter(mayDial).slice(0, MAX_ADDRESSES_TRIED)
         if (usable.length === 0) return refuse(403, NAME_NO_PUBLIC_ADDRESS, 'no-public-address')
-        return await dialled(async () => {
+        // The road to a written name's server asks about the address alone, with no path, as the question for a connection does.
+        const toServer = plainWritten ? { ...read, url: new URL('/', read.url).href } : read
+        const socket = await dialled(async () => {
           let failure: unknown
           for (const address of usable) {
             try {
-              return await route.dialAddress(dialledAt(read, portOf(address, read.port)), address)
+              return await route.dialAddress(dialledAt(toServer, portOf(address, read.port)), address)
             } catch (error) {
               if (target.signal.aborted) throw error
               failure = error
@@ -237,6 +244,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
           }
           throw failure
         }, 'address', undefined, outcome.provedBy)
+        return plainWritten ? writtenStream(socket, NAME_FORMS.askedAs(host)) : socket
       }
       case 'engine':
         // A name Chromium's own resolution says does not exist is the verifier's to word: it answers a mount whose chain ends at the engine with Nothing here, as it does with the engine off.

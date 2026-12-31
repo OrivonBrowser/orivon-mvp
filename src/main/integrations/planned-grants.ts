@@ -7,7 +7,7 @@ import type { CapabilityKind, Integration, Pattern } from '../../contracts/index
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, capabilityRisk, codeGroupRisk, integrationGrantRow, nameResolutionRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, capabilityRisk, codeGroupRisk, integrationGrantRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { offerCapability } from '../consent/capability-row.js'
 import { joinCapped } from '../consent/grant-prompt-connect.js'
 import { browserCallsOf } from './browser-calls.js'
@@ -16,6 +16,7 @@ import { accountKindWords } from './capability-words.js'
 import { CRYPTO_SEES, doorLines } from './door-words.js'
 import { sendsDetail } from './crypto-nodes.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
+import { resolverRow } from './name-form-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { nativeWords } from './program-words.js'
 import type { StandardsRead } from './planned-uses.js'
@@ -121,7 +122,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   if (declaration.type === 'library') return []
   const own = declaration.type === 'payment'
     ? paymentRoutesRow(routeWords(declaration.legs))
-    : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
+    : declaration.type === 'name-resolution' ? resolverRow(declaration)
     : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes)
     : declaration.type === 'link-scheme' && declaration.opens === 'payment' ? paymentLinksRow(declaration.schemes) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.

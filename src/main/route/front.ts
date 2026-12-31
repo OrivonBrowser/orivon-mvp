@@ -14,6 +14,7 @@ import { isLoopbackHost } from '../../broker/policy/origin.js'
 import { proxyReplyOf } from '../../broker/route/socks5.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
+import { hostLocation, writtenAskedOf } from './front-written.js'
 import { SITE_REFUSAL_TITLE, siteRefusalSentence, siteWordOfReply } from './site-refusals.js'
 
 export interface RouteFront {
@@ -50,10 +51,13 @@ const REFUSAL_STATUS = { 403: 'Forbidden', 502: 'Bad Gateway', 503: 'Service Una
 export class FrontRefusal extends Error {
   readonly status: keyof typeof REFUSAL_STATUS
   readonly reason: string
-  constructor (status: keyof typeof REFUSAL_STATUS, reason: string) {
+  /** Set where the name opens over https only and a plain http request for it is to be sent there: a `GET` or `HEAD` is redirected, anything else is refused. */
+  readonly secure: boolean
+  constructor (status: keyof typeof REFUSAL_STATUS, reason: string, secure = false) {
     super(reason)
     this.status = status
     this.reason = reason
+    this.secure = secure
   }
 }
 
@@ -260,7 +264,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
    * A front with `open` refuses only the root-dot spelling of such a name, which is another origin for the same name: `open` refuses every other one itself.
    * A name under a domain found for a proxy is no such host: the router puts it on the engine path, so the route carries it and the chain is never asked about it.
    */
-  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string, title?: string }> {
+  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string, title?: string, secure?: true }> {
     const onPath = pathOf(host) === 'integration'
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
@@ -279,7 +283,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
         return { socket: await open({ host, port, url, ...(also.length > 0 ? { alsoAsk: also } : {}), ...(plain ? { plain: true as const } : {}), signal }) }
       } catch (error) {
         const refusal = error instanceof FrontRefusal ? error : new FrontRefusal(502, NOT_REACHED)
-        return { status: `${String(refusal.status)} ${REFUSAL_STATUS[refusal.status]}`, reason: refusal.reason }
+        return { status: `${String(refusal.status)} ${REFUSAL_STATUS[refusal.status]}`, reason: refusal.reason, ...(refusal.secure ? { secure: true as const } : {}) }
       }
     }
     const provider = options.provider?.()
@@ -366,6 +370,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     res.once('close', () => { abandoned.abort() })
     const opened = await reach(target.host, target.port, [target.url], abandoned.signal, true)
     if ('status' in opened) {
+      if (opened.secure === true && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(307, { ...OWN_ANSWER, Location: `https://${target.host}${target.path}`, 'Cache-Control': 'no-store', Connection: 'close', 'Content-Length': 0 }).end()
+        return
+      }
       showRefusal(res, Number.parseInt(opened.status, 10), opened.reason, opened.title)
       return
     }
@@ -382,8 +390,9 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     const headers: Record<string, string | string[]> = {}
     for (const [name, value] of Object.entries(req.headers)) if (value !== undefined && !NOT_FORWARDED.has(name) && !named.has(name)) headers[name] = value
     headers.connection = 'close'
-    // The address in the request line is the destination, whatever Host says.
-    headers.host = target.authority
+    // The address in the request line is the destination, whatever Host says. The server of a written name is asked for by that name.
+    const written = writtenAskedOf(carrier)
+    headers.host = written?.host ?? target.authority
     // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
     const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers, maxHeaderSize: MAX_MESSAGE_HEADERS })
     const answered = noteAnswered(target.host, carrier)
@@ -399,7 +408,8 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       const forwarded: string[] = []
       for (let index = 0; index + 1 < answer.rawHeaders.length; index += 2) {
         const name = answer.rawHeaders[index] ?? ''
-        if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, answer.rawHeaders[index + 1] ?? '')
+        const value = answer.rawHeaders[index + 1] ?? ''
+        if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, written !== undefined && name.toLowerCase() === 'location' ? hostLocation(value) : value)
       }
       try {
         res.writeHead(answer.statusCode ?? 502, reasonFor(answer.statusMessage), forwarded)

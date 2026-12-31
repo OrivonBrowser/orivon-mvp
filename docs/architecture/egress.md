@@ -237,7 +237,9 @@ switched off is refused everywhere, its carrier's route included. The words say 
 One way out is not covered, and T89 says so: a local IPFS or Swarm node looks up the names its peers' addresses carry with its own resolver,
 and is not told the found domains as the verifier host is.
 
-**Conveniences.** A name typed in the address bar with no scheme opens over `http://` on port 80 when no public DNS serves it and no
+**Conveniences.** The host of a name written with a sign opens over plain http when typed with no scheme; its front asks the
+server by the written name, and sends a name that holds content, or nothing, on to https with a `307`. The HTTPS-only upgrade
+applies to it as to any site. A name typed in the address bar with no scheme opens over `http://` on port 80 when no public DNS serves it and no
 integration answers it: a name under a found domain, or under any top-level domain the root zone does not hold that the name router
 puts on the engine path (`outside-dns.ts`, `isNameOutsideDns`). So the first visit to a site a proxy resolves, in a tab on that proxy, loads and finds its domain
 (a name only the local network answers, such as `wiki.corp`, opens the same way), a name an integration answers keeps https, and so does one
@@ -264,7 +266,7 @@ tunnel's, an app's routed session, a temporary routed tab, the requests made wit
 route's front with no bypass but this machine's, so the name reaches the front, which is the person's own tunnel's door and not the system's
 proxy. A session that follows the system's proxy cannot be given a bypass list (`{ mode: 'system' }` takes none), so the proxy would be asked to
 carry `CONNECT name.eth:443`, would learn the name, and could answer a plain `http://name.eth/` with a page of its own that loads under the `.eth`
-address (the HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse). What keeps the names from it
+address (the HTTPS-only upgrade leaves these names alone, but a written name, and no certificate exists to refuse). What keeps the names from it
 ([T90](security-model.md)):
 
 - **A proxy of the environment (Linux, no desktop proxy setting).** A session cannot be given exceptions for the variables Chromium reads,
@@ -326,9 +328,11 @@ address (the HTTPS-only upgrade leaves these names alone, and no certificate exi
   since the tunnel recorded for it may not be the one it has. For a request to a name the verifier serves, the guard:
   1. waits until no change of the session's proxy is under way (ten seconds at most);
   2. cancels a request for plain `http:` or `ws:` whatever the session says, except for the developer names of a run that
-     serves them (`isDevEthName`): the verifier answers TLS only, so such a request never reached a page, and a proxy
-     auto-configuration script is shown the whole URL of a plain request, which the question the guard asks (it has no path)
-     cannot repeat;
+     serves them (`isDevEthName`) and the plain `http:` of a name written with a sign (`alice@place`, whose server answers
+     over plain http: `NAME_FORMS.holds`), which goes on to the steps below as an `https` request does, so it is sent only
+     to a listener of Orivon's own, and never while the session would run the system's script: the verifier answers TLS only,
+     so any other such request never reached a page, and a proxy auto-configuration script is shown the whole URL of a plain
+     request;
   3. cancels the request without asking when the session is on the system's own config and the system's settings may run code of
      their own (`src/main/route/system-code.ts`): a script (a desktop's, or the environment's `auto_proxy`), automatic detection
      unless the mirror's probe shows it finds none, settings Orivon could not read or carry, a manual proxy beside
