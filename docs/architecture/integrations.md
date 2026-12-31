@@ -987,8 +987,9 @@ is on for it.
 ### Names that are not hosts
 
 Some name systems do not write their names with dots: the Spaces Protocol writes `alice@bitcoin`. A resolver says so with `writtenAs`, at most one form for
-each of its namespaces: `{ namespace: '.example', sign: '@', places: ['before', 'between'] }`. The sign is the integration's to choose, 1 to 4 characters, none of them a
-letter, a digit, a space, an invisible character or one of `. - / \ ? % :`, which addresses use. The browser holds no list of signs.
+each of its namespaces: `{ namespace: '.example', sign: '@', places: ['before', 'between'] }`. The sign is the integration's to choose: 1 to 4 characters, each one of
+`! $ & * + < = > @ ^ ~`, a currency sign or an emoji. Any other is refused: `#`, `/`, `:` and the like are parts of an address, and Unicode holds many characters drawn like them. The browser
+prefers no sign to another.
 
 A page is known by a host, so each written name stands for one host under the namespace, and each such host for one name:
 
@@ -1010,7 +1011,8 @@ in the same tab opens it, with any path: that is the address the tab already sho
 
 **How it opens.** At `http://<host>/`: a server is asked over plain HTTP on port 80, with the written name in `Host` when it is ASCII, and a redirect it makes to a written name is
 turned into that name's host. No public certificate covers such a name, so the page is marked "Not secure". When the name holds content instead of an address, or opens
-nothing, the browser moves the tab to `https://<host>/`, where the verifier serves the content or the page that says why. `resolve` is given the host, never the written name.
+nothing, the browser moves the tab to `https://<host>/`, where the verifier serves the content or the page that says why; and an https request for a name that is at a server is moved to http, so a tab
+follows an answer that changes, or that comes late. `resolve` is given the host, never the written name.
 
 **How it is shown.** As it is written, wherever the browser shows an address, with the label at the sign and what follows it in the strong tone, so `example.com@place` never reads as
 `example.com`. What is stored (history, bookmarks, a session) is the URL. Where two resolvers use one sign, only the names of the first in the registry are shown as
