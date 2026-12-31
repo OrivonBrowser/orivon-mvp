@@ -250,7 +250,7 @@ forgotten.
 - [ ] `npm run typecheck && npm test && npm run check:natives && npm run check:contracts` green.
 - [ ] CI green on `main`. The Release workflow's `ublock` job runs the uBlock Origin spec before any package is built; a red one means the Electron this release ships does not run the extension ([`testing.md`](testing.md) section Electron upgrades).
 - [ ] After publishing: the Release workflow is green and the release carries the deb, the
-      AppImage, the Windows installer, `Orivon-Setup.exe` once it is committed, both dmgs and `ipfs.json` ([`packaging.md`](packaging.md)
+      AppImage, the Windows installer, `Orivon-Setup.exe`, both dmgs and `ipfs.json` ([`packaging.md`](packaging.md)
       section Releases); its description lists the version's changes, the "Which file is mine?" table and the
       IPFS section; within about 15 minutes `ipfs://<cid>` from its notes opens in Orivon.
 - [ ] **The release signed, so installed copies update to it** ([`packaging.md`](packaging.md) section Signed updates),

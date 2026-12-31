@@ -1,0 +1,11 @@
+orivon-setup/1 b827466279bd3db8e3c336e2b59ef1e777e8b7625c2306f06da62676af3985b68dd20171bd94f5d99cd75b2c4714eca77282f82dad400198fee56849965a500b
+version 0.2.2
+serial 200200
+otherwise Orivon needs a 64-bit Windows: Windows 10 from version 1809, or Windows 11.
+page https://www.orivonstack.com/
+smart-app-control https://apps.microsoft.com/detail/9MXV3FNMFBP4
+package Orivon-Setup-0.2.2-x64.exe 165175759 95e408bc9c0f9f662e6dba611cae6b8baeb775a926d7d94b441d6206e441fb12
+for x64 17763
+for arm64 22000
+from https://latest.orivon.eth.limo/Orivon-Setup-0.2.2-x64.exe
+from https://github.com/OrivonBrowser/orivon-mvp/releases/download/v0.2.2/Orivon-Setup-0.2.2-x64.exe

@@ -1,7 +1,7 @@
 // The program people get, with Orivon's real installer: SmartScreen on, the window as a person sees it, then a silent install that is started.
-//   node real.mjs --setup <Orivon-Setup.exe> --out <folder> [--private-key <pem> --version <x.y.z>]
-// With a key, for a program built to trust it, the gateway's address is answered here with a list of that release and the package
-// comes from GitHub. Without one everything is asked of the published addresses.
+//   node real.mjs --setup <Orivon-Setup.exe> --out <folder> [--private-key <pem> --version <x.y.z> | --list <signed list>]
+// With a key, for a program built to trust it, or a list already signed, the gateway's address is answered here with a list of that
+// release and the package comes from GitHub. Without either everything is asked of the published addresses.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -34,7 +34,8 @@ async function signedList () {
   const body = setupListBody(options.version, { name, size, sha256: files.find((entry) => entry.name === name).sha256 }, repo)
   return Buffer.from(signSetupList(body, readFileSync(options['private-key'], 'utf8')))
 }
-const list = options['private-key'] === undefined ? null : await signedList()
+const list = options.list !== undefined ? readFileSync(options.list) : options['private-key'] === undefined ? null : await signedList()
+const listed = list === null ? undefined : /^version (.+)$/m.exec(list.toString('utf8'))?.[1]
 const servers = list === null ? null : await startServers(join(options.out, 'certificates'), [LIMO])
 servers?.state.rules.set(`${LIMO}/${SETUP_LIST_NAME}`, file(list))
 const problems = []
@@ -63,7 +64,9 @@ try {
 
   const code = await new Promise((resolve) => spawn(options.setup, ['/S']).on('exit', resolve))
   const orivon = join(process.env.LOCALAPPDATA, 'Programs', 'Orivon', 'Orivon.exe')
-  console.log(`silent install: exit ${code}, Orivon ${existsSync(orivon) ? powershell(`(Get-Item '${orivon}').VersionInfo.ProductVersion`) : 'not there'}`)
+  const installed = existsSync(orivon) ? powershell(`(Get-Item '${orivon}').VersionInfo.ProductVersion`) : 'not there'
+  console.log(`silent install: exit ${code}, Orivon ${installed}`)
+  if (listed !== undefined && !`${installed}.`.startsWith(`${listed}.`)) problems.push(`the list names ${listed}, and Orivon is ${installed}`)
   if (code !== 0 || !existsSync(orivon)) problems.push('the silent install failed')
   else {
     const browser = spawn(orivon, [], { detached: true, stdio: 'ignore', env: { ...process.env, ORIVON_INTRO: 'off' } })

@@ -1,6 +1,6 @@
 # ADR-0303: The Windows download is one setup program that never changes
 
-- **Status:** proposed: the owner puts out the first release of the file, and says before it whether it is signed
+- **Status:** accepted; that the file carries no certificate is provisional until its first release, which fixes its bytes for good
 - **Date:** 2026-12-30
 - **Type:** product
 - **Decided by:** owner for the idea and the order of the sources; AI recommendation for the rest
