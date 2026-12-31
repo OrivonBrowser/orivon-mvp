@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { checkShape, checkOwnName, offeredUrl, parseWritten } from '../own-name-rules.js'
 
 const draft = (written: string, opens: string, name = 'My names') => ({ name, written, opens })
@@ -84,5 +85,19 @@ describe('what the text is offered as', () => {
 
   it('never offers a script, data or file address, whatever is typed', () => {
     expect(offeredUrl({ written: '~{name}', opens: '{name}:x' }, '~javascript')).toBeUndefined()
+  })
+})
+
+describe('an address of a scheme an integration serves', () => {
+  const entry = draft('c!{id}', 'mynet://{id}/index')
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+
+  it('is taken and offered while the scheme is served, in the letters it was typed in', () => {
+    expect(checkOwnName(entry)).toMatchObject({ ok: false, field: 'opens', reason: 'address' })
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(checkOwnName(entry).ok).toBe(true)
+    expect(offeredUrl(entry, 'c!QmYwAPJz')).toBe('https://mynet.orivon/QmYwAPJz/index')
+    ADDRESSES.claimSchemes([])
+    expect(offeredUrl(entry, 'c!QmYwAPJz')).toBeUndefined()
   })
 })
