@@ -156,7 +156,22 @@ describe('a plain request to the server of a written name', () => {
 
 describe('a redirect value', () => {
   it('is rewritten only when its authority is a written name in force', () => {
-    expect(hostLocation('HTTP://bob@place/x')).toBe('HTTP://bob--place.ox/x')
-    for (const value of ['http://user:pw@place/', 'http://bob@place:8080/', 'http://bob@place.example/', 'bob@place', 'ftp://bob@place/']) expect(hostLocation(value)).toBe(value)
+    expect(hostLocation('HTTP://bob@place/x', HOST)).toBe('HTTP://bob--place.ox/x')
+    for (const value of ['http://user:pw@place/', 'http://bob@place:8080/', 'http://bob@place.example/', 'bob@place', 'ftp://bob@place/']) expect(hostLocation(value, HOST)).toBe(value)
+  })
+})
+
+describe('a redirect where two resolvers write their names with one sign', () => {
+  const second = { namespace: '.fox', sign: '@', places: ['between'], row: 's', by: 's' } as const
+
+  it('stays in the name system of the server that answered', () => {
+    NAME_FORMS.set([...NAME_FORMS.all(), second])
+    expect(hostLocation('http://bob@place/x', 'alice--place.ox')).toBe('http://bob--place.ox/x')
+    expect(hostLocation('http://bob@place/x', 'alice--place.fox')).toBe('http://bob--place.fox/x')
+  })
+
+  it('goes to another name system by that one\'s own sign', () => {
+    NAME_FORMS.set([...NAME_FORMS.all(), { ...second, sign: '~' }])
+    expect(hostLocation('http://bob~place/x', 'alice--place.ox')).toBe('http://bob--place.fox/x')
   })
 })

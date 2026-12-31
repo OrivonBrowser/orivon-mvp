@@ -1,7 +1,7 @@
 // What the Settings page may ask about the ways of writing addresses: the list (the person's own and the ones integrations bring), add, edit and
 // remove the person's own, and see what a draft would open. The requests are data from a document, so every field is checked here.
+import { writtenExamples } from '../../loader/manifest/name-forms.js'
 import { NAME_FORMS } from '../../protocols/name-forms.js'
-import type { LiveNameForm } from '../../protocols/name-forms.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { checkOwnName, offeredUrl } from './own-name-rules.js'
 import type { OwnNameDraft } from './own-name-rules.js'
@@ -44,15 +44,10 @@ function exampleOf (draft: OwnNameDraft): { readonly written: string, readonly o
   return opens === undefined ? null : { written, opens }
 }
 
-/** A name of each place a form allows, as `name@place`. */
-function sampleOf ({ sign, places }: LiveNameForm): string {
-  return places.map((place) => place === 'before' ? `${sign}place` : place === 'after' ? `place${sign}` : `name${sign}place`).join(', ')
-}
-
 export function ownNamesDomain (store: OwnNameStore, host: OwnNamesHost): InternalDomain {
   const list = (): unknown => ({
     names: store.all(),
-    kinds: NAME_FORMS.all().map((form) => ({ sample: sampleOf(form), by: form.by, row: form.row })),
+    kinds: NAME_FORMS.all().map((form) => ({ sample: writtenExamples([form]).join(', '), by: form.by, row: form.row })),
     isPrivate: host.isPrivate
   })
 

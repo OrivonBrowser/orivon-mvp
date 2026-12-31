@@ -20,11 +20,15 @@ export function writtenStream (socket: Socket, host: string | undefined): Socket
 
 export const writtenAskedOf = (socket: Socket): WrittenAsked | undefined => asked.get(socket)
 
-/** A `Location` value whose authority is a written name of a form in force as the same value at the name's host; any other value as it is. */
-export function hostLocation (value: string): string {
+/**
+ * A `Location` value of the server of `from` whose authority is a written name of a form in force, as the same value at the name's host; any other value as it is.
+ * Two resolvers may use one sign: the name is then one of the name system `from` is of.
+ */
+export function hostLocation (value: string, from: string): string {
   const match = /^((?:https?:)?\/\/)([^/?#]*)([^]*)$/i.exec(value)
   if (match === null) return value
   const [, scheme = '', authority = '', rest = ''] = match
-  const reading = NAME_FORMS.read(authority).find((each) => each.rest === '')
+  const readings = NAME_FORMS.read(authority).filter((each) => each.rest === '')
+  const reading = readings.find((each) => from.toLowerCase().endsWith(each.form.namespace)) ?? readings[0]
   return reading === undefined ? value : `${scheme}${reading.host}${rest}`
 }

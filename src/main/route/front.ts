@@ -409,7 +409,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       for (let index = 0; index + 1 < answer.rawHeaders.length; index += 2) {
         const name = answer.rawHeaders[index] ?? ''
         const value = answer.rawHeaders[index + 1] ?? ''
-        if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, written !== undefined && name.toLowerCase() === 'location' ? hostLocation(value) : value)
+        if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, written !== undefined && name.toLowerCase() === 'location' ? hostLocation(value, target.host) : value)
       }
       try {
         res.writeHead(answer.statusCode ?? 502, reasonFor(answer.statusMessage), forwarded)
