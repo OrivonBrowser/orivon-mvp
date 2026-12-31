@@ -117,6 +117,13 @@ describe('the table', () => {
     expect(withForms({ ...AT, sign: '\u{1f98a}', places: ['before'] }).askedAs('bob.example')).toBeUndefined()
   })
 
+  it('names a host in a sentence as it is written, and leaves addresses and other hosts', () => {
+    expect(at.inWords('No record was found for alice--place.example: a resolver answered nothing.')).toBe('No record was found for alice@place: a resolver answered nothing.')
+    expect(at.inWords('alice--place.example, then sub.alice--place.example.')).toBe('alice@place, then sub.alice@place.')
+    for (const text of ['https://alice--place.example/x', 'vitalik.eth points nowhere', 'alice--place.example.com', 'x@alice--place.example', 'alice--place.example/x']) expect(at.inWords(text)).toBe(text)
+    expect(new NameForms().inWords('alice--place.example')).toBe('alice--place.example')
+  })
+
   it('says what a stored address holds for the start of a name', () => {
     expect(at.storedStart('alice@bit')).toBe('alice--bit')
     expect(at.storedStart('alice@')).toBe('alice--')

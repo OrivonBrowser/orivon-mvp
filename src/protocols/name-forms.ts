@@ -173,6 +173,15 @@ export class NameForms {
     return undefined
   }
 
+  /** `text` with each host it names shown as the name it stands for: the words of a page or a step, which name a host wherever they were written. An address in it is left as it is. */
+  inWords (text: string): string {
+    if (this.#shown.length === 0) return text
+    return text.replace(/(?<![\w./@:-])[a-z0-9-]+(?:\.[a-z0-9-]+)+(?![\w/@-]|\.\w)/gi, (host) => {
+      const written = this.writtenOf(host)
+      return written === undefined ? host : written.before + written.name
+    })
+  }
+
   /** Whether `host` stands for a name of a form in force, shown as written or not. Such a host opens over plain http. */
   holds (host: string): boolean {
     return this.#forms.some((form) => writtenIn(form, host) !== undefined)

@@ -48,7 +48,10 @@ export function readNameForms (raw: Fields, path: string, namespaces: readonly s
   })
 }
 
-/** What a form's names look like, one for each place its sign may stand (`name@place`, `@place`, `place@`), each said once: the words the person is asked with. */
+/** What a form's names look like, one for each place its sign may stand (`name@place`, `@place`, `~name` where no name has two parts), each said once: the words the person is asked with. */
 export function writtenExamples (forms: readonly NameForm[]): readonly string[] {
-  return [...new Set(forms.flatMap(({ sign, places }) => places.map((place) => place === 'between' ? `name${sign}place` : place === 'before' ? `${sign}place` : `place${sign}`)))]
+  return [...new Set(forms.flatMap(({ sign, places }) => {
+    const alone = places.includes('between') ? 'place' : 'name'
+    return places.map((place) => place === 'between' ? `name${sign}place` : place === 'before' ? `${sign}${alone}` : `${alone}${sign}`)
+  }))]
 }

@@ -1,7 +1,6 @@
 // How a mount that did not finish ended: what ends one whose time ran out, and what a failed one was doing.
 
 import { ResolutionError, SourceOffered } from '../../resolution/records.js'
-import { shownHost } from './shown-host.js'
 
 /** After the deadline aborts a mount, how long the mount has to say why it stopped before the deadline answers for it. */
 export const ABORT_GRACE_MS = 200
@@ -39,7 +38,7 @@ export function expiryOf (host: string, doing: () => string, stop: () => void, w
       stop()
       // A walk that gives the person a way on when its time runs out (an offer of a source) says so in the instant the abort reaches it.
       work().then(() => {}, (error: unknown) => { if (error instanceof SourceOffered) reject(error) })
-      setTimeout(() => { reject(new ResolutionError('unavailable', `${shownHost(host)} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
+      setTimeout(() => { reject(new ResolutionError('unavailable', `${host} could not be verified within ${seconds} s`)) }, ABORT_GRACE_MS).unref()
     }
   })
   return { out, expire }
