@@ -4,8 +4,7 @@
 import type { WebContents } from 'electron'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import type { DownloadService } from './download-service.js'
-import { dragDownload } from './file-drag.js'
-import type { DragSource } from './file-drag.js'
+import type { DragSource } from './drag-source.js'
 
 /** What the domain needs from the settings and the machine. */
 export interface DownloadsHost {
@@ -38,7 +37,7 @@ const BY_ID = {
   showInFolder: (service: DownloadService, id: string) => service.showInFolder(id),
   open: async (service: DownloadService, id: string) => await service.open(id),
   deleteFile: async (service: DownloadService, id: string) => await service.deleteFile(id),
-  drag: (service: DownloadService, id: string, page: DragSource) => dragDownload(service, id, page)
+  drag: (service: DownloadService, id: string, page: DragSource) => service.drag(id, page)
 } as const
 
 function isByIdCommand (type: unknown): type is keyof typeof BY_ID {

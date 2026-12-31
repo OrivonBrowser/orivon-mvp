@@ -6,15 +6,12 @@ import { downloadsDomain } from '../downloads-domain.js'
 import type { DownloadsHost } from '../downloads-domain.js'
 import type { DownloadService } from '../download-service.js'
 
-const { dragDownload } = vi.hoisted(() => ({ dragDownload: vi.fn(() => true) }))
-vi.mock('../file-drag.js', () => ({ dragDownload }))
-
 function setup () {
   const service = {
     list: vi.fn(() => [{ id: 'a' }]),
     pause: vi.fn(() => true), resume: vi.fn(() => true), cancel: vi.fn(() => true), retry: vi.fn(() => true), remove: vi.fn(() => true),
     keep: vi.fn(() => true), discard: vi.fn(() => true),
-    showInFolder: vi.fn(() => true), open: vi.fn(async () => false), deleteFile: vi.fn(async () => true), clear: vi.fn()
+    showInFolder: vi.fn(() => true), open: vi.fn(async () => false), deleteFile: vi.fn(async () => true), drag: vi.fn(() => true), clear: vi.fn()
   }
   const host: DownloadsHost = {
     isPrivate: false,
@@ -50,9 +47,9 @@ describe('the downloads domain', () => {
     const { domain, service } = setup()
     const contents = {} as WebContents
     expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'downloads', contents })).toEqual({ ok: true })
-    expect(dragDownload).toHaveBeenCalledExactlyOnceWith(service, 'abc', contents)
+    expect(service.drag).toHaveBeenCalledExactlyOnceWith('abc', contents)
     expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'settings', contents })).toBeUndefined()
-    expect(dragDownload).toHaveBeenCalledTimes(1)
+    expect(service.drag).toHaveBeenCalledTimes(1)
   })
 
   it('answers with what the service said', async () => {

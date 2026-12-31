@@ -2,7 +2,6 @@
 // A change to one download patches its row; only a change to the list itself builds the list again.
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h, replaceChildren } from '../shared/dom.js'
-import { refuseFileDrops } from '../shared/file-drag.js'
 import { downloadIcon } from '../shared/icons.js'
 import { failureText, isRemovable, spaceAction } from './actions.js'
 import type { ActionId } from './actions.js'
@@ -38,7 +37,6 @@ export class DownloadsView {
   }
 
   mount (root: HTMLElement): void {
-    refuseFileDrops(document)
     root.append(h('main', { className: 'page' },
       h('header', { className: 'head' },
         h('div', { className: 'head-text' },

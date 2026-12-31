@@ -1,13 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { PEEK_CONTROLLERS } from '../peek-controller.js'
 import { DOWNLOADS_OVERLAY, DOWNLOADS_PEEK_OVERLAY, downloadsOverlay, downloadsPeekOverlay } from '../downloads-overlay.js'
 import type { DownloadEntry, DownloadState } from '../download-types.js'
 import { attentionFor } from '../window-attention.js'
-
-const { dragDownload } = vi.hoisted(() => ({ dragDownload: vi.fn(() => true) }))
-vi.mock('../file-drag.js', () => ({ dragDownload, dragSourceOf: (window: object) => ({ of: window }) }))
-beforeEach(() => { dragDownload.mockClear() })
 
 const entry = (id: string, state: DownloadState, startedAt = 1): DownloadEntry => ({
   id, url: 'https://a.example/f', referrer: '', fileName: id, savePath: `/dl/${id}`, mime: '', total: 10, received: 0, state, startedAt, danger: false
@@ -22,16 +18,17 @@ function rig (list: DownloadEntry[], peek = false) {
     pause: vi.fn(() => true), resume: vi.fn(() => true), cancel: vi.fn(() => true), retry: vi.fn(() => true), remove: vi.fn(() => true),
     keep: vi.fn((id: string) => list.some((each) => each.id === id && each.state === 'held')),
     discard: vi.fn(() => true),
-    open: vi.fn(async () => true), showInFolder: vi.fn(() => true)
+    open: vi.fn(async () => true), showInFolder: vi.fn(() => true), drag: vi.fn(() => true)
   }
-  const tabs = { openInternal: vi.fn(), changed: vi.fn() }
+  const front = {}
+  const tabs = { openInternal: vi.fn(), changed: vi.fn(), activeWebContents: () => front }
   const window = { tabs }
   const services = { downloads }
   const send = vi.fn()
   const close = vi.fn()
   const win = { window, services, send, close } as unknown as OverlayWindow
   const handler = (peek ? downloadsPeekOverlay : downloadsOverlay).attach(win)
-  return { handler, downloads, tabs, send, close, unsubscribed, fire: (change: DownloadEntry | null) => { listener(change) }, window, services }
+  return { handler, downloads, tabs, send, close, unsubscribed, fire: (change: DownloadEntry | null) => { listener(change) }, window, services, front }
 }
 
 describe('the overlay definitions', () => {
@@ -149,11 +146,11 @@ describe('requests from the page', () => {
     expect(close).toHaveBeenCalledTimes(2)
   })
 
-  it('drags the file from the window the bubble is in, and stays open for the next one', async () => {
-    const { handler, downloads, close, window } = rig([entry('a', 'completed')])
+  it('drags the file from the page in front, and stays open for the next one', async () => {
+    const { handler, downloads, close, front } = rig([entry('a', 'completed')])
     expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: true })
-    expect(dragDownload).toHaveBeenCalledExactlyOnceWith(downloads, 'a', { of: window })
-    dragDownload.mockReturnValueOnce(false)
+    expect(downloads.drag).toHaveBeenCalledExactlyOnceWith('a', front)
+    downloads.drag.mockReturnValueOnce(false)
     expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: false })
     expect(close).not.toHaveBeenCalled()
   })

@@ -7,7 +7,7 @@ its name is taken, `dangerous-file.ts` names the types that run code, `asked-dow
 menu so it counts as their own (Electron gives `downloadURL` no gesture), `download-store.ts` keeps the list in
 `<userData>/downloads.json` (or in memory, for a private session), `install-downloads.ts` puts the service on every
 session a tab can use, `folder-runner.ts` and `create-download-service.ts` are the parts that touch the machine
-(the folder, the file manager, the trash), `file-drag.ts` hands a finished file to the system as a drag, `downloads-domain.ts` is what the Downloads and Settings pages may ask,
+(the folder, the file manager, the trash), `file-drag.ts` hands a file to the system as a drag, `drag-source.ts` says which page it starts from, `download-deps.ts` lists what the service asks of the machine, `downloads-domain.ts` is what the Downloads and Settings pages may ask,
 and `change-throttle.ts` spaces the pushes that tell a page of progress. The toolbar side is `danger-hold.ts` (which
 files are held and what a restart makes of the list), `download-attention.ts` and `window-attention.ts` (the dot on
 the button, one tracker per window), `bubble-rows.ts` and `downloads-overlay.ts` (the bubble and its peek),
@@ -53,6 +53,10 @@ held file cannot be dragged before Keep. On Linux and Windows `startDrag` return
 drawing and transfers keep running, timers fire, but no promise of the main process goes on until then, so what a page
 asked of it meanwhile is answered at the drop. The picture is one of Orivon's, not the system's icon for the type: asking
 for that takes a moment, in which the button may already be up, and it fails for some files.
+
+**A drag starts 8 px from the press, not at the browser's own 3.** A hurried click slips by 3 px, and a system drag that
+starts after the button was let go sticks to the pointer until the next click, so the page waits for a movement that is
+meant, still pressed (`src/renderer/pages/shared/file-drag.ts`). Short of it, the press stays the click it was.
 
 **A page cannot flood the list.** A tab may run ten downloads at once, and a download the page started without a
 click or key press counts against three in any ten seconds; a refused one is cancelled and recorded once as

@@ -6,7 +6,7 @@ import { throttleChanges } from './change-throttle.js'
 import { asBubbleRequest, bubbleRows } from './bubble-rows.js'
 import type { BubbleById } from './bubble-rows.js'
 import type { DownloadService } from './download-service.js'
-import { dragDownload, dragSourceOf } from './file-drag.js'
+import { dragSourceOf } from './drag-source.js'
 import { PEEK_CONTROLLERS } from './peek-controller.js'
 import { attentionFor } from './window-attention.js'
 
@@ -59,7 +59,7 @@ export function createDownloadsBubble (win: OverlayWindow, peek: boolean): Overl
       }
       const { id, type } = asked
       // The bubble stays: the person may have more than one file to drag out of it.
-      if (type === 'drag') return { ok: dragDownload(downloads, id, dragSourceOf(window)) }
+      if (type === 'drag') return { ok: downloads.drag(id, dragSourceOf(window)) }
       if (type !== 'open' && type !== 'showInFolder') return { ok: BY_ID[type](downloads, id) }
       const ok = type === 'open' ? await downloads.open(id) : downloads.showInFolder(id)
       if (ok) win.close()

@@ -1,9 +1,7 @@
-// Hands a finished download to the operating system as a drag, for the person to drop on a folder, a program or a page.
-// A page asks by the download's id, as it does for everything else; the path is read from the list here.
+// Hands a file to the operating system as a drag, for the person to drop on a folder, a program or a page.
 import { nativeImage } from 'electron'
-import type { NativeImage, WebContents } from 'electron'
-import type { ShellWindow } from '../shell/window-registry.js'
-import type { DownloadService } from './download-service.js'
+import type { NativeImage } from 'electron'
+import type { DragSource } from './drag-source.js'
 
 /** The sheet of paper a row shows, filled so it reads on any desktop, at 32 and 64 px. Electron takes no SVG here, and starts no drag at all for an empty picture. */
 const SHEET = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAflBMVEWZnJ/r6+xZW11dY2dUWV7d3t8Af39eYmd+goX///8AAAD+/v5/f39YXWPDxcZiZmpdYWeIi45kZ2xkaG5PVFlhZmtvcneZmZkAAP8/P38/f39cXGZMZmZlaG5gY2hZXGIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABQZndjAAAAIHRSTlP+WCBb4v8Cu/8DAP8C/vy8/vtg/v7J+QUBBAQcClOaWJU02kUAAACtSURBVHja7dPZDoIwEIXhyuLSMtAyFJH1/d8SSnGkOnhv4n/bLwUSjpC+NtsVyVdCcmUfoB9KKi4jeQvAueksagoRJ3nfg4ccsTbUYusTCbE+0UKuKNSgcxIeFAFAU0H6FBzQqUhQTP5bOABKGQCMV8He4N4UMTkC18oFeDkCKncJXRwCr+APfhRYDlgCb7+9r8ZxOdhuCIezzcd2TcZPzzf038bLrDuYv6vdDmbMIDDfS3JRNgAAAABJRU5ErkJggg=='
@@ -19,23 +17,12 @@ function dragPicture (): NativeImage {
   return picture
 }
 
-export type DragSource = Pick<WebContents, 'startDrag'>
-
-/**
- * Where a drag out of a panel over the page starts from: the page in front. macOS draws the picture as far from the pointer
- * as the view given is from the window's bottom left corner, and only the page in front sits in that corner.
- */
-export function dragSourceOf (window: Pick<ShellWindow, 'tabs' | 'chrome'>): DragSource {
-  return window.tabs.activeWebContents() ?? window.chrome.webContents
-}
-
 /** On Linux and Windows `startDrag` returns only when the file is let go, and messages still arrive meanwhile: a second drag must not start inside the first. */
 let dragging = false
 
-/** Starts the drag of a finished download. False when there is no file to drag, or one is being dragged already. */
-export function dragDownload (downloads: Pick<DownloadService, 'savedPath'>, id: string, from: DragSource): boolean {
-  const file = downloads.savedPath(id)
-  if (file === undefined || dragging) return false
+/** Starts the drag of `file`. False when another is being dragged already, or Electron refuses. */
+export function startFileDrag (file: string, from: DragSource): boolean {
+  if (dragging) return false
   dragging = true
   try {
     from.startDrag({ file, icon: dragPicture() })

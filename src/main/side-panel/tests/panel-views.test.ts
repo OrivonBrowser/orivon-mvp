@@ -10,8 +10,6 @@ import { holds, hostOf } from '../panel-types.js'
 import { sizeText, stateLine } from '../views/downloads.js'
 import { HISTORY_LIMIT } from '../views/history.js'
 
-vi.mock('electron', () => ({ nativeImage: { createFromDataURL: () => ({ addRepresentation: () => {} }) } }))
-
 interface Fake { ctx: WindowContext, store: BookmarkStore, history: Record<string, ReturnType<typeof vi.fn>>, downloads: Record<string, ReturnType<typeof vi.fn>> }
 
 const made: BookmarkStore[] = []
@@ -288,12 +286,9 @@ describe('the downloads view', () => {
   })
 
   it('drags the file from the page in front', () => {
-    const startDrag = vi.fn()
-    const services = { downloads: { savedPath: (id: string) => id === 'd1' ? '/tmp/f.zip' : undefined } }
-    const ctx = { window: { tabs: { activeWebContents: () => ({ startDrag }) } }, services } as unknown as WindowContext
-    view('downloads').drag?.(ctx, 'other')
-    expect(startDrag).not.toHaveBeenCalled()
-    view('downloads').drag?.(ctx, 'd1')
-    expect(startDrag).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ file: '/tmp/f.zip' }))
+    const drag = vi.fn()
+    const page = {}
+    view('downloads').drag?.({ window: { tabs: { activeWebContents: () => page } }, services: { downloads: { drag } } } as unknown as WindowContext, 'd1')
+    expect(drag).toHaveBeenCalledExactlyOnceWith('d1', page)
   })
 })
