@@ -3,10 +3,10 @@
 **What lives here.** `default-profile.ts` describes a new profile's starting content and reads its files:
 the five bookmarks of the bar (`DEFAULT_BOOKMARKS`, `defaultBookmarks`, their icons as `data:` URLs), the switch (`defaultProfileOn`),
 whether a profile folder is new (`isNewProfile`) and where the files are (`defaultProfileDir`). `profile-start.ts`
-decides once, at boot, whether this start begins from the default profile, and answers the stores. `default-profile-dir.ts` is that location for this run. The
+decides once, at boot, whether this start begins from the default profile, and answers the stores. `site-permissions.ts` reads the sites that are given permissions with no question, at every start and for every profile. `default-profile-dir.ts` is that location for this run. The
 files themselves are in [`../../../resources/default-profile/`](../../../resources/default-profile/).
 
-**What it depends on.** [`../browsing/bookmark-types.ts`](../browsing/bookmark-types.ts) (a type). Nothing
+**What it depends on.** [`../browsing/bookmark-types.ts`](../browsing/bookmark-types.ts) and [`../../contracts/`](../../contracts/) (types). Nothing
 else in the application.
 
 **What it must never import.** The stores it seeds ([`../browsing/bookmarks.ts`](../browsing/bookmarks.ts),
@@ -15,7 +15,7 @@ this directory never reaches into one.
 
 **Owner stream.** `shell`.
 
-**Electron dependence.** `default-profile.ts` and `profile-start.ts` are durable: they read files and take the paths and the
+**Electron dependence.** `default-profile.ts`, `site-permissions.ts` and `profile-start.ts` are durable: they read files and take the paths and the
 environment as arguments. Only `default-profile-dir.ts` is tied to Electron, for `app.isPackaged`.
 
 ## Design notes
@@ -31,7 +31,7 @@ seeded here: they are carried by a package the build pre-installs (`../preinstal
 
 **The bar's addresses are written in the form the store keeps, so seeding waits for nothing.** The store keeps a bare origin with its closing `/` (`https://app.uniswap.org/`) and a `.eth` name's site at the origin it is served at (`https://vitalik.eth/`), and that form is accepted whatever the browser has added. The `ipfs://vitalik.eth` form is not: it is read as that name's site only once the IPFS package has claimed its scheme and `.eth` is routed, which come with adding packages the bar does not need; until then it reads as the scheme's endpoint (`https://ipfs.<suffix>/vitalik.eth/`), not the name's own origin. `bookmarks-first-launch.test.ts` and `default-profile.test.ts` claim no scheme and require every address as written to be the one the store keeps.
 
-**`ORIVON_DEFAULT_PROFILE=off` skips the bar and the extensions.** The end-to-end suite sets it so a spec starts from a
+**`ORIVON_DEFAULT_PROFILE=off` skips the bar, the extensions and the permissions given to sites.** The end-to-end suite sets it so a spec starts from a
 blank profile; `npm run dev` leaves it on. Off, the bookmark store is handed no seed and the first start of the profile adds no extension that a package the build pre-installs carries: the install
 subsystem reads `defaultProfileOn` and tells the pre-install (`../preinstalled/run.ts`, `withExtensions`), which leaves out each integration whose manifest
 declaration is an extension and adds the rest of the package as it does with the switch on. A package that lists nothing else is not tried and nothing is written down about it, so a start with the switch on

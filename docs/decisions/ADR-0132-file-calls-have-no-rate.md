@@ -1,6 +1,6 @@
 # ADR-0132: File calls have no rate and no time limit
 
-- **Status:** accepted. Rewritten in place: it first held a paced budget of 800 file calls at once and 800 a second (`d-0840`), which `d-0849` replaces. That a call has no time limit is provisional (`d-1016`)
+- **Status:** accepted. Rewritten in place: it first held a paced budget of 800 file calls at once and 800 a second (`d-0840`), which `d-0849` replaces. That a call has no time limit is provisional (`d-1018`)
 - **Date:** 2026-12-23
 - **Type:** architecture
 - **Decided by:** owner; no time limit, AI recommendation

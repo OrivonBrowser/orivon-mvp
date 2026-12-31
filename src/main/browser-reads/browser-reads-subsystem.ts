@@ -4,8 +4,10 @@
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { ADDRESSES } from '../../protocols/address.js'
+import { SITES_NOTICE_VERSION } from '../../telemetry/consent.js'
 import { liveInstallId } from '../../telemetry/runner.js'
 import { offeringSite } from '../../integrations/claimed-schemes.js'
+import { givenSitesOf } from '../consent/given-sites-wiring.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
 import type { Subsystem } from '../registry.js'
 import { publishClientId, publishInstalledIntegrations } from '../registry-browser-reads.js'
@@ -36,6 +38,7 @@ export const browserReadsSubsystem: Subsystem = {
         })
       }
     }))
-    publishClientId(ctx, createClientIdLookup(liveInstallId, ctx.privateSession))
+    // A site given the permission with no question gets its id only from a person who accepted the notice that says so.
+    publishClientId(ctx, createClientIdLookup(async (site) => await liveInstallId(ctx.broker !== undefined && givenSitesOf(ctx).gives(site, 'install.id') ? SITES_NOTICE_VERSION : undefined), ctx.privateSession))
   }
 }

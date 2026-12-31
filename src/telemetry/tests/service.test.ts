@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { totalsFor } from '../accounting.js'
 import { deriveInstallId } from '../install-id.js'
 import type { SentPayload } from '../disclosure.js'
-import { NOTICE_CHANGES, NOTICE_VERSION, recordChoice } from '../consent.js'
+import { NOTICE_CHANGES, NOTICE_VERSION, REFUSAL_KEEPS_EARLIER, REPORTS_NOTICE_VERSION, SITES_NOTICE_VERSION, recordChoice } from '../consent.js'
 import { TelemetryService } from '../service.js'
 import { TelemetryStore } from '../store.js'
 import { SystemStore } from '../system-store.js'
@@ -299,10 +299,26 @@ describe('TelemetryService', () => {
     expect(await service.offerAtWelcome()).toBe(false)
   })
 
+  it('goes on counting under an earlier acceptance after a No to what a changed notice added, and stops when Settings turns it off', async () => {
+    await system.writeConsent(recordChoice('accepted', start, 'welcome', REPORTS_NOTICE_VERSION))
+    await service.setOn(false, 'welcome')
+    expect(await service.consent()).toBe('accepted')
+    expect(await service.liveInstallId()).toBeTypeOf('string')
+    expect(await service.liveInstallId(SITES_NOTICE_VERSION)).toBeUndefined()
+    expect((await service.status()).withoutSites).toBe(true)
+    expect(await service.renewalAtStart()).toBeUndefined()
+    await service.setOn(false, 'settings')
+    expect(await service.consent()).toBe('declined')
+    expect(await service.liveInstallId()).toBeUndefined()
+    await service.setOn(true, 'settings')
+    expect(await service.liveInstallId(SITES_NOTICE_VERSION)).toBeTypeOf('string')
+    expect((await service.status()).withoutSites).toBe(false)
+  })
+
   it('asks again at the start only when an acceptance was given under an older notice, and says what changed', async () => {
     expect(await service.renewalAtStart()).toBeUndefined()
     await system.writeConsent(recordChoice('accepted', start, 'welcome', NOTICE_VERSION - 1))
-    expect(await service.renewalAtStart()).toEqual([NOTICE_CHANGES[NOTICE_VERSION]])
+    expect(await service.renewalAtStart()).toEqual([NOTICE_CHANGES[NOTICE_VERSION], REFUSAL_KEEPS_EARLIER])
     await system.writeConsent(recordChoice('declined', start, 'welcome', NOTICE_VERSION - 1))
     expect(await service.renewalAtStart()).toBeUndefined()
     await system.writeConsent(recordChoice('accepted', start, 'welcome', 1))

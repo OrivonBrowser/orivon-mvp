@@ -18,6 +18,7 @@ import { publishRequestGrant } from '../registry.js'
 import { requestGrant } from './request-grant.js'
 import type { PendingGrantPrompts, PendingGrantRequests } from './request-grant.js'
 import { createGrantPrompt } from './request-grant-prompt.js'
+import { givenSitesOf } from './given-sites-wiring.js'
 import { inSiteTabOf } from './hidden-page-wiring.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
 import { softeningLookupFromContext } from './score-softening.js'
@@ -46,7 +47,7 @@ export const requestGrantSubsystem: Subsystem = {
     }
     // The same note app-install-subsystem.ts installs: the first question of a profile, from either, carries the line.
     installFirstPromptNote(new FirstPromptNote(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'consent-notes.json')))
-    const consent = createGrantPrompt(broker, softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite)
+    const consent = givenSitesOf(ctx).request(createGrantPrompt(broker, softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite))
     // ONE map for this running app's whole lifetime: every app.requestGrant
     // call, from any tab, shares it, so a burst of concurrent calls asking
     // for the same capability gets one dialog, not one per call -- see

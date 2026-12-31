@@ -13,7 +13,7 @@ browser, blurred behind it, titled "Support us for free through telemetry", with
 buttons, "Accept" and "Deny", neither preselected; it is shown only while the choice is undecided,
 and the country decides nothing in it. An acceptance given under an
 older `NOTICE_VERSION` brings the question back at the next start, with the lines of
-`NOTICE_CHANGES` saying what changed since; a refusal is not asked again for six months. Settings has the switch,
+`NOTICE_CHANGES` saying what changed since, and goes on counting meanwhile when it covers the reports (`REPORTS_NOTICE_VERSION`): a No to what was added then refuses that alone; a refusal is not asked again for six months. Settings has the switch,
 the literal text of both messages, what was sent (the newest message of each report and month), the install ID, **Delete my
 data**, and the notice.
 
@@ -98,6 +98,7 @@ ID and parsing the platform's output are pure and unit-tested; the readers (a fi
 `ioreg` on macOS, `reg query` on Windows, run with no shell and a short timeout) are passed in.
 
 **A stored acceptance carries the `NOTICE_VERSION` it was given under.** When the constant
-differs, the consent reads as undecided and the popup appears again, on its own at the next start. Bump it with any
-change to a telemetry payload or to what `docs/privacy/notice.md` says about telemetry; its
+is newer, the popup appears again, on its own at the next start. An acceptance older than `REPORTS_NOTICE_VERSION` reads as undecided until it is answered; one from there on still counts for the
+reports, whatever the answer, and a No is kept beside it as `refusedNotice` ([`ADR-0301`](../../docs/decisions/ADR-0301-a-no-to-a-changed-telemetry-notice-refuses-the-change-alone.md)).
+Bump `NOTICE_VERSION` with any change to a telemetry payload, raising `REPORTS_NOTICE_VERSION` with it, or to what `docs/privacy/notice.md` says about telemetry; its
 bug-report section is outside it, because a report is agreed to one at a time ([`ADR-0065`](../../docs/decisions/ADR-0065-bug-reports-leave-only-on-send.md)).

@@ -547,7 +547,8 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > statistics server, which receives the install id, can compute any site's id, to confirm that an id
 > belongs to an install that sends usage statistics; a site can neither compute another site's id
 > nor recover the install id. The id exists only while the person's acceptance of usage statistics
-> is live: with it off, withdrawn, or in a private window the call rejects `unavailable`, and a page
+> is live: with it off, withdrawn, or in a private window the call rejects `unavailable`, as it does for a site the default profile
+> gives the grant to until the person accepts the telemetry notice that names it, and a page
 > without the grant is refused `denied` first, so a site that was never granted learns nothing of
 > the statistics. `orivon.integrations.installed()` is the same list for every site that holds its
 > grant, so two sites can tell from it that they see the same person; in a private window, whose

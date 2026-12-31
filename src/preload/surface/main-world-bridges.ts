@@ -282,6 +282,8 @@ export interface MainWorldBridge {
   appGrants: () => Promise<unknown>
   /** `LIMITS.undeclaredResources`: a value, since the page world imports nothing. */
   undeclaredResources?: Readonly<Record<string, number>>
+  /** `NOTICE_VERSION` of `src/telemetry/consent.ts`: a value, for the same reason. */
+  telemetryNotice?: number
   appRequestGrant: (request: CapabilityRequest) => Promise<boolean>
   /** Registers a page's listener in the isolated world, which runs the poll for links (./open-url.ts); returns the removal. */
   appOnOpenUrl: (listener: (url: string) => void) => () => void

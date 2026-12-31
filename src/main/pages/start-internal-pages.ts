@@ -50,6 +50,7 @@ import { web3siteDataDomainFor } from '../web3site-data/web3site-data-runner.js'
 import { createAppSwitches } from '../permissions/app-switches.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { scoreLevelOverrideFor } from '../dev/score-levels.js'
+import { givenSitesOf } from '../consent/given-sites-wiring.js'
 import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
@@ -384,6 +385,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetCodeGrants: async () => {
         if (ctx.broker === undefined) throw new Error('the broker is not published')
         await ctx.broker.forgetAllSiteCodeGrants()
+        givenSitesOf(ctx).reset()
       },
       // Sites only; throws when the address choices could not be kept, which the page then names.
       forgetWalletConnections: () => { walletServices()?.connections.forgetAllSites() },

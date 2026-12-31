@@ -1,11 +1,13 @@
 // What the load of a site was, as a grant given while it is shown is recorded: the one place both the code grants and the Account (specific) grant read it.
 import { webContents } from 'electron'
 import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
+import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { documentLoads } from './document-loads-store.js'
 import type { ShownDocument } from './document-loads.js'
 import { loadedUnder } from './name-evidence.js'
 import { siteProvenance } from './verifier-subsystem.js'
+import { unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import type { SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 
 /** The document the tab `id` shows at `origin`, or undefined when the tab shows none of that origin or nothing is known of it. */
@@ -64,3 +66,21 @@ export async function loadedUnderOrigin (origin: string, tab?: number): Promise<
   const provenance = await siteProvenance(origin, undefined, tab)
   return provenance === null ? undefined : recordedOfMount(provenance, loadedUnder(provenance))
 }
+
+/**
+ * Whether the page the tab `id` shows at `origin` is the site's own as far as this browser can tell: its name was proven, and an installed integration read its files or they were checked
+ * against hashes. A web server that answers under the name, and a name some node only said, are not. A document that has not committed yet is read by the mount, and a site the verifier
+ * does not serve is never one. The verifier forgets a mount nothing asks for, as an app served from its pin asks for none: `pinned` then says whether the pin is such a page.
+ */
+export async function loadedAsNamed (origin: string, id: number | undefined, pinned: () => Promise<boolean>): Promise<boolean> {
+  if (!servedByVerifier(origin)) return false
+  const shown = id === undefined ? undefined : documentShownBy(id, origin)
+  if (shown?.under === 'unchecked-http') return false
+  const provenance = await siteProvenance(origin, undefined, id)
+  if (provenance === null) return shown === undefined && await pinned()
+  return unprovenFirstHop(provenance.pointers) === undefined && (servedByIntegration(provenance) || loadedUnder(provenance) === 'checked')
+}
+
+/** Whether a pin's files came from a proven name: they are kept by their hashes, so what the name said when they were installed is what is left to ask. */
+export const pinnedFromProvenName = (content: ContentAddress | undefined): boolean =>
+  content !== undefined && content.answeredBy?.proven !== false && content.resolver?.proven !== false
