@@ -9,6 +9,8 @@ export interface UsageStatus {
   /** Why telemetry does not run in this build or launch: nothing is counted, so nothing can be turned on. */
   readonly off?: 'env' | 'private'
   readonly consent?: 'undecided' | 'accepted' | 'declined'
+  /** On, under an agreement that does not cover Orivon Search's own statistics. */
+  readonly withoutSites?: boolean
   readonly country?: string
   /** Whether anything was ever sent from this computer: with no acceptance there is nothing to delete. */
   readonly everAccepted?: boolean

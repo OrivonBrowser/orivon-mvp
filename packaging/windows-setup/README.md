@@ -3,7 +3,7 @@
 `Orivon-Setup.exe` is what people download to install Orivon on Windows. It finds the newest release, downloads that
 release's own installer (`Orivon-Setup-<version>-x64.exe`), checks it and starts it. **Its bytes never change**, so that
 Windows, which judges an unsigned file by its hash, comes to know it. [`DESIGN.md`](DESIGN.md) says why each part is
-as it is, and [`ADR-0301`](../../docs/decisions/ADR-0301-the-windows-download-is-one-setup-program-that-never-changes.md) is the decision.
+as it is, and [`ADR-0303`](../../docs/decisions/ADR-0303-the-windows-download-is-one-setup-program-that-never-changes.md) is the decision.
 
 ## Never change the committed file
 

@@ -1,6 +1,6 @@
 // The icons the Integrations page and the install question draw beside an installed integration's name. Each is read from
 // the site's files, vetted (`icon-vetting.ts`) and handed on as a `data:` URL, so the renderer is never given a path, an
-// address or a file. An icon that fails, or would stand in for a built-in, is left out and the letter tile is drawn, except the icon of a package this
+// address or a file. An icon that fails, or would stand in for a built-in, is left out and the letter tile is drawn, except the icon of a package or site this
 // build carries, unchanged: while the files at its origin hash to what the build pins, its icon is the build's own.
 import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
@@ -12,7 +12,7 @@ import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js
 /** How many files' verdicts are kept: the page asks again at every change of the registry. */
 const KEPT = 64
 
-/** Whether `bundleHash` is the hash of the files this build carries for `origin` (`../preinstalled/listed.ts`, `carriedPacketsOf`). */
+/** Whether `bundleHash` is the hash of the files this build carries for `origin`, a package's or a vendored site's (`../preinstalled/listed.ts`, `carriedPacketsOf`). */
 export type CarriedPacket = (origin: string, bundleHash: string) => boolean
 
 /** The picture a package names: the path in the files its origin pinned, and the name it is drawn beside. */
@@ -46,7 +46,7 @@ export interface InstalledIcons {
 }
 
 /**
- * `carried` is what the build pins: a package whose files are the build's keeps the icon it carries, and every other icon is vetted against the built-ins' marks and names,
+ * `carried` is what the build pins: a package or vendored site whose files are the build's keeps the icon it carries (a site's own name can hold a word of a package's mark), and every other icon is vetted against the built-ins' marks and names,
  * one of the same package name or id from elsewhere, or from the same site once it serves other files, included.
  * `shipped` is what the packages the build lists look like (their names and marks, read from the files the build carries): those are vetted against too, so a package that left core
  * is protected as the built-in it was, and a service the build ships a bundled mark for is a word no installed integration's name may hold beside an icon of its own. It never rejects.

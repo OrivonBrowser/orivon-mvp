@@ -77,7 +77,7 @@ export function listSites (packets: readonly PacketListing[], sites: readonly Pr
       : { site: { ...site, bundleHash: found.bundleHash }, read: async () => await readPacketFolder(join(storeDir, store)), namespaces: found.namespaces, look: found.look, declarations: found.declarations, ...(found.info === undefined ? {} : { info: found.info }), ...(fromBuild === undefined ? {} : { fromBuild }) }
   }
   return {
-    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), ...(packet.ownWallet === undefined ? {} : { ownWallet: packet.ownWallet }), bundleHash: '', publisher: packet.publisher }, true)),
+    packets: packets.map((packet) => from(packet.name, { address: packet.address, folder: packet.name, ids: packet.ids, ...(packet.optional === undefined ? {} : { optional: packet.optional }), ...(packet.later === undefined ? {} : { later: packet.later }), ...(packet.starts === undefined ? {} : { starts: packet.starts }), ...(packet.findsProviders === undefined ? {} : { findsProviders: packet.findsProviders }), ...(packet.ownWallet === undefined ? {} : { ownWallet: packet.ownWallet }), bundleHash: '', publisher: packet.publisher }, true)),
     sites: sites.map((site) => from(siteStore(site.folder), site))
   }
 }
@@ -116,7 +116,7 @@ export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
 /**
  * Whether `bundleHash` is the hash of a packet this build carries for `origin`: what lets the hosts of the browser's own packages share a process
  * (`../integration-host/share-group.ts`). It reads the lists alone, so a package whose files a person added from elsewhere is none, and a site the
- * build vendors is another publisher's code and is none either.
+ * build vendors is another publisher's code and is none either. The icons alone ask it of the sites too, handed in with the packets: a site's pinned icon is what the build vouched for.
  */
 export function carriedPacketsOf (packets: readonly ListedSite[]): (origin: string, bundleHash: string) => boolean {
   const carried = new Set(packets.flatMap(({ site, read }) => {
@@ -134,7 +134,7 @@ export function carriedPacketsOf (packets: readonly ListedSite[]): (origin: stri
 export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAdd[] {
   return packets.flatMap(({ site }) => {
     try {
-      return [{ origin: originOf(site), ids: site.ids }]
+      return [{ origin: originOf(site), ids: site.ids, ...(site.findsProviders === undefined ? {} : { findsProviders: site.findsProviders }) }]
     } catch {
       // An address no site can have is refused where the packet is tried; it adds nothing.
       return []

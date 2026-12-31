@@ -1,4 +1,4 @@
-// The engines a new profile starts with, as the address bar's tests read them: the nine the search package declares, open as the registry opens them once its site is added, and the four
+// The engines a new profile starts with, as the address bar's tests read them: the ten the search package declares, open as the registry opens them once its site is added, and the four
 // site engines of the file a new profile ships. A test of core may name them: it is the package's own data, never core's.
 import { readFileSync } from 'node:fs'
 import { SEARCH_ENGINES, SEARCH_SITE as SEARCH_ORIGIN, rowOf } from '../../../packages/search/main/tests/engine-rows.js'

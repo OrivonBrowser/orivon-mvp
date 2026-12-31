@@ -64,6 +64,9 @@ export function extensionsHint (names: readonly string[], profile: SiteTunnelPro
   return `Your extensions run in the ${profileWords(profile)} profile too: ${names.join(', ')}.${when} Each profile keeps its own settings for them, and their side panels and keyboard shortcuts work only in your normal browsing.`
 }
 
+/** The pill on the row of a tunnel whose package has a page: the words its card in Integrations uses for the same page. */
+export const OPEN_GUI = 'Open GUI'
+
 export const TUNNEL_FAILED = 'The tunnel could not be changed for this site.'
 
 export interface TunnelCallbacks {
@@ -86,7 +89,7 @@ export interface TunnelCallbacks {
   readonly onCancel: () => void
   /** A link to Settings > Tunnels; `everywhere` lands on the browser-wide switch. */
   readonly onOpenSettings: (everywhere: boolean) => void
-  /** "Open" was pressed on the row of this tunnel. */
+  /** "Open GUI" was pressed on the row of this tunnel. */
   readonly onOpenPage: (kind: SiteTunnelKind) => void
   /** A panel was chosen. */
   readonly onPanel: (panel: Panel) => void
@@ -247,16 +250,16 @@ function renderRow (row: TunnelRowModel, scope: string, callbacks: TunnelCallbac
     text.append(from)
   }
   text.append(state)
-  if (row.openable) {
-    const open = link(`tunnel-open-${row.kind.id}`, 'Open', () => { callbacks.onOpenPage(row.kind.id) })
-    open.classList.add('tunnel-open')
-    open.setAttribute('aria-label', `Open ${row.kind.name}`)
-    text.append(open)
-  }
   const control = createSwitch(row.on, row.disabled, (next) => { callbacks.onToggle(row.kind.id, next) })
   control.id = `tunnel-switch-${row.kind.id}`
   control.setAttribute('aria-label', `Use ${row.kind.who} for ${scope}`)
-  el.append(renderLogo(row), text, control)
+  el.append(renderLogo(row), text)
+  if (row.openable) {
+    const open = button(`tunnel-open-${row.kind.id}`, 'tunnel-open', OPEN_GUI, () => { callbacks.onOpenPage(row.kind.id) })
+    open.setAttribute('aria-label', `${OPEN_GUI} of ${row.kind.name}`)
+    el.append(open)
+  }
+  el.append(control)
   return el
 }
 

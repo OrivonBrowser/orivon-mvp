@@ -15,6 +15,12 @@ describe('the list of pre-installed packages', () => {
     expect(PREINSTALLED_SITES.filter((site) => site.ownWallet === true).map((site) => site.folder)).toEqual(['qr-wallet'])
   })
 
+  it('carries NymVPN as a site of its own name, adding its one tunnel, published by the account of its parent name', () => {
+    const [qr, nym] = PREINSTALLED_SITES
+    expect(nym).toMatchObject({ address: 'nymvpn.orivonstack.eth', folder: 'nymvpn', ids: ['nymvpn'], publisher: qr?.publisher })
+    expect(PREINSTALLED_SITES).toHaveLength(2)
+  })
+
   it('lists the Swarm package after IPFS and before web3', () => {
     expect(listed.indexOf('ipfs')).toBeGreaterThanOrEqual(0)
     expect(listed.indexOf('ipfs')).toBeLessThan(listed.indexOf('swarm'))

@@ -16,6 +16,13 @@ export interface OrivonApp {
    * absent, its own fixed limits apply.
    */
   readonly undeclaredResources?: Readonly<Required<ResourcesCapability>>
+  /**
+   * The version of the telemetry notice this browser asks people under, a whole
+   * number that grows when the notice changes. It says what an acceptance could
+   * have covered, never whether this person accepted. Absent in a browser older
+   * than the member, whose notice is version 6 or earlier.
+   */
+  readonly telemetryNotice?: number
   manifest(): Promise<Manifest>
   /** What was ACTUALLY granted, which is a subset of what the manifest declares. */
   grants(): Promise<readonly Grant[]>

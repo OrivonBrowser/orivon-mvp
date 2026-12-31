@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { carriedProgramNotices } from '../bundles/carried-program-notices.js'
 import { embeddedPackages, noticeOf, packageDirOf, renderNotices } from '../bundles/licence-notices-plugin.js'
 import { shimRoot } from '../shim-package.js'
 
@@ -165,5 +166,37 @@ describe('renderNotices', () => {
     const text = renderNotices([{ name: 'vendor/some-code', version: '', licence: '', texts: [{ file: 'LICENSE', text: 'Some text' }] }])
     expect(text).toContain('vendor/some-code (vendored in the Orivon repository)')
     expect(text).not.toContain('@')
+  })
+})
+
+describe('carriedProgramNotices', () => {
+  const repository = fileURLToPath(new URL('../../../', import.meta.url))
+
+  it('names NymVPN, which is carried as a site and loaded as no module, with its licence, the address of its source and the licence text', () => {
+    const [nym, ...rest] = carriedProgramNotices(repository)
+    expect(rest).toEqual([])
+    const manifest = JSON.parse(readFileSync(join(repository, 'resources/preinstalled-sites/nymvpn/.well-known/orivon.json'), 'utf8')) as { version: string }
+    expect(nym).toMatchObject({ name: 'NymVPN', version: manifest.version, licence: 'GPL-3.0-only' })
+    const written = renderNotices([nym!])
+    expect(written).toContain(`NymVPN@${manifest.version} (licence: GPL-3.0-only)`)
+    expect(written).toContain('https://github.com/OrivonBrowser/orivon-ports/tree/main/apps/nymvpn')
+    expect(written).toContain('GNU GENERAL PUBLIC LICENSE')
+    expect(written).toContain('TERMS AND CONDITIONS')
+  })
+
+  it('names none for a project that does not carry it', () => {
+    expect(carriedProgramNotices(mkdtempSync(join(tmpdir(), 'orivon-notices-')))).toEqual([])
+  })
+
+  it('carries the notices the served tree has of what is compiled into it', () => {
+    const root = mkdtempSync(join(tmpdir(), 'orivon-notices-'))
+    const site = join(root, 'resources/preinstalled-sites/nymvpn')
+    mkdirSync(join(site, '.well-known'), { recursive: true })
+    mkdirSync(join(root, 'scripts/build/bundles'), { recursive: true })
+    writeFileSync(join(site, '.well-known/orivon.json'), JSON.stringify({ version: '9.9.9' }))
+    writeFileSync(join(root, 'scripts/build/bundles/gpl-3.0.txt'), 'GNU GENERAL PUBLIC LICENSE')
+    expect(carriedProgramNotices(root)[0]?.texts.map(({ file }) => file)).toEqual(['SOURCE', 'LICENSE'])
+    writeFileSync(join(site, 'THIRD_PARTY_LICENSES.txt'), 'a crate\n')
+    expect(carriedProgramNotices(root)[0]?.texts.at(-1)).toEqual({ file: 'THIRD_PARTY_LICENSES.txt', text: 'a crate' })
   })
 })

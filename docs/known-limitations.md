@@ -165,8 +165,15 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
 - **No local peer discovery.** The manifest grammar has no multicast bind.
 - **Text typed in the address bar that is not an address is searched on the Web3 or on the Web2.**
   The address bar's Web3 / Web2 button switches between them, and Settings > Search picks each
-  engine. The Web3 search opens Explore (`explore.orivonstack.eth`) with the text after a `#` in
-  its address, which a browser never sends to a server. The Web2 search goes to an engine on the
+  engine. The Web3 search opens Orivon Search (`search.orivon.eth`) with the text in its address,
+  `?q=` and the words. Orivon answers that address itself, from the site's files, and the servers it
+  reads them from are asked for content identifiers alone, so opening the search sends the text to
+  nobody. The page searches on this computer, in an index it reads from IPFS in pieces, so those servers
+  can tell which pieces a search needed. The page sends usage
+  statistics, the words you search among them, to `search-api.orivonstack.com` if you accepted Orivon's
+  telemetry, whose question says so; otherwise it asks you first, and sends none before you say yes. A switch on
+  the page turns them off, and its own notes say what they hold. Explore, the other Web3 engine Orivon
+  ships, takes the text after a `#`. The Web2 search goes to an engine on the
   web: DuckDuckGo by default, a short list or your own address in Settings. Suggestions from the
   Web2 engine as you type are off by default; switched on, each pause in typing sends the text,
   and a private window never sends it. The Web3 search gives no suggestions.

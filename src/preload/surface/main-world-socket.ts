@@ -56,7 +56,8 @@ export function installOrivon (
     clientId: guarded(async () => await callRevived(bridge.appClientId())),
     setProgress: guarded(async (value: number | 'busy' | null) => await callRevived(bridge.appSetProgress(value))),
     openDevTools: guarded(async () => await callRevived(bridge.appOpenDevTools())),
-    undeclaredResources: Object.freeze({ ...bridge.undeclaredResources })
+    undeclaredResources: Object.freeze({ ...bridge.undeclaredResources }),
+    telemetryNotice: bridge.telemetryNotice
   })
   const api = {
     version: 0, app, site: app,

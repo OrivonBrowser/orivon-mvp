@@ -15,7 +15,8 @@ The id is an HMAC-SHA256 of `orivon-client-id-v1`, a NUL byte and the asking ori
 the install ID. The install ID belongs to this computer, not to a profile: it comes from the operating system's machine ID, so the id is the same in
 every profile and OS account, survives a reinstall, and is not changed by erasing the usage statistics. The statistics server receives the install
 ID and so can compute any site's id; a site can neither compute another's nor recover the install ID. It exists only while the person's acceptance
-of usage statistics is live: with none, the call rejects `unavailable` (`src/telemetry/runner.ts`'s `liveInstallId` is the one read of the install ID).
+of usage statistics is live: with none, the call rejects `unavailable` (`src/telemetry/runner.ts`'s `liveInstallId` is the one read of the install ID). A site the default
+profile gives the grant to with no question (`../consent/given-sites.ts`) is answered only under an acceptance of the notice that says so (`SITES_NOTICE_VERSION`).
 
 **Tied to Electron.** Durable: `installed-list.ts`, `installed-lookup.ts` and `client-id.ts` are plain functions over what they are handed. Only the
 subsystem file reads the running browser, through the context.

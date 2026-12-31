@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NymVPN</title>
+<link rel="stylesheet" href="/styles.css">
+<main>
+  <header>
+    <img src="/assets/icon.svg" width="32" height="32" alt="">
+    <h1>NymVPN</h1>
+  </header>
+  <p class="muted">A tunnel through two Nym gateways.</p>
+  <p id="message" class="visually-hidden" role="status"></p>
+  <p id="problem" class="error" role="alert"></p>
+  <p id="notice" role="status"></p>
+
+  <section id="words-card" class="card" aria-labelledby="title-words" hidden>
+    <h2 id="title-words">Save your 24 words</h2>
+    <p>They are the only way back to this account and its plan. Write them down or keep them in a password manager.</p>
+    <p id="words-problem" class="error" role="alert"></p>
+    <ol id="words-list" class="words" translate="no"></ol>
+    <div class="row">
+      <button type="button" id="words-saved" class="primary">I have saved them</button>
+      <button type="button" id="words-copy">Copy</button>
+      <button type="button" id="words-retry" hidden>Try again</button>
+    </div>
+  </section>
+
+  <section id="screen-loading" class="card">
+    <h2 id="title-loading">Starting</h2>
+  </section>
+
+  <section id="screen-silent" class="card" hidden>
+    <h2 id="title-silent">NymVPN is not running</h2>
+    <p>Check that it is switched on in Integrations, then try again.</p>
+    <button type="button" id="try-again" class="primary">Try again</button>
+  </section>
+
+  <section id="screen-no-subscription" class="card" hidden>
+    <h2 id="title-no-subscription">No active plan</h2>
+    <p id="no-plan-words">Redeem a code or choose a plan below. Either goes on this account.</p>
+  </section>
+
+  <section id="screen-working" class="card" hidden>
+    <h2 id="title-working">Working</h2>
+    <p id="working-words" role="status"></p>
+    <button type="button" id="cancel-working">Cancel</button>
+  </section>
+
+  <section id="screen-ready" class="card" hidden>
+    <h2 id="title-ready">Ready</h2>
+    <p>Choose the countries, then connect. Sites that use this tunnel connect it on their own.</p>
+    <p>To send a site through it, press the tunnel button beside the address and turn NymVPN on.</p>
+  </section>
+
+  <section id="screen-connected" class="card" hidden>
+    <h2 id="title-connected">Connected</h2>
+    <dl>
+      <dt>Entry country</dt><dd id="entry-country"></dd>
+      <dt>Exit country</dt><dd id="exit-country"></dd>
+      <dt>Exit address</dt><dd id="exit-address"></dd>
+      <dt>This session</dt><dd id="data-used"></dd>
+      <dt title="Tickets count against the plan when they are made, not when they are used.">Plan data set aside</dt><dd id="plan-used"></dd>
+      <dt>Time left on the plan</dt><dd id="time-left"></dd>
+    </dl>
+    <div class="row">
+      <button type="button" id="disconnect">Disconnect</button>
+      <button type="button" id="other-gateways">Use other gateways</button>
+    </div>
+    <p class="muted">If pages load slowly, other gateways may be faster. Trying them sets aside about 1 GB more of the plan's data.</p>
+    <p class="muted">If the tunnel button beside the address does not list NymVPN, turn it on under Integrations, Tunnel.</p>
+  </section>
+
+  <section id="screen-failed" class="card" hidden>
+    <h2 id="title-failed">NymVPN failed</h2>
+    <p id="failed-words" class="error"></p>
+  </section>
+
+  <section id="free-card" class="card" aria-labelledby="title-free" hidden>
+    <h2 id="title-free">Free for Orivon's first 100 users</h2>
+    <p>One press gives this computer a new account with free time.</p>
+    <p id="free-problem" class="error" role="alert"></p>
+    <button type="button" id="free-button" class="primary">Get it free</button>
+  </section>
+
+  <section id="code-card" class="card" aria-labelledby="title-code" hidden>
+    <h2 id="title-code">Have a code?</h2>
+    <form id="code-form" autocomplete="off">
+      <div class="row">
+        <label class="field">
+          <span>Code</span>
+          <input type="text" id="code" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <button type="submit" id="redeem-button" class="primary">Redeem</button>
+      </div>
+    </form>
+    <p id="code-problem" class="error" role="alert"></p>
+  </section>
+
+  <section id="plan-card" class="card" aria-labelledby="title-plan" hidden>
+    <fieldset>
+      <legend><h2 id="title-plan">Choose a plan</h2></legend>
+      <div class="plans">
+        <label class="plan">
+          <input type="radio" name="plan" id="plan-1" value="1">
+          <span class="plan-name">1 month</span>
+          <span class="plan-price">$8</span>
+        </label>
+        <label class="plan">
+          <input type="radio" name="plan" id="plan-12" value="12" checked>
+          <span class="plan-name">1 year</span>
+          <span class="plan-price">$48</span>
+          <span class="muted">$4 a month</span>
+        </label>
+        <label class="plan">
+          <input type="radio" name="plan" id="plan-24" value="24">
+          <span class="plan-name">2 years</span>
+          <span class="plan-price">$72</span>
+          <span class="muted">$3 a month</span>
+        </label>
+      </div>
+    </fieldset>
+    <p id="pay-account" class="muted" hidden></p>
+    <div class="row">
+      <a id="pay-link" class="button primary" target="_blank" rel="noreferrer" href="https://nym.com/pricing">Continue to payment</a>
+      <a id="nym-link" class="button" target="_blank" rel="noreferrer" href="https://nym.com/pricing">Pay with NYM, 50% off</a>
+    </div>
+    <p id="waiting" role="status"></p>
+    <ul class="chips" aria-label="Ways to pay">
+      <li>Card</li><li>Apple Pay</li><li>Google Pay</li><li>Binance Pay</li><li>Bitcoin</li><li>Lightning</li><li>Monero</li><li>Zcash</li>
+      <li>Ethereum</li><li>Solana</li><li>USDT</li><li>USDC</li><li>NYM</li><li>GNU Taler</li><li>Cash</li><li>and more</li>
+    </ul>
+    <p class="muted">You choose how to pay on nym.com, which shows the final price with tax.</p>
+    <p id="after-paying">Nym gives you 24 words. Paste them below.</p>
+    <div id="disclosure" class="small" hidden>
+      <p id="disclosure-words"></p>
+      <label class="check"><input type="checkbox" id="no-referral"> Do not use Orivon's code</label>
+    </div>
+  </section>
+
+  <section id="screen-signed-out" class="card" hidden>
+    <h2 id="title-signed-out">Already have an account?</h2>
+    <form id="signin" autocomplete="off">
+      <div class="row">
+        <label class="field">
+          <span>NymVPN passphrase (your 24 words)</span>
+          <input type="password" id="passphrase" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+      </div>
+      <div class="row">
+        <button type="submit" id="signin-button" class="primary">Sign in</button>
+        <button type="button" id="paste">Paste</button>
+      </div>
+    </form>
+  </section>
+
+  <div id="after-plan" hidden>
+    <button type="button" id="check-again" class="primary">Check again</button>
+    <p id="tunnel-note" class="muted">If NymVPN is the tunnel of the whole browser, turn it off in the tunnel button first: without a plan it opens no page, nym.com included.</p>
+  </div>
+
+  <section id="choose" class="card" aria-label="Countries" hidden>
+    <div class="row">
+      <label class="field"><span>Entry country</span><select id="entry"><option value="">Any</option></select></label>
+      <label class="field"><span>Exit country</span><select id="exit"><option value="">Any</option></select></label>
+    </div>
+    <p class="muted">Some sites refuse the addresses of VPNs, or look broken through one. Once connected, "Use other gateways" may help.</p>
+    <button type="button" id="connect" class="primary">Connect</button>
+  </section>
+
+  <section id="account" class="card" aria-label="Account" hidden>
+    <p class="muted">Account <span id="account-id" class="address"></span></p>
+    <p id="unkept" class="muted" hidden>This computer cannot keep your sign-in sealed, so NymVPN will ask again next time.</p>
+    <div class="row">
+      <button type="button" id="show-words" hidden>Show my 24 words</button>
+      <button type="button" id="signout">Sign out</button>
+    </div>
+    <div id="confirm" hidden>
+      <p>Sign out removes this device from your account. The tickets made for this device are lost, up to 50 GB of the plan's data.</p>
+      <p id="confirm-words" hidden>You need this account's 24 words to come back. Nobody can give them to you again.</p>
+      <div class="row">
+        <button type="button" id="confirm-yes">Sign out</button>
+        <button type="button" id="confirm-no">Cancel</button>
+      </div>
+    </div>
+  </section>
+  <p class="small muted">This app is free software under the GNU GPL, version 3: its source is in apps/nymvpn of github.com/OrivonBrowser/orivon-ports.</p>
+</main>
+<script src="/gui.js"></script>
+</html>

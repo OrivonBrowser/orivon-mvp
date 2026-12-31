@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
 import { ADDRESSES } from '../../../protocols/address.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
-import { currentDefault, currentSearchUrl, engineNames, resolveCurrent, web3EngineNow } from '../search-current.js'
+import { currentDefault, currentSearchUrl, engineNames, modeEngines, resolveCurrent, toggleSearchMode, web3EngineNow } from '../search-current.js'
 import type { SearchSources } from '../search-current.js'
 import type { EngineView } from '../search-resolve.js'
 import { useEngineSource } from '../search-engines.js'
 import { SHIPPED_VIEWS, SHIPPED_WEB2, SHIPPED_WEB3, SITE_SEEDS, rowOf } from './shipped-engines.js'
 
+const SEARCH = rowOf('orivon-search')
 const EXPLORE = rowOf('explore')
 const DUCK = rowOf('duckduckgo')
 const BRAVE = rowOf('brave')
@@ -23,7 +24,7 @@ function sources (values: Record<string, string> = {}, engines: readonly EngineV
 }
 
 describe('the default engine of the address bar', () => {
-  it('is Explore in Web3 mode, named so the dropdown can say it', () => {
+  it('is the chosen engine in Web3 mode, named so the dropdown can say it', () => {
     expect(currentDefault(sources())).toEqual({ id: EXPLORE, name: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' })
   })
 
@@ -38,8 +39,8 @@ describe('the default engine of the address bar', () => {
   })
 
   it('falls back to the first Web3 engine for an id it does not know, or none', () => {
-    expect(currentDefault(sources({ 'search.web3Engine': 'nonesuch' }))?.id).toBe(EXPLORE)
-    expect(currentDefault(sources({ 'search.web3Engine': '' }))?.id).toBe(EXPLORE)
+    expect(currentDefault(sources({ 'search.web3Engine': 'nonesuch' }))?.id).toBe(SEARCH)
+    expect(currentDefault(sources({ 'search.web3Engine': '' }))).toEqual({ id: SEARCH, name: 'Orivon Search', template: 'ipfs://search.orivon.eth/?q=%s' })
   })
 
   it('is nothing while no engine of the mode is open: no shipped engine stands in', () => {
@@ -62,6 +63,10 @@ describe('resolveCurrent', () => {
       url: 'https://explore.orivonstack.eth/#/search?q=free+speech',
       byKeyword: false
     })
+  })
+
+  it('sends it to Orivon Search when no Web3 engine was chosen, with the words in the address\'s own query', () => {
+    expect(resolveCurrent(sources({ 'search.web3Engine': '' }), 'free speech & more').url).toBe('https://search.orivon.eth/?q=free+speech+%26+more')
   })
 
   it('sends it to the Web2 engine in Web2 mode', () => {
@@ -88,6 +93,38 @@ describe('the engine without the engine store', () => {
   it('builds the same address the address bar does, for the menus and extensions that have only settings', () => {
     expect(currentSearchUrl(sources().settings, 'a b')).toBe('https://explore.orivonstack.eth/#/search?q=a+b')
     expect(currentSearchUrl(sources({ 'search.mode': 'web2', 'search.engine': 'custom', 'search.customUrl': 'https://s.example/?t=%s' }).settings, 'a b')).toBe('https://s.example/?t=a+b')
+  })
+})
+
+describe('modeEngines', () => {
+  const ICON = 'data:image/svg+xml;base64,PHN2Zy8+'
+
+  it('gives the engine of each mode whichever mode is on, with the icon it carries', () => {
+    stop?.()
+    stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3.map((engine) => ({ ...engine, iconUrl: `${ICON}#${engine.label}` })) })
+    const views = SHIPPED_VIEWS.map((view) => view.id === DUCK ? { ...view, iconUrl: ICON } : view)
+    const both = { web3: { name: 'Explore', iconUrl: `${ICON}#Explore` }, web2: { name: 'DuckDuckGo', iconUrl: ICON } }
+    expect(modeEngines(sources({}, views))).toEqual(both)
+    expect(modeEngines(sources({ 'search.mode': 'web2' }, views))).toEqual(both)
+    expect(modeEngines(sources({ 'search.engine': BRAVE }, views)).web2).toEqual({ name: 'Brave Search' })
+  })
+
+  it('has no name and no icon for an address of the person\'s own, and null for a mode with no engine open', () => {
+    expect(modeEngines(sources({ 'search.engine': 'custom', 'search.customUrl': 'https://s.example/?t=%s' })).web2).toEqual({ name: '' })
+    stop?.()
+    stop = useEngineSource({ web2: () => [], web3: () => [] })
+    expect(modeEngines(sources({}, SITE_SEEDS))).toEqual({ web3: null, web2: null })
+  })
+})
+
+describe('toggleSearchMode', () => {
+  it('puts searches in the other mode, and back', () => {
+    let mode: 'web3' | 'web2' = 'web3'
+    const settings = { get: () => mode, set: (_key: 'search.mode', value: 'web3' | 'web2') => { mode = value } }
+    toggleSearchMode(settings)
+    expect(mode).toBe('web2')
+    toggleSearchMode(settings)
+    expect(mode).toBe('web3')
   })
 })
 

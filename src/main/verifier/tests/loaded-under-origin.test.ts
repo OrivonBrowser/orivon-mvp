@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ContentAddress } from '../../../broker/policy/pin.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -15,7 +16,7 @@ vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id)
 const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
 vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin) }))
 
-const { loadedUnderOrigin, onPlainHttp } = await import('../loaded-under-origin.js')
+const { loadedAsNamed, loadedUnderOrigin, pinnedFromProvenName, onPlainHttp } = await import('../loaded-under-origin.js')
 const { documentLoads, uncheckedHttpsIn } = await import('../document-loads-store.js')
 
 const CHECKED = { pointers: [], servedFrom: { source: 'ipfs', checks: 'verified' } } as unknown as SiteProvenance
@@ -164,5 +165,47 @@ describe('loadedUnderOrigin: a page whose bytes the word of an installed reader 
     expect(await loadedUnderOrigin(SHOP, plain.id)).toBe('checked')
     provenance.mockResolvedValue(null)
     expect(await loadedUnderOrigin(SHOP, plain.id)).toBe('unchecked-https')
+  })
+})
+
+const NO_PIN = async (): Promise<boolean> => false
+
+describe('loadedAsNamed: whether the page is the one its name leads to', () => {
+  const hop = (proven: boolean): unknown => ({ step: 'contenthash', provenance: { via: 'integration', provider: 'names', proven } })
+  const served = (source: string, checks: string, proven = true): SiteProvenance => ({ pointers: [hop(proven)], servedFrom: { source, checks } }) as unknown as SiteProvenance
+
+  it.each<[string, SiteProvenance | null, boolean]>([
+    ['files an integration read, under a proven name', served('https://reader.example#node', 'unchecked'), true],
+    ['files checked against hashes, under a proven name', served('ipfs', 'verified'), true],
+    ['the same under a name a node only said', served('https://reader.example#node', 'unchecked', false), false],
+    ['a web server the name gave', served('https', 'unchecked'), false],
+    ['nothing served', null, false]
+  ])('for %s', async (_what, mount, named) => {
+    provenance.mockResolvedValue(mount)
+    expect(await loadedAsNamed(SHOP, undefined, NO_PIN)).toBe(named)
+    expect(await loadedAsNamed(SHOP, open(`${OTHER}/`, 'checked').id, NO_PIN)).toBe(named)
+  })
+
+  it('is no for a document that came over plain HTTP whatever the mount says, and for a site the verifier does not serve', async () => {
+    provenance.mockResolvedValue(served('ipfs', 'verified'))
+    expect(await loadedAsNamed(SHOP, open(`${SHOP}/`, 'unchecked-http').id, NO_PIN)).toBe(false)
+    expect(await loadedAsNamed('https://shop.example', undefined, NO_PIN)).toBe(false)
+  })
+
+  it('is what the pin says once the verifier has forgotten the mount, for a page it did not serve', async () => {
+    provenance.mockResolvedValue(null)
+    const pinned = async (): Promise<boolean> => true
+    expect(await loadedAsNamed(SHOP, open(`${SHOP}/`, undefined).id, pinned)).toBe(true)
+    expect(await loadedAsNamed(SHOP, open(`${SHOP}/`, 'unchecked-https').id, pinned)).toBe(false)
+    provenance.mockResolvedValue(served('https', 'unchecked'))
+    expect(await loadedAsNamed(SHOP, undefined, pinned)).toBe(false)
+  })
+
+  it('takes a pin whose name was proven, or was given by none, and no other', () => {
+    const pin = { identity: 'cid:x', type: 'ipfs', via: 'key', pointersVerified: false } as unknown as ContentAddress
+    expect(pinnedFromProvenName({ ...pin, resolver: { provider: 'names', proven: true } })).toBe(true)
+    expect(pinnedFromProvenName({ ...pin, resolver: { provider: 'names', proven: false } })).toBe(false)
+    expect(pinnedFromProvenName({ ...pin, answeredBy: { id: 'n', provider: 'node', proven: false } })).toBe(false)
+    expect(pinnedFromProvenName(undefined)).toBe(false)
   })
 })

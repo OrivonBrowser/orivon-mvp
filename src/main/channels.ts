@@ -38,6 +38,9 @@ export const NEWTAB_BRIGHTNESS_CHANGED_CHANNEL = 'orivon-newtab:brightness-chang
 /** Main -> a new-tab page: the release its update button names changed, or went, so it asks for it again. */
 export const NEWTAB_UPDATE_CHANGED_CHANNEL = 'orivon-newtab:update-changed'
 
+/** Main -> a new-tab page: the mode its search box searches in, or an engine it shows, changed, so it asks for them again. */
+export const NEWTAB_SEARCH_CHANGED_CHANNEL = 'orivon-newtab:search-changed'
+
 // APPEND POINT: one const per channel, newest last.
 
 /** Ordinary tab -> broker: orivon.app.manifest/grants and orivon.fs.readFile/

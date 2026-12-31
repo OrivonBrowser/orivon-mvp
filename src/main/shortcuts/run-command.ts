@@ -37,6 +37,7 @@ import { pdfCommand, pipCommand, printCommand, saveCommand, screenshotCommand, v
 import { realDeps } from '../page-tools/real-deps.js'
 import { readerCommand } from '../reader/reader-command.js'
 import { extensionsPath } from '../pages/internal-pages.js'
+import { toggleSearchMode } from '../browsing/search-current.js'
 
 /** A new dependency of a command is a `ShellServices` member, never a field here. */
 export interface CommandDeps {
@@ -100,7 +101,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
       sendChromeEvent(target, OMNIBOX_MODULE, { type: 'focusSearch' })
       sendChromeEvent(target, NAVIGATION_MODULE, { type: 'focusSearch' })
       return
-    case 'search.toggleMode': services.settings.set('search.mode', services.settings.get('search.mode') === 'web3' ? 'web2' : 'web3'); return
+    case 'search.toggleMode': toggleSearchMode(services.settings); return
     case 'zoom.in': case 'zoom.out': case 'zoom.reset': {
       const origin = active === undefined ? null : originFromUrl(active.url)
       if (origin === null) return

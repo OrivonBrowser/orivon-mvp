@@ -94,6 +94,7 @@ describe('the shared mark stylesheet', () => {
       join(RENDERER, 'style.css'),
       join(RENDERER, 'site-info/style.css'),
       join(RENDERER, 'overlay/style.css'),
+      join(RENDERER, 'newtab/style.css'),
       ...readdirSync(join(RENDERER, 'pages'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(RENDERER, 'pages', entry.name, 'style.css')).filter(existsSync)
     ]
     expect(entries.length).toBeGreaterThan(12)

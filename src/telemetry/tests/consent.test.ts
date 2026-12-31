@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  NOTICE_CHANGES, NOTICE_VERSION, NO_REASK_MS, UNDECIDED, changesSince, effectiveConsent, mayAskAgain, parseConsentRecord, recordChoice, renewalDue, serializeConsentRecord, shouldOfferAtWelcome
+  NOTICE_CHANGES, NOTICE_VERSION, NO_REASK_MS, REPORTS_NOTICE_VERSION, SITES_NOTICE_VERSION, UNDECIDED, acceptedNotice, changesSince, refuseUpdate, effectiveConsent, mayAskAgain, parseConsentRecord, recordChoice, renewalDue, serializeConsentRecord, shouldOfferAtWelcome
 } from '../consent.js'
 
 const NOW = Date.UTC(2026, 9, 6)
@@ -38,11 +38,49 @@ describe('whether an acceptance ever happened', () => {
 })
 
 describe('effectiveConsent', () => {
-  it('voids an acceptance given under another notice version, and only an acceptance', () => {
-    expect(effectiveConsent(recordChoice('accepted', NOW, 'welcome', NOTICE_VERSION - 1))).toBe('undecided')
+  it('voids an acceptance given under a notice that does not cover the reports, or one this build does not know, and only an acceptance', () => {
+    expect(effectiveConsent(recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION - 1))).toBe('undecided')
+    expect(effectiveConsent(recordChoice('accepted', NOW, 'welcome', NOTICE_VERSION + 1))).toBe('undecided')
+    expect(effectiveConsent(recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION))).toBe('accepted')
     expect(effectiveConsent(recordChoice('accepted', NOW, 'welcome'))).toBe('accepted')
     expect(effectiveConsent(recordChoice('declined', NOW, 'welcome', NOTICE_VERSION - 1))).toBe('declined')
     expect(effectiveConsent(UNDECIDED)).toBe('undecided')
+  })
+})
+
+describe('a No to a changed notice', () => {
+  const earlier = recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION)
+
+  it('leaves the earlier acceptance counting, without what the notice added, and is not asked about again until the notice changes again', () => {
+    const refused = parseConsentRecord(serializeConsentRecord(refuseUpdate(earlier) ?? UNDECIDED))
+    expect(refused).toEqual({ ...earlier, refusedNotice: NOTICE_VERSION })
+    expect(effectiveConsent(refused)).toBe('accepted')
+    expect(acceptedNotice(refused, SITES_NOTICE_VERSION)).toBe(false)
+    expect(renewalDue(refused)).toBe(false)
+    expect(renewalDue(refused, NOTICE_VERSION + 1)).toBe(true)
+    expect(shouldOfferAtWelcome(refused, NOW)).toBe(false)
+  })
+
+  it('is one to everything when no acceptance covers the reports', () => {
+    for (const record of [UNDECIDED, recordChoice('declined', NOW, 'welcome', REPORTS_NOTICE_VERSION), recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION - 1), recordChoice('accepted', NOW, 'welcome')]) {
+      expect(refuseUpdate(record)).toBeUndefined()
+    }
+  })
+
+  it('is over once the person accepts, or turns everything off', () => {
+    const refused = refuseUpdate(earlier) ?? UNDECIDED
+    expect(recordChoice('accepted', NOW, 'settings', NOTICE_VERSION, refused).refusedNotice).toBeUndefined()
+    expect(recordChoice('declined', NOW, 'settings', NOTICE_VERSION, refused).refusedNotice).toBeUndefined()
+  })
+})
+
+describe('acceptedNotice', () => {
+  it('is an acceptance, live, of that notice or a later one', () => {
+    expect(acceptedNotice(recordChoice('accepted', NOW, 'welcome'), SITES_NOTICE_VERSION)).toBe(true)
+    expect(acceptedNotice(recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION), SITES_NOTICE_VERSION)).toBe(false)
+    expect(acceptedNotice(recordChoice('accepted', NOW, 'welcome', REPORTS_NOTICE_VERSION), 0)).toBe(true)
+    expect(acceptedNotice(recordChoice('accepted', NOW, 'welcome', NOTICE_VERSION + 1), 0)).toBe(false)
+    expect(acceptedNotice(recordChoice('declined', NOW, 'welcome'), 0)).toBe(false)
   })
 })
 

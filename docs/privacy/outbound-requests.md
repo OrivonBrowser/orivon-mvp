@@ -71,9 +71,6 @@ Settings.
 
 ## Not a request of Orivon's own
 
-- **Google sign-in.** On `accounts.google.com` and `accounts.youtube.com` the browser rewrites the
-  headers of the person's own requests so the page sees a different browser identity. It sends
-  no request of its own (`src/main/shell/sign-in-identity-headers.ts`).
 - **Web Store install.** Installing an extension downloads it from the Chrome Web Store, after
   the person pressed Install (`src/main/extensions/store-download-seam.ts:35`).
 - **Traffic through a third-party tunnel.** When the person made an installed tunnel integration the tunnel of a website, an app or

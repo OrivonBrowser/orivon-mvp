@@ -1,5 +1,5 @@
 // The tunnels are one list in the person's order, on Integrations > Tunnel: the tunnel button's panel and Settings > Tunnels read it. A tunnel the person adds lands on top, a row moves, and a row switched off
-// leaves the panel until it is switched on again; none of this writes the Default tunnel (`network.route.kind`). The panel's Open opens the page of a tunnel whose package has one. The added tunnel is a folder
+// leaves the panel until it is switched on again; none of this writes the Default tunnel (`network.route.kind`). The panel's Open GUI opens the page of a tunnel whose package has one. The added tunnel is a folder
 // loaded from this computer (test/apps/integrations/relay-tunnel/); the other installed one is the tunnel a fresh profile starts with, read by its own name from the page.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-list.test.ts
@@ -143,9 +143,13 @@ it('[tunnel-list] the tunnels keep the person\'s order, the newest on top, each 
       check('no move and no switch wrote the Default tunnel', saved() === undefined && (await settingsTunnels()).chosen === defaultBefore, String(saved()))
 
       const panel = await openPanel()
-      check('a tunnel with no page, and the person\'s own address, have no Open', await panel.locator('#tunnel-open-socks5').count() === 0 && await panel.getByRole('button', { name: `Open ${RELAY}` }).count() === 0)
-      await panel.getByRole('button', { name: `Open ${first}` }).click()
-      check('Open opens the tunnel\'s page in a tab and closes the panel', await waitFor(async () => String((await activeTabInfo(chrome)).address ?? '').startsWith('orivon://integrations/GUI/') && popup() === undefined, 30_000), String((await activeTabInfo(chrome)).address))
+      check('a tunnel with no page, and the person\'s own address, have no Open GUI', await panel.locator('#tunnel-open-socks5').count() === 0 && await panel.getByRole('button', { name: `Open GUI of ${RELAY}` }).count() === 0)
+      const pill = panel.getByRole('button', { name: `Open GUI of ${first}` })
+      const [pillBox, switchBox] = [await pill.boundingBox(), await panel.locator('.tunnel-row', { has: pill }).getByRole('switch').boundingBox()]
+      const middle = (box: { y: number, height: number }): number => box.y + box.height / 2
+      check('Open GUI is one line of text beside the row\'s switch, before it', await pill.textContent() === 'Open GUI' && pillBox !== null && switchBox !== null && pillBox.height < 32 && pillBox.x + pillBox.width <= switchBox.x && Math.abs(middle(pillBox) - middle(switchBox)) <= 2, JSON.stringify({ pillBox, switchBox }))
+      await pill.click()
+      check('Open GUI opens the tunnel\'s page in a tab and closes the panel', await waitFor(async () => String((await activeTabInfo(chrome)).address ?? '').startsWith('orivon://integrations/GUI/') && popup() === undefined, 30_000), String((await activeTabInfo(chrome)).address))
     })
   } finally {
     await app.close().catch(() => {})
