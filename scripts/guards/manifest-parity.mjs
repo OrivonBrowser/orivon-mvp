@@ -143,6 +143,11 @@ export const PARITY_MAP = [
  */
 export const DELIBERATELY_DEFERRED = [
   {
+    interfaceName: 'NameResolutionIntegration',
+    field: 'writtenAs',
+    reason: 'ADR-0304: the loader skips a resolver that lists it until the names it describes open, which removes this entry.'
+  },
+  {
     interfaceName: 'Capabilities',
     field: 'clipboard',
     reason: 'ADR-0032: clipboard.read has no app door yet. The loader refuses `capabilities.clipboard` ' +

@@ -15,6 +15,7 @@
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
 import type { NameCallArg, NameCallContract } from './name-calls.js'
+import type { NameForm } from './name-forms.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
@@ -261,6 +262,8 @@ export interface NameResolutionIntegration extends IntegrationBase {
   readonly contracts?: readonly NameCallContract[]
   /** The web hosts that serve its names, at most 4: an address under one opens as the name while the person has accepted that (`NameGateway`). */
   readonly gateways?: readonly NameGateway[]
+  /** How people write its names when they are not hosts (`alice@place`), at most one form for each of its namespaces (`NameForm`). Omitted, its names are hosts and nothing else. */
+  readonly writtenAs?: readonly NameForm[]
 }
 
 /** The bytes of the record types it lists, such as `arw`. */

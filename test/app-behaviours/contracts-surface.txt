@@ -535,6 +535,7 @@ export type {
 } from './account-descriptors.js'
 export type { CallRow, LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
 export { LOAD_ROW_LIMITS } from './integration-protocols.js'
+export type { NameForm, NameSignPlace } from './name-forms.js'
 export type { NameGateway } from './name-gateways.js'
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
@@ -824,6 +825,7 @@ export interface SearchIntegration extends IntegrationBase {
 import type { AccountIntegration } from './account-descriptors.js'
 import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
 import type { NameCallArg, NameCallContract } from './name-calls.js'
+import type { NameForm } from './name-forms.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
@@ -910,6 +912,7 @@ export interface NameResolutionIntegration extends IntegrationBase {
   readonly codes?: readonly StandardCode[]
   readonly contracts?: readonly NameCallContract[]
   readonly gateways?: readonly NameGateway[]
+  readonly writtenAs?: readonly NameForm[]
 }
 export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'
@@ -1359,6 +1362,13 @@ export interface NameCallContract {
   readonly implementation?: { readonly address: string, readonly codeHash: string }
   readonly namespace: string
   readonly functions: readonly NameCallFunction[]
+}
+== name-forms.ts
+export type NameSignPlace = 'before' | 'between' | 'after'
+export interface NameForm {
+  readonly namespace: string
+  readonly sign: string
+  readonly places: readonly NameSignPlace[]
 }
 == name-gateways.ts
 export interface NameGateway {
