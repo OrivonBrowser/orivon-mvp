@@ -4,6 +4,7 @@
 
 import type { NameRowState } from '../name-router.js'
 import type { TunnelRoute } from './protocol.js'
+import type { LiveNameForm } from '../name-forms.js'
 
 /** The code a name is resolved through when a row lists no other, and the one function of any names code the host may ask of an installed resolver. */
 export const NAMES_CODE = 'NAMES_0_1'
@@ -73,6 +74,8 @@ export interface NamePaths {
   readonly engine: readonly string[]
   readonly other: 'integration' | 'engine'
   readonly found: readonly string[]
+  /** The ways the resolvers in force write their names (`NameForms`), in the registry's order; the host's pages name a site by them. Absent: none. */
+  readonly forms?: readonly LiveNameForm[]
 }
 
 /** The most domains any list of `NamePaths` may hold: the registry holds at most 1024 rows, each naming one domain, and `orivon` is one more. */

@@ -92,3 +92,32 @@ describe('the verifier host and the name paths', () => {
     expect(host.readNamePaths()).toEqual({ integration: [], engine: [], other: 'engine', found: [] })
   })
 })
+
+describe('the forms of names in the paths main sends', () => {
+  const form = { namespace: '.example', sign: '@', places: ['between'], row: 'https://a.example#names', by: 'Names' }
+  const paths = { integration: ['example'], engine: [], other: 'engine', found: [] }
+
+  it('holds them, and holds none when the message has none', () => {
+    const live = createLiveNamePaths(undefined)
+    live.set({ ...paths, forms: [form] })
+    expect(live.current().forms).toEqual([form])
+    live.set(paths)
+    expect(live.current().forms).toBeUndefined()
+  })
+
+  it.each([
+    ['no list', 'x'],
+    ['a form that is no object', [1]],
+    ['a namespace with no dot', [{ ...form, namespace: 'example' }]],
+    ['a namespace of two labels', [{ ...form, namespace: '.a.b' }]],
+    ['a sign that is a letter', [{ ...form, sign: 'a' }]],
+    ['a place that is none', [{ ...form, places: ['around'] }]],
+    ['places that stand for one host', [{ ...form, places: ['before', 'after'] }]],
+    ['no row', [{ ...form, row: '' }]],
+    ['no publisher name', [{ ...form, by: 7 }]]
+  ])('keeps what it held when sent %s', (_name, forms) => {
+    const live = createLiveNamePaths({ ...paths, forms: [form] })
+    live.set({ ...paths, forms })
+    expect(live.current().forms).toEqual([form])
+  })
+})

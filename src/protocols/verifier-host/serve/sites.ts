@@ -35,6 +35,7 @@ export { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITE
 import { watchMount } from '../mount-progress.js'
 import { MountDeadline, walkTimeOf } from './mount-deadline.js'
 import { ABORT_GRACE_MS, expiryOf, noteFailedContent } from './mount-end.js'
+import { shownHost } from './shown-host.js'
 export { failedLoadingContent, timedOutLoadingContent } from './mount-end.js'
 
 /** Ends the wait of a mount for the others' places: a page asked for the name it is for. */
@@ -182,7 +183,7 @@ export class Sites {
       return fresh ? await this.steps.forDocument(current.good.progress, Promise.resolve(current.good), host, partition) : current.good
     }
 
-    const moved = (): ResolutionError => new ResolutionError('unavailable', `${host} now loads from other content: reload the page`)
+    const moved = (): ResolutionError => new ResolutionError('unavailable', `${shownHost(host)} now loads from other content: reload the page`)
     // Too old to serve, but the open document still runs it: a request that is not a page load the person started, and finds other
     // bytes, is refused and remembered as `moved`, never swapped in.
     const open = fresh !== false || current?.good === undefined ? undefined : current
@@ -292,7 +293,7 @@ export class Sites {
         return await this.latest(host, partition, false, choice).finally(() => { this.checking.delete(key) })
       }
       const paced = current.revalidating === undefined && current.moved === undefined && current.retryAt !== undefined && current.retryAt > this.now() // a `moved` entry's `retryAt` is TTL pacing, no failure
-      if (paced) throw new ResolutionError('unavailable', `${host} could not be verified a moment ago`)
+      if (paced) throw new ResolutionError('unavailable', `${shownHost(host)} could not be verified a moment ago`)
       this.use(key, current)
       return await this.reprove(current, host, partition, choice, undefined)
     })

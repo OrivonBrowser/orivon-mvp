@@ -53,6 +53,7 @@ import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { FetchRoute, SourceHeldNotice } from '../protocol.js'
 import { BUFFERED_RESPONSE_DEADLINE_MS, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
+import { shownHost } from './shown-host.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
 
@@ -343,9 +344,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // The page of a typed DNS name is the one other kind: the browser read what the name publishes and a row of the record's type loaded it (`via`, held to the check below).
     const claim = integration?.claim
     const via = site.servedFrom?.via
-    if (claim !== undefined && via === undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
+    if (claim !== undefined && via === undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${shownHost(host)} is now served by another integration: reload the page`)
     // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
-    if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${shownHost(host)} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
     const etag = root === undefined ? undefined : entityTagOf(taggedRootOf(root, servedBy, site, registry.installedRows()), servedBy, site)
     const moved = movedRefusal(host, req.headers, root, site)
