@@ -9,6 +9,7 @@ import {
 } from '../verifier-name-guard.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { NameRefusal, VerifierNameGuard } from '../verifier-name-guard.js'
+import { NAME_FORMS } from '../../../protocols/name-forms.js'
 
 beforeEach(() => { systemSettingsAre(); routeDomains('eth') })
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetSystemSettings(); routeNothing() })
@@ -694,5 +695,39 @@ describe('a name asked for while nothing can be told of the settings', () => {
     expect(await verifierNameGuard(guard)(details, {})).toEqual({ cancel: true })
     expect(asked).toEqual([])
     expect(notes).toEqual([{ kind: 'unasked', later: true }])
+  })
+})
+
+describe('plain http for the host of a written name', () => {
+  const HOST = 'alice--place.ox'
+  const FRONT = 'PROXY 127.0.0.1:4801'
+  beforeEach(() => {
+    NAME_FORMS.set([{ namespace: '.ox', sign: '@', places: ['between'], row: 'r', by: 'b' }])
+    setNameFrontAnswer(() => FRONT)
+  })
+  afterEach(() => { NAME_FORMS.set([]); setNameFrontAnswer(undefined) })
+
+  async function ask (url: string, answer: string, extra: Partial<VerifierNameGuard> = {}): Promise<{ sent: boolean, asked: string[], kinds: string[] }> {
+    const asked: string[] = []
+    const kinds: string[] = []
+    const guard = verifierNameGuard({ followsSystem: () => true, ask: async (at) => { asked.push(at); return answer }, note: (_url, refusal) => { kinds.push(refusal.kind) }, ...extra })
+    const response = await guard({ url, resourceType: 'subFrame' }, {})
+    return { sent: response.cancel !== true, asked, kinds }
+  }
+
+  it('is sent to a listener of Orivon\'s own, once asked', async () => {
+    expect(await ask(`http://${HOST}/x`, FRONT)).toEqual({ sent: true, asked: [`http://${HOST}/x`], kinds: [] })
+  })
+
+  it.each([['PROXY 10.0.0.1:8080', 'would-see'], ['DIRECT', 'unsure'], [`${FRONT}; DIRECT`, 'would-see']])('is never sent when the session answers %s', async (answer, kind) => {
+    expect(await ask(`http://${HOST}/`, answer)).toMatchObject({ sent: false, kinds: [kind] })
+  })
+
+  it('is not put to a session that would run the system\'s own script, which is shown the whole URL', async () => {
+    expect(await ask(`http://${HOST}/secret`, FRONT, { runsSystemCode: () => true })).toEqual({ sent: false, asked: [], kinds: ['unasked'] })
+  })
+
+  it.each([`ws://${HOST}/`, `http://${HOST}./`, 'http://other.ox/', 'http://name.eth/'])('still refuses %s outright', async (url) => {
+    expect(await ask(url, FRONT)).toMatchObject({ sent: false, asked: [], kinds: ['plain'] })
   })
 })

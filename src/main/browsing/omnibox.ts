@@ -12,6 +12,7 @@
 // (./search-engines.ts). While no engine is open there is nothing to search with, and the input is rejected as `no-search-engine`.
 
 import { ADDRESSES } from '../../protocols/address.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import { searchUrlFor } from './search-engines.js'
 
 /** Why input is rejected when no engine is open to search it with. */
@@ -72,6 +73,12 @@ function looksLikeHost (input: string): boolean {
   return !/^\d+$/.test(labels[labels.length - 1] ?? '')
 }
 
+/** Whether `host`, as typed, is the host of a name written with a sign: such a name opens over plain http. */
+function isWrittenNameHost (host: string): boolean {
+  const url = `http://${host}`
+  return URL.canParse(url) && NAME_FORMS.holds(new URL(url).hostname)
+}
+
 /** The result of input that is not an address: a search at `url`, or the refusal while no engine is open to search with. */
 const searched = (url: string | undefined): OmniboxResult => url === undefined ? { kind: 'reject', reason: NO_SEARCH_ENGINE } : { kind: 'search', url }
 
@@ -126,14 +133,15 @@ export function parseOmniboxInput (
   // A name outside DNS defaults to http too: whoever resolves it (a proxy, a
   // tunnel, the local network) answers it, and few sites there hold a public
   // certificate, so https would fail the first visit. A site that serves
-  // https redirects there itself.
+  // https redirects there itself. The host of a name written with a sign
+  // (`alice@place`) is such a host; text holding the sign is no host and searches.
   // Checked on the host portion only, so a path that happens to end in
   // `.eth` or in such a domain (`example.com/x.tunnelled`) is unaffected.
   if (looksLikeHost(trimmed)) {
     const isBareHostPort =
       /^\[[0-9a-fA-F:]+\]:\d+$/.test(trimmed) || /^[^/?#]+:\d+([/?#].*)?$/.test(trimmed)
     const host = (trimmed.split(/[/?#]/)[0] ?? '').replace(/:\d+$/, '').toLowerCase()
-    const isPlainHttpName = isOutsideDns(host) || (host.endsWith('.eth') && isDevEthName(host))
+    const isPlainHttpName = isOutsideDns(host) || isWrittenNameHost(host) || (host.endsWith('.eth') && isDevEthName(host))
     const scheme = (isBareHostPort || isPlainHttpName) ? 'http://' : 'https://'
     try {
       return { kind: 'url', url: new URL(scheme + trimmed).toString() }
