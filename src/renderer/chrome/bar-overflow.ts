@@ -42,10 +42,11 @@ export function parseBarItems (payload: unknown): BarItem[] | null {
   const items: BarItem[] = []
   for (const entry of payload as unknown[]) {
     if (typeof entry !== 'object' || entry === null) return null
-    const { id, kind, title, url, favicon } = entry as Record<string, unknown>
+    const { id, kind, title, url, shown, favicon } = entry as Record<string, unknown>
     if (typeof id !== 'string' || typeof title !== 'string' || (kind !== 'url' && kind !== 'folder')) return null
     const item: BarItem = { id, kind, title }
     if (typeof url === 'string') item.url = url
+    if (typeof shown === 'string') item.shown = shown
     item.favicon = typeof favicon === 'string' ? favicon : null
     items.push(item)
   }

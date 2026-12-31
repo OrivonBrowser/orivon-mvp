@@ -1,6 +1,7 @@
 // What the bookmarks bar shows and whether it is shown. Pure: the store and the setting are handed in.
 import type { BarItem, BookmarkNode } from '../../browsing/bookmark-types.js'
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
+import { shownField } from '../../browsing/written-address.js'
 
 export type BarMode = 'auto' | 'always' | 'never'
 
@@ -8,6 +9,7 @@ export function toBarItem (node: BookmarkNode): BarItem {
   const item: BarItem = { id: node.id, kind: node.kind, title: node.title }
   if (node.kind === 'url') {
     if (node.url !== undefined) item.url = node.url
+    Object.assign(item, shownField(node.url))
     item.favicon = node.favicon ?? null
   }
   return item

@@ -25,7 +25,7 @@ export function startupDomain (windows: Pick<WindowRegistry, 'findOwner'>): Inte
         if (owner === undefined) return []
         // The page's own address, never a title or an icon (a name the bar shows bare is given by its https URL); Settings itself, the new tab page and a bar that names an address still loading are not pages to open.
         const open = owner.tabs.getState().tabs
-          .filter((tab) => !tab.isInternal && !tab.isNewTab && !addressIsPending(tab) && isWebAddress(tab.displayUrl))
+          .filter((tab) => !tab.isInternal && !tab.isNewTab && !addressIsPending(tab) && isWebAddress(handOnAddress(tab)))
           .map(handOnAddress)
         return [...new Set(open)].slice(0, MAX_LISTED_ADDRESSES)
       }

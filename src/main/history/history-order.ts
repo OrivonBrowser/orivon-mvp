@@ -1,7 +1,7 @@
 // The listing by most visited or by title, from an offset: the orders `list`'s cursor cannot page through.
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { withFavicons } from './history-favicons.js'
-import { LIKE_CONDITION, LIST_COLUMNS, likePattern, toEntry } from './history-list.js'
+import { LIKE_CONDITION, LIST_COLUMNS, searchPatterns, toEntry } from './history-list.js'
 import type { Row } from './history-list.js'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './history-store.js'
 import type { HistoryEntry, HistoryQuery } from './history-store.js'
@@ -42,6 +42,6 @@ export function listPagesOrdered (db: DatabaseSync, query: HistoryQuery): Histor
   const search = query.search?.trim() ?? ''
   const order = query.order === 'visits' || query.order === 'title' ? query.order : 'recent'
   const { all, search: searched } = prepareOrderStatements(db)[order]
-  const rows = (search === '' ? all.all(limit, offset) : searched.all(likePattern(search), likePattern(search), limit, offset)) as unknown as Row[]
+  const rows = (search === '' ? all.all(limit, offset) : searched.all(...searchPatterns(search), limit, offset)) as unknown as Row[]
   return withFavicons(db, rows.map(toEntry))
 }

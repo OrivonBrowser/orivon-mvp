@@ -155,7 +155,7 @@ export class OmniboxService {
   private fillFor (index: number): string | null {
     const row = this.rows[index]
     if (row === undefined) return null
-    if (row.kind === 'search') return row.title
+    if (row.kind === 'search' || row.kind === 'name') return row.title
     return row.url ?? row.address
   }
 

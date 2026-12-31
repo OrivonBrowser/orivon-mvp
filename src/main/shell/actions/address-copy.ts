@@ -9,8 +9,11 @@ import { MAX_PASTED_LENGTH } from '../paste-and-go.js'
 export const addressCopy: ChromeAction = async (payload, { window, copyAddress }) => {
   const text = (payload as { text?: unknown } | null)?.text
   if (typeof text !== 'string' || text === '' || text.length > MAX_PASTED_LENGTH) return false
+  // A written name only searches when typed again, so the page's URL is what goes on the clipboard.
+  const { tabs, activeTabId } = window.tabs.getState()
+  const tab = tabs.find((candidate) => candidate.id === activeTabId)
   try {
-    await copyAddress(text)
+    await copyAddress(tab?.written !== undefined && tab.addressPending !== true && text === tab.displayUrl ? tab.url : text)
     return true
   } catch (error) {
     console.error('[shell] could not copy the address', error)

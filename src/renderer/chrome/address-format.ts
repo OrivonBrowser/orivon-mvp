@@ -80,9 +80,16 @@ function bareName (text: string, full: boolean): AddressPart[] | undefined {
 
 /** `full` keeps the scheme, `www.` and a bare trailing slash, so what shows is the literal address. Only http
  * and https lose their scheme: any other one names where the content comes from, so it stays. An address with no
- * scheme at all is a name nothing was learned for, and reads as a trimmed https one. A `blob:` page belongs to the
+ * scheme at all is a name nothing was learned for, and reads as a trimmed https one, unless `written` says it is a
+ * name written with a sign. A `blob:` page belongs to the
  * site inside its address, which is named as any other. */
-export function formatAddress (displayUrl: string, options: { readonly full: boolean }): AddressPart[] {
+export function formatAddress (displayUrl: string, options: { readonly full: boolean, readonly written?: { readonly before: string, readonly name: string } }): AddressPart[] {
+  const { written } = options
+  if (written !== undefined && displayUrl.startsWith(written.before + written.name)) {
+    // The whole name is the site's own, so what stands before its sign never reads as the site.
+    const rest = displayUrl.slice(written.before.length + written.name.length)
+    return tidy([{ text: written.before, tone: 'dim' }, { text: written.name, tone: 'strong', fixed: true }, { text: rest, tone: 'dim' }])
+  }
   const wrapper = displayUrl.startsWith('blob:') && ADDRESS.test(displayUrl.slice('blob:'.length)) ? 'blob:' : ''
   const match = ADDRESS.exec(displayUrl.slice(wrapper.length))
   if (match === null) return bareName(displayUrl, options.full) ?? tidy([{ text: displayUrl, tone: 'strong' }])

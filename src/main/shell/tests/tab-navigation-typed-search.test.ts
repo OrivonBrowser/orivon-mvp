@@ -17,7 +17,7 @@ type Settle = (error?: Error) => void
 function setup (): { record: { typedSearch?: string, view: unknown, partition: undefined }, navigate: (input: string) => void, settle: Settle } {
   let settle: Settle = () => {}
   const loadURL = vi.fn(async () => await new Promise<void>((resolve, reject) => { settle = (error) => { if (error === undefined) resolve(); else reject(error) } }))
-  const record = { view: { webContents: { isDestroyed: () => false, loadURL } }, partition: undefined } as { typedSearch?: string, view: unknown, partition: undefined }
+  const record = { view: { webContents: { isDestroyed: () => false, loadURL, getURL: () => '' } }, partition: undefined } as { typedSearch?: string, view: unknown, partition: undefined }
   const env = {
     record: () => record,
     liveWebContents: () => undefined,

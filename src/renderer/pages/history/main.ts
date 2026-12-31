@@ -130,7 +130,8 @@ const entryById = (id: number): HistoryEntry | undefined => state.entries.find((
 
 function moreFromSite (entry: HistoryEntry): void {
   try {
-    search.value = new URL(entry.url).hostname
+    // A written name is searched as it is read, up to where its path starts.
+    search.value = entry.shown?.split(/[/?#]/)[0] ?? new URL(entry.url).hostname
   } catch {
     return
   }

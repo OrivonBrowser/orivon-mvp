@@ -8,6 +8,7 @@ import { navigateFromBrowser, openFromBrowser } from '../shell/open-from-browser
 import { cascadeFrom } from '../shell/window-options.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
 import type { InternalCaller } from '../pages/internal-ipc.js'
+import { writtenAddress } from '../browsing/written-address.js'
 import { faviconHost } from './favicon-host.js'
 import type { HistoryService } from './history-service.js'
 
@@ -58,7 +59,7 @@ function closedRow (entry: ClosedEntry, icons: Readonly<Record<string, string>>)
   if (entry.kind === 'window') {
     const { tabs } = entry.window
     const first = tabs[0]
-    return { id: entry.id, kind: 'window', title: '', address: tabs.slice(0, 3).map((tab) => tab.title || tab.url).join(', '), tabs: tabs.length, at: entry.at, favicon: icons[faviconHost(first?.url ?? '') ?? ''] ?? null }
+    return { id: entry.id, kind: 'window', title: '', address: tabs.slice(0, 3).map((tab) => tab.title || (writtenAddress(tab.url) ?? tab.url)).join(', '), tabs: tabs.length, at: entry.at, favicon: icons[faviconHost(first?.url ?? '') ?? ''] ?? null }
   }
   const address = ADDRESSES.displayUrl(entry.tab.url)
   return { id: entry.id, kind: 'tab', title: entry.tab.title, address, tabs: 1, at: entry.at, favicon: icons[faviconHost(address) ?? ''] ?? null }

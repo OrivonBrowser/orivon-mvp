@@ -6,7 +6,7 @@
 export type MatchRange = [start: number, end: number]
 
 export interface SuggestionRow {
-  kind: 'verbatim' | 'search' | 'history' | 'bookmark' | 'tab'
+  kind: 'verbatim' | 'search' | 'history' | 'bookmark' | 'tab' | 'name'
   title: string
   /** As shown: no scheme, no `www.`, no trailing slash. */
   address: string
@@ -31,6 +31,7 @@ export interface SuggestionRow {
 
 export const MAX_ROWS = 8
 export const MAX_TAB_ROWS = 2
+export const MAX_NAME_ROWS = 3
 
 /** The page the row stands for, without what differs between spellings of one address. */
 export function stripAddress (url: string): string {
@@ -177,7 +178,7 @@ export interface Ranked {
   completion: string | null
 }
 
-const PRIORITY: Record<SuggestionRow['kind'], number> = { tab: 3, bookmark: 2, history: 1, verbatim: 0, search: 0 }
+const PRIORITY: Record<SuggestionRow['kind'], number> = { tab: 3, bookmark: 2, history: 1, verbatim: 0, search: 0, name: 0 }
 
 /** One row per page: a tab beats a bookmark, which beats a history entry, and the best score of the group stays. */
 function dedupe (rows: readonly SuggestionRow[]): SuggestionRow[] {
@@ -213,7 +214,9 @@ function completionFor (text: string, address: string): string | null {
 
 export function rank (input: RankInput): Ranked {
   const { text, verbatim, autocomplete } = input
-  const candidates = dedupe(input.rows).sort(byScore)
+  // Offers of a name stand apart: they are never merged by score, never finish the text and never lead.
+  const offered = input.rows.filter((row) => row.kind === 'name')
+  const candidates = dedupe(input.rows.filter((row) => row.kind !== 'name')).sort(byScore)
 
   let completion: string | null = null
   let supplier: SuggestionRow | undefined
@@ -248,20 +251,24 @@ export function rank (input: RankInput): Ranked {
   }
 
   const taken = first?.url
-  const rest = candidates.filter((row) => row.url === undefined || taken === undefined || !samePage(row.url, taken, input.isOutsideDns))
+  const names = first === null ? [] : offered.filter((row) => row.url !== undefined && (taken === undefined || dedupeKey(row.url) !== dedupeKey(taken))).slice(0, MAX_NAME_ROWS)
+  // A page offered by name is not listed again from the history or the bookmarks, under either scheme: a name opens at http and may move to https. An open tab keeps its row.
+  const named = new Set(names.map((row) => dedupeKey(row.url ?? '')))
+  const rest = candidates.filter((row) => row.url === undefined ||
+    ((taken === undefined || !samePage(row.url, taken, input.isOutsideDns)) && (row.kind === 'tab' || !named.has(dedupeKey(row.url)))))
   const tabs = rest.filter((row) => row.kind === 'tab').slice(0, MAX_TAB_ROWS)
   const others = rest.filter((row) => row.kind !== 'tab')
   const room = MAX_ROWS - (first === null ? 0 : 1)
   // Tabs come first after row 1, then the rest by score; a tab beyond the second is left out, not moved down.
-  const tail = [...tabs, ...others].slice(0, room)
+  const tail = [...names, ...tabs, ...others].slice(0, room)
   return { rows: first === null ? tail : [first, ...tail], completion }
 }
 
-/** Where the rows a slow source brings go: positions 2 to 5, after the row the person has selected and never
- * before it, so neither row 1 nor the selected row moves. Rows already shown are not added again. */
+/** Where the rows a slow source brings go: positions 2 to 5, after the offers of names and after the row the person
+ * has selected, never before either, so neither row 1 nor the selected row moves. Rows already shown are not added again. */
 export function placeLate (rows: readonly SuggestionRow[], late: readonly SuggestionRow[], selected: number): SuggestionRow[] {
   const LAST_LATE_POSITION = 4
-  const insertAt = Math.max(1, selected + 1)
+  const insertAt = Math.max(1, selected + 1, rows.findLastIndex((row) => row.kind === 'name') + 1)
   if (insertAt > LAST_LATE_POSITION || rows.length === 0) return [...rows]
   const shown = new Set(rows.flatMap((row) => row.url === undefined ? [] : [dedupeKey(row.url)]))
   const fresh = late.filter((row) => row.url === undefined || !shown.has(dedupeKey(row.url)))
