@@ -215,7 +215,7 @@ Each ADR holds the whole case and the objections already answered.
   defence (`ADR-0005`).
 - **Installing unsigned updates.** Unsigned `electron-updater` trusts a hash from the host that
   serves the binary: a standing remote-code-execution channel. Orivon installs only a release whose
-  list of packages an offline key signed (`ADR-0299`).
+  list of packages an offline key signed (`ADR-0302`).
 - **Uptime as the success metric.** The metric counts `activeSec`: an app working in the
   background, a node syncing, would meet an "app open" target with nobody there (`ADR-0004`).
 

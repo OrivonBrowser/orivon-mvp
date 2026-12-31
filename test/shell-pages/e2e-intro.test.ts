@@ -13,7 +13,7 @@ import { closeElectronApp, shellWindowCount } from '../support/e2e-helpers.js'
 import { readFocusLog, startFocusLog } from '../support/focus-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { NOTICE_CHANGES, NOTICE_VERSION } from '../../src/telemetry/consent.js'
+import { NOTICE_CHANGES, NOTICE_VERSION, REFUSAL_KEEPS_EARLIER } from '../../src/telemetry/consent.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -241,8 +241,9 @@ it('keeps the welcome page as it is, and "Enter Orivon" opens the telemetry popu
     expect(await intro.textContent('#consent-title')).toBe('Support us for free through telemetry')
     expect(await intro.getAttribute('.consent-card', 'role')).toBe('dialog')
     expect(await intro.textContent('#consent-lead')).toContain('keeps your history on your computer')
-    expect(await intro.locator('.consent-promises li').allTextContents()).toEqual(['No page addresses, searches or history', 'Your IP address is never kept', 'Never sold, never used for ads', 'Change your mind any time in Settings'])
-    expect(await intro.locator('.consent-details li').count()).toBe(5)
+    expect(await intro.locator('.consent-promises li').allTextContents()).toEqual(['No page addresses and no history', 'Your IP address is never kept', 'Never sold, never used for ads', 'Change your mind any time in Settings'])
+    expect(await intro.textContent('#consent-lead')).toContain('also sends us the words searched on it')
+    expect(await intro.locator('.consent-details li').count()).toBe(6)
     expect(await intro.locator('.consent-details li').nth(1).textContent()).toContain('Web2 sites are never named. They travel in a separate report under the same ID, so a forged report can be told apart.')
     expect(await intro.locator('.consent-details li').nth(2).textContent()).toContain('A package you added any other way is never named.')
     expect(await intro.locator('.consent-details li').nth(3).textContent()).toContain('your country, from your time zone')
@@ -415,13 +416,37 @@ it('asks again after the notice changed: the popup alone, with the change line, 
     expect(await intro.locator('#enter').isHidden()).toBe(true)
     expect(await intro.locator('#consent-changed').isVisible()).toBe(true)
     expect(await intro.textContent('#consent-changed p')).toBe('What changed since you agreed:')
-    expect(await intro.locator('#consent-changed li').allTextContents()).toEqual([NOTICE_CHANGES[NOTICE_VERSION]])
+    expect(await intro.locator('#consent-changed li').allTextContents()).toEqual([NOTICE_CHANGES[NOTICE_VERSION], REFUSAL_KEEPS_EARLIER])
     expect(await intro.locator('#telemetry-accept').isVisible()).toBe(true)
     expect(await intro.locator('#telemetry-deny').isVisible()).toBe(true)
     await intro.click('#telemetry-accept')
     expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
     expect(await waitFor(async () => (await consentOf(home))?.['noticeVersion'] === NOTICE_VERSION)).toBe(true)
     expect(await consentOf(home)).toMatchObject({ state: 'accepted', source: 'welcome', noticeVersion: NOTICE_VERSION })
+  } finally {
+    await closeElectron(app)
+  }
+  const second = await renewing(home)
+  try {
+    expect(await waitFor(async () => await windowCount(second) === 2)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
+    expect(introPage(second)).toBeUndefined()
+  } finally {
+    await closeElectron(second)
+  }
+}, TEST_TIMEOUT_MS * 2)
+
+it('refuses only what changed: a No leaves the earlier acceptance counting, and is not asked about again', async () => {
+  const home = await newHome(staleAcceptance)
+  const app = await renewing(home)
+  try {
+    expect(await waitFor(() => introPage(app) !== undefined)).toBe(true)
+    const intro = introPage(app) as Page
+    expect(await waitFor(async () => await intro.locator('#consent').isVisible())).toBe(true)
+    await intro.click('#telemetry-deny')
+    expect(await waitFor(async () => introPage(app) === undefined && await windowCount(app) === 2)).toBe(true)
+    expect(await waitFor(async () => (await consentOf(home))?.['refusedNotice'] === NOTICE_VERSION)).toBe(true)
+    expect(await consentOf(home)).toMatchObject(staleAcceptance)
   } finally {
     await closeElectron(app)
   }

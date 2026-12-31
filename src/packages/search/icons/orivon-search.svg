@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img">
+  <title>Orivon Search</title>
+  <clipPath id="gap"><path clip-rule="evenodd" d="M0 0H64V64H0zM31.91 33.7A2.2 2.2 0 0 1 34.79 30.95L60.79 40.95A2.2 2.2 0 0 1 60.97 44.97L50.24 50.24L44.97 60.97A2.2 2.2 0 0 1 40.91 60.7z"/></clipPath>
+  <circle cx="28" cy="28" r="18" fill="none" stroke="#4f46e5" stroke-width="7" clip-path="url(#gap)"/>
+  <path d="M34 33 60 43 48.6 48.6 43 60z" fill="#4f46e5" stroke-linejoin="round"/>
+</svg>

@@ -1,7 +1,7 @@
 # Why self-update is shaped this way
 
 Read this when changing a decision here; the map is [`README.md`](README.md). The decision to install updates at all is
-[ADR-0299](../../../docs/decisions/ADR-0299-orivon-updates-itself-from-a-release-an-offline-key-signed.md).
+[ADR-0302](../../../docs/decisions/ADR-0302-orivon-updates-itself-from-a-release-an-offline-key-signed.md).
 
 **`auto-update.ts` takes everything it uses, and never rejects.** A schedule runs it with nothing above it, and an
 unhandled rejection ends the browser. The reader, the installer, the clock and the question come in, so every rule that

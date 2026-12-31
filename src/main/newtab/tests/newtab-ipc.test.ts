@@ -3,6 +3,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import type { Bookmark, BookmarkStore } from '../../browsing/bookmarks.js'
 import type { BackgroundStore, PageBackground } from '../background-store.js'
 import { FeaturedStore } from '../featured-store.js'
+import type { NewTabSearch, NewTabSearchState } from '../newtab-search.js'
 import type { NewTabUpdate, UpdatePill } from '../../self-update/update-pill.js'
 import type { WindowRegistry } from '../../shell/window-registry.js'
 
@@ -45,6 +46,15 @@ const update: NewTabUpdate = {
   ask: asked
 }
 
+const searching: NewTabSearchState = { mode: 'web3', web3: { name: 'Orivon Search' }, web2: { name: 'DuckDuckGo' } }
+const searchListeners = new Set<() => void>()
+const toggled = vi.fn()
+const search: NewTabSearch = {
+  shown: () => searching,
+  onChange: (listener) => { searchListeners.add(listener); return () => { searchListeners.delete(listener) } },
+  toggle: toggled
+}
+
 function dispatch (frameUrl: string, isTopFrame: boolean, command: unknown = { type: 'getBookmarks' }, contents: Partial<WebContents> = {}): unknown {
   const handler = handlers.get(NEWTAB_COMMAND_CHANNEL)
   if (handler === undefined) throw new Error('registerNewTabIpc did not register a handler')
@@ -58,7 +68,7 @@ describe('registerNewTabIpc -- isFromDashboard', () => {
   const load = vi.fn(async () => {})
   const bookmarks = { getAll: vi.fn(() => [BOOKMARK]), load } as unknown as BookmarkStore
   const windows = { findOwner: () => ({ tabs: { openInternal } }) } as unknown as WindowRegistry
-  registerNewTabIpc(DASHBOARD_URL, windows, bookmarks, featured, background, update)
+  registerNewTabIpc(DASHBOARD_URL, windows, bookmarks, featured, background, update, undefined, undefined, search)
 
   it('answers the dashboard\'s own top frame, once the bookmark file has been read', async () => {
     expect(await dispatch(DASHBOARD_URL, true)).toEqual([BOOKMARK])
@@ -199,6 +209,33 @@ describe('registerNewTabIpc -- the update button', () => {
     for (const listener of updateListeners) listener()
     expect(send).toHaveBeenCalledWith('orivon-newtab:update-changed')
     expect(send).not.toHaveBeenCalledWith('orivon-newtab:background-changed')
+    expect(left.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerNewTabIpc -- what the search box searches with', () => {
+  it('answers the mode and the engines to the dashboard alone', async () => {
+    expect(await dispatch(DASHBOARD_URL, true, { type: 'getSearch' })).toEqual(searching)
+    expect(await dispatch('https://elsewhere.example/', true, { type: 'getSearch' })).toBeUndefined()
+    expect(await dispatch(DASHBOARD_URL, false, { type: 'getSearch' })).toBeUndefined()
+  })
+
+  it('switches the mode on a press from the dashboard, and from nothing else', async () => {
+    toggled.mockClear()
+    await dispatch('https://elsewhere.example/', true, { type: 'toggleSearchMode' })
+    await dispatch(DASHBOARD_URL, false, { type: 'toggleSearchMode' })
+    expect(toggled).not.toHaveBeenCalled()
+    expect(await dispatch(DASHBOARD_URL, true, { type: 'toggleSearchMode' })).toBeUndefined()
+    expect(toggled).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells every dashboard that asked, and has not left, when it changes', async () => {
+    const page = () => ({ send: vi.fn(), isDestroyed: () => false, mainFrame: { url: DASHBOARD_URL } })
+    const [one, two, left] = [page(), page(), page()]
+    for (const contents of [one, two, left]) await dispatch(DASHBOARD_URL, true, { type: 'getSearch' }, contents as unknown as Partial<WebContents>)
+    left.mainFrame.url = 'https://elsewhere.example/'
+    for (const listener of searchListeners) listener()
+    for (const contents of [one, two]) expect(contents.send).toHaveBeenCalledExactlyOnceWith('orivon-newtab:search-changed')
     expect(left.send).not.toHaveBeenCalled()
   })
 })

@@ -1,6 +1,6 @@
 // The new-tab dashboard's IPC surface: read-only access to the bookmarks that are web addresses, what the page
-// draws (its Featured choices, its picture and how bright it is, the update button), navigating the CALLING tab, and the update
-// button's press -- nothing else. The dashboard replaces about:blank for a fresh tab.
+// draws (its Featured choices, its picture and how bright it is, the update button, the engines of its search box), navigating
+// the CALLING tab, the update button's press and the switch of the search mode -- nothing else. The dashboard replaces about:blank for a fresh tab.
 //
 // A separate channel and a separate sender check from ipc.ts's
 // registerShellIpc() on purpose. That check compares identity against the
@@ -16,12 +16,13 @@
 // layer trusts the other.
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { Bookmark, BookmarkStore } from '../browsing/bookmarks.js'
-import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../channels.js'
+import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../channels.js'
 import type { BackgroundStore, PageBackground } from './background-store.js'
 import type { FeaturedState } from './featured-state.js'
 import type { FeaturedStore } from './featured-store.js'
 import type { DashboardNotice } from './dashboard-choice.js'
 import type { DashboardService } from './dashboard-service.js'
+import type { NewTabSearch, NewTabSearchState } from './newtab-search.js'
 import type { NewTabWidgetAnswer, NewTabWidgetCommand, NewTabWidgets } from './newtab-widgets.js'
 import type { NewTabUpdate, UpdatePill } from '../self-update/update-pill.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
@@ -40,6 +41,8 @@ export type NewTabCommand =
   | { type: 'getBrightness' }
   | { type: 'getUpdate' }
   | { type: 'askUpdate' }
+  | { type: 'getSearch' }
+  | { type: 'toggleSearchMode' }
   | { type: 'hideFeatured'; id: string }
   | { type: 'unpinFeatured'; id: string }
   | { type: 'showHiddenFeatured' }
@@ -71,9 +74,11 @@ export function registerNewTabIpc (
   /** Read at each call: the dashboard's choice is published after this runs. Absent, the page is never told its dashboard fell back. */
   dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain' | 'settled'> | undefined = () => undefined,
   /** Read at each call: the widgets are published after the shell's installers have run. Absent, the page lists none. */
-  widgets: () => NewTabWidgets | undefined = () => undefined
+  widgets: () => NewTabWidgets | undefined = () => undefined,
+  /** What the search box shows of the mode and its engines. Absent, the page draws no switch. */
+  search?: NewTabSearch
 ): void {
-  // The dashboards that asked for the picture, its brightness or the update button, to be told when any changes (a page asks for all three).
+  // The dashboards that asked for the picture, its brightness, the update button or the search's engines, to be told when any changes (a page asks for all four).
   // A page that has left the dashboard is dropped.
   const following = new Set<WebContents>()
   const watched = new WeakSet<WebContents>()
@@ -97,10 +102,11 @@ export function registerNewTabIpc (
   background.onChange(() => { tellFollowers(NEWTAB_BACKGROUND_CHANGED_CHANNEL) })
   background.onBrightnessChange(() => { tellFollowers(NEWTAB_BRIGHTNESS_CHANGED_CHANNEL) })
   update.onChange(() => { tellFollowers(NEWTAB_UPDATE_CHANGED_CHANNEL) })
+  search?.onChange(() => { tellFollowers(NEWTAB_SEARCH_CHANGED_CHANNEL) })
   const widgetWatch = createWidgetWatch(dashboardUrl, widgets)
   ipcMain.handle(
     NEWTAB_COMMAND_CHANNEL,
-    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | NewTabWidgetAnswer | number | UpdatePill | null | undefined> => {
+    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | NewTabWidgetAnswer | NewTabSearchState | number | UpdatePill | null | undefined> => {
       if (!isFromDashboard(event, dashboardUrl)) {
         // Not the dashboard's own frame -- refuse silently, same
         // non-committal response ipc.ts's isFromChrome() gives, rather
@@ -126,6 +132,12 @@ export function registerNewTabIpc (
         case 'askUpdate':
           // Asked in the window holding this tab, which a press has just put in use; what it asks about is main's own offer.
           update.ask(() => { windows.findOwner(event.sender)?.tabs.openInternal('settings', '/about') })
+          return undefined
+        case 'getSearch':
+          follow(event.sender)
+          return search?.shown() ?? null
+        case 'toggleSearchMode':
+          search?.toggle()
           return undefined
         case 'getFeatured':
           return prefsOf(featured)

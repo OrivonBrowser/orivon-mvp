@@ -40,6 +40,7 @@ statistics.
 4. **Nothing has been transmitted** before the choice, and nothing ever after "Deny". Verified from the traffic observation, not from the code.
 5. After "Accept", the only telemetry destination is
    `telemetry.orivonstack.com`, and what is sent matches the Settings preview.
+   A search made on Orivon Search also reaches `search-api.orivonstack.com`, from the site, as the notice says.
 
 **Fails if:** a choice is preselected or reachable by a keyboard default, the JSON is
 summarised, or a single telemetry request leaves the machine without "Accept".

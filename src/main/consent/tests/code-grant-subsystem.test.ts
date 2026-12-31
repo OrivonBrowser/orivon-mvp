@@ -6,6 +6,8 @@ vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() })
 const loadedUnderOrigin = vi.fn(async (_origin: string, _tab?: number) => 'checked' as const)
 vi.mock('../../verifier/loaded-under-origin.js', () => ({ loadedUnderOrigin, onPlainHttp: () => false }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ uncheckedSourceNow: () => undefined }))
+// No site is given anything here: every question is drawn (`given-sites.test.ts` covers the ones that are not).
+vi.mock('../given-sites-wiring.js', () => ({ givenSitesOf: () => ({ use: (ask: unknown) => ask }) }))
 vi.mock('../../children/child-host.js', () => ({ isChildHostFor: (contents: { forChild?: boolean }) => contents.forChild === true }))
 // Every origin is served from the kept copy here, so only the partition predicate tells an app that runs apart from one that runs where websites run.
 const APART = 'https://apart.eth'

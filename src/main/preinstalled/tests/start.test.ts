@@ -185,6 +185,19 @@ describe('a packet added from the build\'s files', () => {
     expect(allowedInPrivateWindows(row!)).toBe(false)
   })
 
+  it('adds a row the list says starts on demand in use, with its Background execution switched off', async () => {
+    const background = { integrations: [standardDeclaration(tradeFile(), { background: true })], files: { 'trade.json': tradeFile() } }
+    const source = rig({ site: background })
+    const made = rig()
+    await preinstall(made, await listedFrom(source, ['trade'], { starts: { trade: { onDemand: true } } }))
+    expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)?.state).not.toBe('off')
+    expect(made.integrations.grants.get(principal)?.grants.find((item) => item.id === 'background')).toMatchObject({ optional: true, on: false })
+    // The same site added with no start of its own has it on, as the install question draws it.
+    const plain = rig()
+    await preinstall(plain, await listedFrom(source, ['trade']))
+    expect(plain.integrations.grants.get(principal)?.grants.find((item) => item.id === 'background')).toMatchObject({ on: true })
+  })
+
   describe('a row of a link scheme the list marks active', () => {
     const links = { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['bitcoin'], opens: 'payment', entry: 'links.html' } as Integration
     const linked = { integrations: [links], files: { 'links.html': '<!doctype html><title>links</title>' }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }

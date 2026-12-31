@@ -1142,6 +1142,9 @@ set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTI
   are bundled by builds of their own, and the main build embeds each result as text, so the packages inside them
   ship. The agent's curated set (`preact`) is read from `node_modules` and embedded as text, never loaded as a
   module, so `scripts/build/bundles/agent-build-data.ts` names its package folders itself (`noteEmbeddedPackage`).
+- **A program carried as files under a licence of its own** (a pre-installed site, NymVPN) is loaded as no module, so
+  `scripts/build/bundles/carried-program-notices.ts` names it: its licence, the address of its source, the licence text
+  and the `THIRD_PARTY_LICENSES.txt` of its served tree.
 - **A package with no licence file** takes the standard text of the SPDX licence its `package.json` declares
   (`scripts/build/bundles/licence-texts.ts`: MIT, ISC, BSD-2-Clause, BSD-3-Clause), with its `author` as the copyright holder, or
   the project its `repository` names when it has none. For `A OR B` it reproduces the first alternative that has a

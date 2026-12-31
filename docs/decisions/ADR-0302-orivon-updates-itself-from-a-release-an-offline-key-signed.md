@@ -1,4 +1,4 @@
-# ADR-0299: Orivon updates itself, only from a release an offline key signed
+# ADR-0302: Orivon updates itself, only from a release an offline key signed
 
 - **Status:** accepted
 - **Date:** 2026-12-29

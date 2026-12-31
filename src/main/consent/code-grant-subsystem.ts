@@ -16,6 +16,7 @@ import { tabIdOf, watchCaller } from './ask-caller.js'
 import { codeFactsOf, connectionsRefresherOf } from './code-grant-facts.js'
 import { createCodeGrantPrompt } from './code-grant-prompt.js'
 import { createCodeGrantAsker } from './code-grant-request.js'
+import { givenSitesOf } from './given-sites-wiring.js'
 import { createHeldUse } from './held-use.js'
 import { inSiteTabOf } from './hidden-page-wiring.js'
 import { catalogueSheetSourceFor } from '../integrations/catalogue-sheet-source.js'
@@ -47,7 +48,7 @@ export const codeGrantSubsystem: Subsystem = {
       return extensions === undefined ? [] : await extensionNamesForOrigin(extensions, origin, hasOwnPartition)
     }
     const factsOf = codeFactsOf(standards, (integration) => broker.use.budgets.holdings(integration))
-    const show = createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf, isWeb3site: (origin) => broker.app.isRegisteredSync(origin), wallet: walletConnect })
+    const show = givenSitesOf(ctx).use(createCodeGrantPrompt({ softeningFor: softeningLookupFromContext(ctx, scoreLevelOverrideFor), extensionsOnSite, refreshConnections: connectionsRefresherOf(standards), factsOf, isWeb3site: (origin) => broker.app.isRegisteredSync(origin), wallet: walletConnect }))
     // Offered after the page has its answer, for a code the person allowed and nothing here provides: the site's own integration first, then what the catalogues list.
     const sheet = missingProviderSheetFor(ctx, [onTheFlySheetSourceFor(ctx), catalogueSheetSourceFor(ctx)])
     if (sheet === undefined) return

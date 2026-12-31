@@ -81,7 +81,7 @@ export interface TunnelRowModel {
   readonly state: TunnelLine
   /** Where the tunnel came from, said under its name; null for a tunnel Orivon provides. */
   readonly from: string | null
-  /** The row offers "Open": the tunnel's package has a page of its own. */
+  /** The row offers "Open GUI": the tunnel's package has a page of its own. */
   readonly openable: boolean
   /** The row carries a link to Tunnels settings, with these words: the tunnel is switched off or has no address there. */
   readonly settingsLink: string | null
