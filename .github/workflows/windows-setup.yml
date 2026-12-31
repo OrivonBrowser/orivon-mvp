@@ -149,7 +149,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The program cannot be told of another address, so one that stops answering has to be mended where it is.
+  # The program cannot be told of another address, so one that stops answering has to be mended where it is. Nothing is asked
+  # before the program is committed: nobody has it yet.
   published:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
@@ -164,8 +165,9 @@ jobs:
           node-version: '24'
 
       - name: Every address built into the program gives a signed list, and the list's addresses the package
+        if: hashFiles('packaging/windows-setup/Orivon-Setup.exe') != ''
         run: node packaging/windows-setup/tests/published.mjs
 
       - name: The program people have installs the newest Orivon
-        if: always()
+        if: always() && hashFiles('packaging/windows-setup/Orivon-Setup.exe') != ''
         run: node packaging/windows-setup/tests/real.mjs --setup "$PWD/packaging/windows-setup/Orivon-Setup.exe" --out "$PWD/out"
