@@ -57,6 +57,9 @@ npm run package:win     # on Windows
 npm run package:mac     # on macOS: both architectures
 ```
 
+The `.deb` needs `ar`, which a plain Ubuntu does not have (`sudo apt install binutils`): without it the AppImage is made and
+the `.deb` then fails with `Need executable 'ar'`.
+
 Each first runs `node scripts/build/fetch-bundled-extensions.mjs --required`, which downloads the extensions a new profile starts with
 (uBlock Origin, pinned to a release and its sha256 in `resources/default-profile/bundled-extensions.json`) and fails the
 package when one cannot be fetched or does not match, and unpacks it into a folder beside it, so a release never ships

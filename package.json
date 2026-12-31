@@ -15,12 +15,12 @@
   "main": "out/main/start.js",
   "desktopName": "orivon.desktop",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "dev": "node scripts/run/dev.mjs",
     "build": "node scripts/build/build-ordinary.mjs",
-    "start": "node scripts/build/install-electron.mjs --fuses && node scripts/run/launch-from-source.mjs refresh && node scripts/build/fetch-bundled-extensions.mjs && node scripts/build/fetch-local-nodes.mjs && node scripts/build/build-ordinary.mjs && electron-vite preview --skipBuild",
+    "start": "node scripts/build/install-electron.mjs --fuses && node scripts/run/launch-from-source.mjs refresh && node scripts/build/fetch-bundled-extensions.mjs && node scripts/build/fetch-local-nodes.mjs && node scripts/build/build-ordinary.mjs && node scripts/run/sandbox-helper.mjs && electron-vite preview --skipBuild",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile .cache/tsc/src.tsbuildinfo -p tsconfig.json && tsc --noEmit --incremental --tsBuildInfoFile .cache/tsc/vendor.tsbuildinfo -p vendor/tsconfig.json",
     "test": "vitest run",
     "check:natives": "node scripts/guards/no-native-modules.mjs",

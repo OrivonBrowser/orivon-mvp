@@ -32,6 +32,7 @@ import { buildOrReuse } from '../build/build-reuse.mjs'
 import { fetchBundledExtensions, prepareBundledExtensions } from '../build/fetch-bundled-extensions.mjs'
 import { fetchLocalNodes } from '../build/fetch-local-nodes.mjs'
 import { devSwitches, makeDevProfile, removeWhenDone, sweepDevProfiles } from './dev-profile.mjs'
+import { printSandboxHint } from './sandbox-helper.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const passed = process.argv.slice(2)
@@ -50,6 +51,7 @@ if (profile !== null) console.error(`[dev] fresh profile for this launch: ${prof
 // Ctrl+C, or a closed terminal, reaches electron-vite and Electron on its own; this process outlives them to delete the profile.
 for (const signal of ['SIGINT', 'SIGHUP']) process.on(signal, () => {})
 const env = { ...process.env, ORIVON_WINDOW_NO_FOCUS: '1', ORIVON_DEV_ORIGINS: '1', ORIVON_INTRO: intro }
+printSandboxHint()
 const status = hot ? spawnCommandSync('electron-vite', ['dev', '--', ...switches], { env }).status : runBuilt()
 if (profile !== null && !removeWhenDone(profile)) {
   console.error(`[dev] kept ${profile}: a browser opened from this launch still runs on it. The next npm run dev deletes it`)
