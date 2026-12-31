@@ -706,7 +706,8 @@ it('carries the amber dot on the one line of Settings and on the Health row whil
     const page = await openIntegrations(app, chrome, '/health')
     expect(await waitFor(async () => (await page.locator(`.health-card[data-id="${SITE}#mine"]`).count()) === 1)).toBe(true)
     // Switching off every row that has a card leaves nothing that is not working. A node that was still starting when the first card was drawn turns to needing setup a moment later, so
-    // each look switches off the cards there are, until the list says everything is working.
+    // each look switches off the cards there are, until the list has said for five seconds that everything is working: a node that is only
+    // now coming up asks for the person once it finds the row that reads it off, and would light the dot again.
     const switchOffEveryCard = async (): Promise<void> => {
       for (const id of await page.locator('.health-card').evaluateAll((all) => all.map((each) => (each as HTMLElement).dataset['id'] ?? ''))) {
         const keys = await page.evaluate(async (wanted) => {
@@ -716,7 +717,13 @@ it('carries the amber dot on the one line of Settings and on the Health row whil
         for (const key of keys) await request(page, { type: 'setState', id, key, state: 'off' })
       }
     }
-    expect(await waitFor(async () => { await switchOffEveryCard(); return (await page.locator('.health-ok').count()) === 1 }, 30_000)).toBe(true)
+    let quietSince = Number.POSITIVE_INFINITY
+    expect(await waitFor(async () => {
+      await switchOffEveryCard()
+      const quiet = (await page.locator('.health-ok').count()) === 1
+      quietSince = quiet ? Math.min(quietSince, Date.now()) : Number.POSITIVE_INFINITY
+      return Date.now() - quietSince >= 5_000
+    }, 45_000)).toBe(true)
     expect(await sidebarDots(page)).toBe(0)
     await backLink(page).click()
     expect(await waitFor(async () => await onIndex(page))).toBe(true)
