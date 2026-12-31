@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
 import type { ConsoleMessage, ElectronApplication, Page } from 'playwright'
 import { echoProgram, failingProgram, trappingProgram } from 'orivon-shim/wasi/tests/support/programs.js'
 import { op, wasiModule } from 'orivon-shim/wasi/tests/support/wasm-module.js'
@@ -82,11 +83,13 @@ beforeAll(async () => {
     '/script.js': await bundled('./node-processes-script-entry.ts', 'esm'),
     '/bin/echo.wasm': echoProgram(),
     '/bin/failing.wasm': failingProgram('the program failed\n', 3),
+    // A program built for WASIX: `print` reads its input and ends with 3.
+    '/bin/wasix.wasm': new Uint8Array(inflateRawSync(Buffer.from((JSON.parse(readFileSync(new URL('./wasix-programs.generated.json', import.meta.url), 'utf8')) as { main: string }).main, 'base64'))),
     // The two helpers a build writes beside a program that makes synchronous calls, and runs a child synchronously, on the page.
     '/orivon-shim-sync-agent.js': new Uint8Array(readFileSync(join(shimPackage, 'src/shim/fs/sync-agent-worker.js'))),
     '/orivon-shim-sync-run.js': await bundleForApp(join(shimPackage, 'src/shim/child-process/sync-run.ts'), 'esm')
   })
-  for (const name of ['waits', 'waitsOnAWrite', 'sync', 'stdio', 'shell', 'forked']) results[name] = await step(view, 'nodeProcessesE2e', name)
+  for (const name of ['waits', 'waitsOnAWrite', 'waitsForChildren', 'sync', 'stdio', 'shell', 'forked']) results[name] = await step(view, 'nodeProcessesE2e', name)
 
   view = await openFixture('test-wasi', 'nodeTestWasiE2e', {
     '/page.js': await bundled('./node-test-wasi-entry.ts'),
@@ -130,6 +133,10 @@ it('[app:node-page-atomics-wait] Atomics.wait on a page\'s main thread is woken 
 
 it('[app:node-page-atomics-wait-thread-writes-a-file] a thread the page waits on writes a file with fs.writeFileSync before it notifies, and the page reads it once awake', () => {
   expect(results.waitsOnAWrite, detail('waitsOnAWrite')).toEqual({ woken: 'ok', seen: 1, written: 'written while the page waited' })
+})
+
+it('[app:node-page-atomics-wait-thread-starts-a-child] a thread the page waits on forks a module, or starts a program, while the page waits, and wakes it with the answer', () => {
+  expect(results.waitsForChildren, detail('waitsForChildren')).toEqual({ forked: { answer: 'ok', value: 42 }, program: { answer: 'ok', value: 3 } })
 })
 
 it('[app:node-child-process-sync-forms-in-a-thread] spawnSync, execFileSync and execSync in a worker_threads thread run a child and give its status, output and errors', () => {

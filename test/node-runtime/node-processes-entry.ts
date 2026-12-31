@@ -67,6 +67,21 @@ async function waitsOnAWrite (): Promise<unknown> {
   return { woken: answer, seen, written }
 }
 
+/** The page waits for a thread that is up, and the thread makes its child only then. */
+async function waitsForAChildOfAThread (what: 'fork' | 'program'): Promise<{ answer: string, value: number }> {
+  const flag = new Int32Array(new SharedArrayBuffer(16))
+  const thread = new Worker(THREAD_FILE, { workerData: { mode: 'starts', flag, what } })
+  await new Promise((resolve) => { thread.once('online', resolve) })
+  Atomics.store(flag, 2, 1)
+  Atomics.notify(flag, 2)
+  const answer = Atomics.wait(flag, 0, 0, 20_000)
+  const value = Atomics.load(flag, 1)
+  await thread.terminate()
+  return { answer, value }
+}
+
+const waitsForChildren = async (): Promise<unknown> => ({ forked: await waitsForAChildOfAThread('fork'), program: await waitsForAChildOfAThread('program') })
+
 async function sync (): Promise<unknown> {
   let onPage: unknown
   try {
@@ -200,7 +215,7 @@ async function forked (): Promise<unknown> {
   }
 }
 
-const steps: Record<string, () => Promise<unknown>> = { waits, waitsOnAWrite, sync, stdio, shell, forked }
+const steps: Record<string, () => Promise<unknown>> = { waits, waitsOnAWrite, waitsForChildren, sync, stdio, shell, forked }
 
 ;(globalThis as unknown as { nodeProcessesE2e: { run: (step: string) => Promise<unknown> } }).nodeProcessesE2e = {
   run: async (step) => { try { return await steps[step]!() } catch (error) { return { error: String((error as Error)?.stack ?? error) } } }

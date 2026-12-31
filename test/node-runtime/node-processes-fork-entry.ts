@@ -2,7 +2,9 @@
 
 const [mode, extra] = process.argv.slice(2)
 
-if (mode === 'ipc') {
+if (mode === 'answer') {
+  process.send?.(42)
+} else if (mode === 'ipc') {
   process.on('message', (value: unknown) => { process.send?.({ echoed: value, types: Object.entries(value as object).map(([key, item]) => `${key}:${typeof item}`) }) })
   process.on('disconnect', () => { process.exitCode = 4 })
   process.send?.({ args: process.argv.slice(2), greeting: process.env.GREETING, connected: process.connected })

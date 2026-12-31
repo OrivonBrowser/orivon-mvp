@@ -20,6 +20,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **Tabs**: a tab whose page is loaded again after a permission was granted is checked to be on screen and shown again when it is not, so that a page put in place while a question was closing cannot stay hidden behind a white tab.
 - **Graphics**: pages keep WebGL and WebGPU after the graphics process was lost several times, where the third loss took them from every site until Orivon was started again and the sixth ended Orivon. After a third loss in a short while they may have to be loaded again two minutes later. Losses that come five in a minute, or twenty in an hour, still end in drawing without the graphics card.
 - Linux, Wayland, a computer with Intel and NVIDIA graphics: pages get working WebGPU on the card that draws the screen. Settings, Performance, Graphics turns this off.
+- A server started with an encrypted TLS key and a wrong passphrase is always told that the passphrase is wrong. About one time in 256 the key was said not to be PEM.
 
 ### Changed for apps
 
@@ -33,6 +34,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **`wasix-files-stay-in-the-site`**, **`wasix-quota-is-a-full-disk`**, **`wasix-program-held-to-the-patterns`**, **`wasix-waiting-call-hears-a-withdrawn-grant`**, **`wasix-datagrams-again-after-a-new-grant`**, **`wasix-star-grant-leaves-this-computer-shut`**, **`wasix-program-through-the-tunnel`**, **`wasix-program-in-a-site-from-ipfs`**: new; what a program built for WASIX may count on in a site. Apps change nothing. Recheck: none.
 - **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not the ones it started (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
 - **`listening-app-keeps-its-own-requests`**: new. An app that listens reaches the ports of this computer its `tcp.connect` grant names by a worker's `fetch` and a beacon too, where they were refused once it held a `tcp.listen` grant. Apps change nothing. Recheck: apps that serve and connect on this computer.
+- **`orivon-shim`** 0.16.2, programs: a program that lists `/` sees the folder `orivon` (**`wasix-root-lists-orivon-folder`**, new). The app's files are in `/` and also in `/orivon/app`, so a program that walks the whole of `/` leaves out `/orivon`. A site or program that works goes on as it is; a program that uses `vfork`, task switching, `regexec`, `mktime`, `strftime` or `realpath` is built again with the kit 0.4.1 for their mends. Recheck: ports whose programs search from `/`.
+- **`wasix-open-file-sees-another-tab`**, **`wasix-killed-script-leaves-no-threads`**, **`wasix-hard-link-whole-or-absent`**, **`wasix-timed-wait-hears-the-clock-set`**, **`node-page-atomics-wait-thread-starts-a-child`**: new; what a program, and a page that waits for a thread, may count on. Apps change nothing. Recheck: none.
 
 ## [0.2.2] - 2026-12-31
 
