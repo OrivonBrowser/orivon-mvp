@@ -14,7 +14,7 @@ function setup () {
     navigate: vi.fn(), createTab: vi.fn(() => 't2'), openInternal: vi.fn(), activeWebContents: () => undefined, activeTunnelChoice: () => undefined
   }
   const window = { overlays: { isOpen: () => false, show: vi.fn(), close: vi.fn(), send: vi.fn() }, tabs: manager, window: { isDestroyed: () => false }, chrome: { webContents: { isDestroyed: () => false, send: vi.fn() } } }
-  const services = { isPrivate: false, windows: { all: () => [] }, history: { suggest: () => [], faviconsFor: () => ({}), markTyped: vi.fn() }, bookmarks: { getAll: () => [] }, settings: { get: () => '' } }
+  const services = { isPrivate: false, windows: { all: () => [] }, history: { suggest: () => [], faviconsFor: () => ({}), markTyped: vi.fn() }, bookmarks: { getAll: () => [] }, ownNames: { all: () => [] }, settings: { get: () => '' } }
   const ctx = { window, services } as unknown as ChromeActionContext
   runChromeAction('omnibox.query', { text: 'two words', typing: false, anchor: { x: 0, y: 0, width: 100, height: 30 } }, ctx)
   return { manager, pick: (disposition: string) => runChromeAction('omnibox.pick', { index: 0, disposition }, ctx) }

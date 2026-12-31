@@ -44,7 +44,7 @@ function fakeWindow (tabs: FakeTab[], activeTabId: string | null) {
   }
 }
 
-function setup (options: { history?: Array<{ url: string, title: string }>, bookmarks?: Array<{ url: string, title: string }>, other?: ReturnType<typeof fakeWindow> } = {}) {
+function setup (options: { history?: Array<{ url: string, title: string }>, bookmarks?: Array<{ url: string, title: string }>, ownNames?: Array<{ name: string, written: string, opens: string }>, other?: ReturnType<typeof fakeWindow> } = {}) {
   const here = fakeWindow([tab('t1', 'https://here.test/', 'Here'), tab('t2', 'about:blank', 'New tab', true)], 't2')
   const all = [here, ...(options.other === undefined ? [] : [options.other])]
   const markTyped = vi.fn()
@@ -57,6 +57,7 @@ function setup (options: { history?: Array<{ url: string, title: string }>, book
     },
     bookmarks: { getAll: () => (options.bookmarks ?? []).map((bookmark) => ({ ...bookmark, favicon: null })) },
     searchEngines: { all: () => [] },
+    ownNames: { all: () => (options.ownNames ?? []).map((entry, index) => ({ id: String(index), ...entry })) },
     settings: { get: (key: string) => key === 'search.engine' ? 'duckduckgo' : key === 'search.mode' ? 'web2' : key === 'addressBar.autocomplete' ? true : '' }
   }
   const ctx = { window: here.entry, services, copyAddress: async () => {} } as unknown as ChromeActionContext
@@ -77,6 +78,19 @@ describe('the omnibox chrome actions', () => {
       run('omnibox.query', { text: 'exam', typing: false, anchor })
       expect(here.overlays.show).toHaveBeenCalledTimes(1)
       expect(here.overlays.send).toHaveBeenCalledWith('omnibox', expect.objectContaining({ type: 'rows', selected: 0 }))
+    })
+
+    it('offers what a person added for text that fits it, under the first row, and opens it only when it is chosen', () => {
+      const { run, here, anchor } = setup({ ownNames: [{ name: 'My pages', written: '~{name}', opens: 'https://pages.test/{name}' }] })
+      const stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => [] })
+      onTestFinished(stop)
+      run('omnibox.query', { text: '~al', typing: true, anchor })
+      const reply = run('omnibox.query', { text: '~alice', typing: true, anchor }) as { seq: number }
+      const { rows, selected } = here.overlays.send.mock.lastCall?.[1] as { rows: Array<{ kind: string, title: string, meta: string }>, selected: number }
+      expect(rows.map(({ kind, title }) => [kind, title])).toEqual([['search', '~alice'], ['name', '~alice']])
+      expect([rows[1]?.meta, selected]).toEqual(['Open with My pages', 0])
+      run('omnibox.pick', { index: 1, disposition: 'current', seq: reply.seq })
+      expect(here.manager.navigate).toHaveBeenCalledWith('t2', 'https://pages.test/alice')
     })
 
     it('asks for suggestions through the tunnel choice of the tab in front, and with none for a tab that has none, naming the site the engine open searches', () => {
