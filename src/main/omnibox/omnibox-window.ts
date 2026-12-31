@@ -6,6 +6,7 @@ import { shownNameUrl } from '../browsing/typed-address.js'
 import { currentDefault, resolveCurrent } from '../browsing/search-current.js'
 import { fillTemplate, suggestUrlFor } from '../browsing/search-engines.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { ownNameOffers } from '../own-names/own-name-store.js'
 import { isNameOutsideDns } from '../route/outside-dns.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
@@ -44,7 +45,8 @@ function openTabs ({ window, services: shell }: WindowContext): SuggestTab[] {
 function depsFor (ctx: WindowContext): OmniboxDeps {
   const { window, services: shell } = ctx
   const searchUrl = (query: string): string | undefined => resolveCurrent(shell, query).url
-  const offerMakers: readonly NameOffers[] = [formOffers]
+  // The resolvers first: a name system's own names come before the ways of writing the person added.
+  const offerMakers: readonly NameOffers[] = [formOffers, ownNameOffers(shell.ownNames)]
   /** A file on this computer first: only a person typing here may name one (`../browsing/local-file-input.ts`). */
   const classify = (text: string): ReturnType<typeof parseOmniboxInput> => {
     const file = parseLocalFileInput(text)
