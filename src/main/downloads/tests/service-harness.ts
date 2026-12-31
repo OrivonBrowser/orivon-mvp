@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { vi } from 'vitest'
 import { DownloadService } from '../download-service.js'
-import type { DownloadDeps } from '../download-service.js'
+import type { DownloadDeps } from '../download-deps.js'
 import type { DownloadStore } from '../download-store.js'
 import type { DownloadEntry } from '../download-types.js'
 import { DEFAULT_SESSION, fakeContents, FakeItem } from './fake-item.js'
@@ -24,6 +24,7 @@ export function harness (stored: DownloadEntry[] = [], over: Partial<DownloadDep
     folderWritable: () => true,
     openPath: vi.fn(async () => ''),
     showInFolder: vi.fn(),
+    startDrag: vi.fn(() => true),
     trash: vi.fn(async (path: string) => { files.delete(path) }),
     rename: vi.fn((from: string, to: string) => { files.delete(from); files.add(to) }),
     removeFile: vi.fn((path: string) => { files.delete(path) }),

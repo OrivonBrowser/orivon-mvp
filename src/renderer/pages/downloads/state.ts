@@ -72,7 +72,7 @@ export class DownloadsState {
   }
 
   /** False when main says it could not be done. */
-  async act (action: ActionId | 'open', id: string): Promise<boolean> {
+  async act (action: ActionId | 'open' | 'drag', id: string): Promise<boolean> {
     const reply = await this.bridge.request('downloads', { type: action, id }) as { readonly ok?: boolean } | undefined
     return reply?.ok !== false
   }

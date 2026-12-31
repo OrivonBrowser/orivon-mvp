@@ -16,6 +16,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
   You can add your own in Settings, Search: `~bob` for `https://github.com/bob`, for example.
 - **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
   Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
+- **Drag a downloaded file where you want it**: from the downloads bubble, the Downloads page or the side panel to a folder, another program or a page that takes uploads. It gets a copy.
 - **One Windows download for every release**: `Orivon-Setup.exe` finds the newest Orivon, checks Orivon's signature on it and starts its installer.
   Its bytes never change, so Windows' warning goes away once enough people have it; with Smart App Control on it offers the Microsoft Store.
 

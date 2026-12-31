@@ -49,7 +49,7 @@ export const downloadsPage: OverlayPage = {
     const guard = new ClickGuard(() => performance.now(), peek)
     guard.shown()
 
-    function act (action: BubbleActionId | 'open', entry: DownloadEntry): void {
+    function act (action: BubbleActionId | 'open' | 'drag', entry: DownloadEntry): void {
       if (!guard.allows(action, entry.id)) return
       void overlay.request({ type: action, id: entry.id })
     }

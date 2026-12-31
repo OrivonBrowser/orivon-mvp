@@ -6,6 +6,9 @@ import { downloadAsked } from '../asked-downloads.js'
 import { fakeContents, FakeItem } from './fake-item.js'
 import { DIR, harness, item } from './service-harness.js'
 
+/** The page a drag starts from. */
+const from = { startDrag: () => {} }
+
 describe('starting a download', () => {
   it('sets the save path before it returns, inside the folder, and lists the download', () => {
     const { service, start } = harness()
@@ -449,6 +452,10 @@ describe('opening, showing and deleting a file', () => {
     const path = service.list()[0]?.savePath ?? ''
     expect(await service.open(id)).toBe(false)
     expect(deps.openPath).not.toHaveBeenCalled()
+    expect(service.drag(id, from)).toBe(true)
+    expect(deps.startDrag).toHaveBeenCalledExactlyOnceWith(path, from)
+    vi.mocked(deps.startDrag).mockReturnValueOnce(false)
+    expect(service.drag(id, from)).toBe(false)
     expect(service.showInFolder(id)).toBe(true)
     expect(deps.showInFolder).toHaveBeenCalledWith(path)
   })
@@ -458,7 +465,11 @@ describe('opening, showing and deleting a file', () => {
     files.delete(path)
     expect(await service.open(id)).toBe(false)
     expect(service.showInFolder(id)).toBe(false)
+    expect(service.drag(id, from)).toBe(false)
     const running = start(item('live.bin'))
+    expect(service.drag(running, from)).toBe(false)
+    expect(service.drag('nope', from)).toBe(false)
+    expect(deps.startDrag).not.toHaveBeenCalled()
     expect(await service.open(running)).toBe(false)
     expect(deps.openPath).not.toHaveBeenCalled()
   })
