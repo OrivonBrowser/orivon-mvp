@@ -14,6 +14,8 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+  // With 2, the window draws itself whole, also when another one covers it.
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr picture, uint how);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr other);
   // The buttons a person can press now, as "<handle>|<words>".
   public static List<string> Buttons(IntPtr dialog) {
@@ -53,6 +55,8 @@ switch ($Do) {
   'picture' {
     $r = $window.Current.BoundingRectangle
     $m = New-Object Drawing.Bitmap ([int]$r.Width), ([int]$r.Height)
-    [Drawing.Graphics]::FromImage($m).CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $m.Size); $m.Save($What)
+    $g = [Drawing.Graphics]::FromImage($m); $to = $g.GetHdc()
+    [Win]::PrintWindow($dialog, $to, 2) | Out-Null
+    $g.ReleaseHdc($to); $m.Save($What)
   }
 }
