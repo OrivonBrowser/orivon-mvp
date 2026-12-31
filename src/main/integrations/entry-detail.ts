@@ -16,7 +16,7 @@ import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, integrationGrantRow, nameResolutionRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, BROWSER_CALLS_WORDS, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, integrationGrantRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
@@ -25,6 +25,7 @@ import { grantIconOf } from './grant-icons.js'
 import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
+import { resolverRow } from './name-form-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { capabilityRowsOf } from './planned-grants.js'
 import type { RowActionLookup } from './row-actions.js'
@@ -320,7 +321,7 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
 function typeWordsOf (entry: IntegrationEntry): string {
   const declaration = entry.declaration
   if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes).words
-  return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
+  return declaration?.type === 'name-resolution' ? resolverRow(declaration).words : integrationGrantRow(entry.type).words
 }
 
 /** The words of the grant that reads a resolver's declared contracts; the id itself when the row no longer declares any. */

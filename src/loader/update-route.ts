@@ -3,8 +3,9 @@
 // `reconsider` and a moved name's `applyUpdate`, so a fetched bundle is never decided twice by two copies of it.
 
 import { isDeepStrictEqual } from 'node:util'
+import { writtenExamples } from './manifest/name-forms.js'
 import { providesOf } from '../integrations/dependency-graph.js'
-import type { AccountDescriptor, Integration, Manifest } from '../contracts/index.js'
+import type { AccountDescriptor, Integration, Manifest, NameForm } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { parsePinRecord } from '../broker/policy/pin.js'
@@ -233,6 +234,14 @@ function newGateways (installed: Integration, next: Integration): readonly strin
   return (next.gateways ?? []).filter((gateway) => !was.some((prior) => prior.host === gateway.host && prior.namespace === gateway.namespace)).map((gateway) => gateway.host)
 }
 
+/** What the forms of a name resolver look like that the accepted declaration did not list as they are now: another sign, namespace or set of places. */
+function newForms (installed: Integration, next: Integration): readonly string[] {
+  if (next.type !== 'name-resolution') return []
+  const was = installed.type === 'name-resolution' ? installed.writtenAs ?? [] : []
+  const same = (a: NameForm, b: NameForm): boolean => a.namespace === b.namespace && a.sign === b.sign && a.places.length === b.places.length && a.places.every((place) => b.places.includes(place))
+  return writtenExamples((next.writtenAs ?? []).filter((form) => !was.some((prior) => same(prior, form))))
+}
+
 /** Each address a declaration names beyond its own bundle, labelled by the member that holds it. */
 function reaches (declaration: Integration): readonly string[] {
   switch (declaration.type) {
@@ -287,7 +296,7 @@ function runsAnotherWay (installed: Integration, next: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
- * declaration did not cover, a web host a name resolver newly lists as a gateway, a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * declaration did not cover, a web host a name resolver newly lists as a gateway, a way of writing its names added or changed, a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -312,6 +321,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const kinds = widened.includes('https.connect') || !namesNewProxyHost(installed, next) ? widened : [...widened, 'https.connect' as const]
   const hosts = newGateways(installed, next)
   const loading = newLoading(installed, next)
+  const forms = newForms(installed, next)
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
@@ -319,6 +329,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),
+    ...(forms.length > 0 && { writtenAs: forms }),
     ...(loading.length > 0 && { loading }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
