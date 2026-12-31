@@ -1,7 +1,8 @@
 // Names that are not hosts, brought by an installed resolver that writes the names of one namespace with an `@` (`alice@place`) and those of another with a `~` (`~bob`). A name typed and
 // entered is searched, and its server hears nothing; the suggestions offer it with the resolver, and choosing that row opens it from the address the resolver answers, over plain http,
 // asked for by the name as it is written. The address bar shows the name; a redirect to a written name stays on it; Enter on the name the tab shows opens it again. A page visited before
-// is offered under its name, and never finishes what is typed. A name nobody holds opens the page that says so, under the name. With the resolver switched off nothing is offered.
+// is offered under its name, and never finishes what is typed. A name nobody holds opens the page that says so, under the name. With the resolver switched off nothing is offered. Set
+// ORIVON_UI_SHOTS_DIR to also write screenshots in both colour schemes.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-written-with-a-sign.test.ts
 import { createServer } from 'node:http'
@@ -11,6 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations, pressSwitch, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { shootDropdown } from '../support/search-engine-ui-support.js'
 import { answerQuestion, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, findChrome, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
@@ -110,6 +112,7 @@ it('[app:names-open-as-their-system-writes-them] a name written with a sign is s
       const opened = await waitForTab(chrome, { title: 'Page of Alice' }, LOAD_TIMEOUT_MS)
       check(`the row opens the name (${JSON.stringify(opened.info)} ${JSON.stringify(server.asked)})`, opened.ok)
       check('the bar shows the name as it is written', await waitFor(async () => (await activeTabInfo(chrome)).address === 'alice@place'))
+      await shootDropdown(running, chrome, 'written-name-page')
       check('the page is marked as not secure', await waitFor(async () => (await chrome.locator('body').innerText()).includes('Not secure')))
       check(`the server was asked for the written name (${JSON.stringify(server.asked)})`, server.asked.length === 1 && server.asked[0] === 'alice@place/')
 
@@ -132,6 +135,7 @@ it('[app:names-open-as-their-system-writes-them] a name written with a sign is s
 
       const past = await typed(running, chrome, 'alice@pla')
       check(`a page visited before is offered under its name (${JSON.stringify(past)})`, past.some((row) => row.includes('Page of Alice') && row.includes('alice@place') && !row.includes('--')))
+      await shootDropdown(running, chrome, 'written-name-suggestions')
       check('what is typed is never finished into such a name', await fieldOf(chrome) === 'alice@pla' && past[0]?.includes('Search') === true)
 
       await openOffered(running, chrome, 'nobody@place')
