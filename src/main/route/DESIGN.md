@@ -179,6 +179,19 @@ the next connect is made on the new route.
 
 **A name the chain releases to the engine and that resolves only to a private address is refused, where Chromium's own path would open it.** *Provisional boundary of this build.* The engine path is Chromium's own connection, which applies its rules for the local network; a front that dials a name for the engine (a group with a resolver above the engine in the group of every other name, `*`, or a delegated domain such as `.com`) cannot apply them, so it dials only the public addresses the computer's resolver gave, as it does for an address a resolver answered (`front-addresses.ts`). A name that resolves only to a private address (`nas.home.arpa`, a split-horizon name of a company's network) is therefore refused `403` and opens in no session that reaches it through such a front, where it would open on the engine path. The refusal is closed: nothing is dialled and nothing is recorded. What would settle it is the owner's call on whether a name the chain sends to the engine may reach the local network.
 
+## A written name is asked over plain http
+
+The host of a name written with a sign (`NAME_FORMS.holds`, `alice--place.<namespace>`) opens over plain http: its server answers on port 80, and only when `Host` is the written name. Content is still https only, so for a plain request (`FrontTarget.plain`) on port 80:
+
+- an `address` outcome is dialled as any, asking the road about the address's origin with no path, and the socket is marked (`front-written.ts`) so that the front sends the written name in `Host` and turns a `Location` that names a written name into its host;
+- `content`, `stop` and an `engine` lookup that finds no such name have no plain listener: a `GET` or `HEAD` is answered `307` to `https://<host><path>`, never cached, and any other method is refused, so a body is never sent on.
+
+A `CONNECT` to port 80 of such content is refused as for any name. The two schemes cannot loop: nothing https serves redirects to http. The name guard lets the plain request past only to a listener of Orivon's own ([T90](../../../docs/architecture/security-model.md)). The front's connection to the address follows the system's proxy as every address connection does, so a proxy on that road reads and can change the request and the answer, the written name in `Host` included, as for any plain http site.
+
+## Lookups that find no such name
+
+Only that answer is handed over: a lookup whose every address is one Orivon does not dial on is refused `403` (`no-public-address`) and one that did not finish `502`, each with nothing recorded; through a tunnel the answer is the SOCKS5 reply "host unreachable" (`tunnel-integration.ts`), and any other reply (a refused connection, a timeout, a rule, a circuit fault) is `502` too.
+
 ## Files, in full
 
 The rows of [README.md](README.md) that say more than what a file is.

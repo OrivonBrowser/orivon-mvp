@@ -43,7 +43,7 @@ and talks to it over [`protocol.ts`](protocol.ts), and nothing else.
 | `serve/route-of.ts`, `serve/route-listeners.ts`, `serve/tunnel-decided.ts` | which route a connection arrived on |
 | `name-chain.ts`, `name-chains.ts`, `integration-names.ts`, `integration-resolver.ts`, `node-asker.ts`, `names-rows.ts`, `walk-listing.ts` | walking the person's rows for a name, each asked through main |
 | `name-records.ts`, `dnslink-values.ts`, `name-owner-protocol.ts`, `address-records.ts` | a page's lookup of a name, DNSLink values, and address records |
-| `live-name-paths.ts`, `integration-guard.ts`, `requests-road.ts`, `host-spelling.ts` | the name router's sets, and the guards on the host's own lookups and requests |
+| `live-name-paths.ts`, `integration-guard.ts`, `requests-road.ts`, `host-spelling.ts` | the name router's sets, the forms of written names, and the guards on the host's own lookups and requests |
 | `code-call-protocol.ts`, `protocol-call-protocol.ts`, `scheme-claim-protocol.ts`, `load-notices-protocol.ts` | the shapes of the messages for calls, claims and load steps |
 | `scheme-rows.ts`, `scheme-row.ts`, `protocol-asker.ts`, `scheme-answerer.ts`, `serve/protocol-site.ts`, `serve/protocol-answer.ts`, `call-turns.ts`, `integration-source.ts`, `pace.ts` | pages of a scheme an integration claims, and the turns and deadlines of its calls |
 | `record-source.ts`, `url-fence.ts`, `served-type.ts`, `direct-fetch.ts` | a record that names a web server, and the fence every URL passes |
