@@ -16,13 +16,27 @@ const partWith = (answer: (command: { type: string }) => unknown) => {
 }
 
 describe('OwnNamesPart', () => {
-  it('loads the list and redraws', async () => {
+  it('loads the list and leaves the first drawing to the page', async () => {
     const { part, request, changed } = partWith(() => reply)
     await part.load()
     expect(request).toHaveBeenCalledWith('own-names', { type: 'list' })
     expect(part.names).toEqual(reply.names)
     expect(part.kinds).toEqual(reply.kinds)
-    expect(changed).toHaveBeenCalled()
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  it('redraws for a list that differs, and for no other event', async () => {
+    let kinds = reply.kinds
+    const { part, request, changed } = partWith(() => ({ ...reply, kinds: [...kinds] }))
+    await part.load()
+    const settled = async (asked: number): Promise<void> => { await vi.waitFor(() => { expect(request).toHaveBeenCalledTimes(asked) }); await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+    for (let burst = 0; burst < 5; burst += 1) part.handle('integrations.changed')
+    await settled(6)
+    expect(changed).not.toHaveBeenCalled()
+    kinds = []
+    part.handle('integrations.changed')
+    await settled(7)
+    expect(changed).toHaveBeenCalledTimes(1)
   })
 
   it('reads again when the list or the integrations change, taking only its own event', () => {
