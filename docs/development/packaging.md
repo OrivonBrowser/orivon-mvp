@@ -6,7 +6,7 @@ Orivon is packaged for three systems by [`electron-builder`](https://www.electro
 | System | Package | Signed |
 |---|---|---|
 | Linux (x64) | `orivon_<version>_amd64.deb` and `Orivon-<version>-x86_64.AppImage` | no (Linux packages are not) |
-| Windows (x64) | `Orivon-Setup.exe`, a small program that downloads the installer and starts it (section The Windows setup program) | no: SmartScreen warns on first run; what it downloads is checked against a signed list |
+| Windows (x64) | `Orivon-Setup.exe`, a small program that downloads the installer and starts it, once it is committed (section The Windows setup program) | no: SmartScreen warns on first run; what it downloads is checked against a signed list |
 | Windows (x64) | `Orivon-Setup-<version>-x64.exe`, an NSIS installer (the offline installer) | no: SmartScreen warns on first run |
 | Windows (x64), Microsoft Store | `Orivon-Store-<version>-x64.appx` | no: the Store signs it after upload (section The Microsoft Store package) |
 | macOS | `Orivon-<version>-arm64.dmg` (Apple silicon) and `Orivon-<version>-x64.dmg` (Intel) | yes on a release: Developer ID and notarized (ad hoc in a pull request's build and in `npm run package:mac`) |
@@ -736,7 +736,8 @@ they follow the same rules as any release text: shipped items only.
 
 `Orivon-Setup.exe` ([`packaging/windows-setup/`](../../packaging/windows-setup/)) is one file whose bytes never change once
 released: Windows trusts a file by its hash, and a new installer each release starts from nothing. It reads the signed
-list `orivon-setup.txt`, downloads the release's Windows installer, checks its SHA-256 and starts it. The list is
+list `orivon-setup.txt`, downloads the release's Windows installer, checks its SHA-256 and starts it. A release carries it
+once the built file is committed beside its source; without it, people download the versioned installer. The list is
 written and signed by [`setup-list.mjs`](../../scripts/release/setup-list.mjs), and its words can gain but never change.
 The program asks these addresses for it, in order:
 
