@@ -12,8 +12,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Added
 
-- **Names that are not made of dots**: `alice@bitcoin` and the other names of the Spaces Protocol open from the suggestions under the address bar. Typing one still searches.
-  A site can bring names with any other sign, and you can add your own in Settings, Search: `~bob` for `https://github.com/bob`, for example.
+- **Names that are not made of dots**: an integration can bring names written with any sign, such as `alice@place`. Typing one still searches; the suggestions under the address bar offer to open it.
+  You can add your own in Settings, Search: `~bob` for `https://github.com/bob`, for example.
 - **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
   Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
 - **One Windows download for every release**: `Orivon-Setup.exe` finds the newest Orivon, checks Orivon's signature on it and starts its installer.
