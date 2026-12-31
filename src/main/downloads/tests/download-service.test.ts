@@ -449,6 +449,7 @@ describe('opening, showing and deleting a file', () => {
     const path = service.list()[0]?.savePath ?? ''
     expect(await service.open(id)).toBe(false)
     expect(deps.openPath).not.toHaveBeenCalled()
+    expect(service.savedPath(id)).toBe(path)
     expect(service.showInFolder(id)).toBe(true)
     expect(deps.showInFolder).toHaveBeenCalledWith(path)
   })
@@ -458,7 +459,9 @@ describe('opening, showing and deleting a file', () => {
     files.delete(path)
     expect(await service.open(id)).toBe(false)
     expect(service.showInFolder(id)).toBe(false)
+    expect(service.savedPath(id)).toBeUndefined()
     const running = start(item('live.bin'))
+    expect(service.savedPath(running)).toBeUndefined()
     expect(await service.open(running)).toBe(false)
     expect(deps.openPath).not.toHaveBeenCalled()
   })

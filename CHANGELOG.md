@@ -14,6 +14,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 - **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
   Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
+- **Drag a downloaded file where you want it**: from the downloads bubble, the Downloads page or the side panel to a folder, another program or a page that takes uploads. It gets a copy.
 
 ### Fixed
 

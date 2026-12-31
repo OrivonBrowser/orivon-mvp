@@ -50,9 +50,10 @@ export function spaceAction (entry: DownloadEntry): ActionId | null {
 }
 
 /** What the page says when main answers that an action did not happen; null where the row already shows it. */
-export function failureText (action: ActionId | 'open', fileName: string): string | null {
+export function failureText (action: ActionId | 'open' | 'drag', fileName: string): string | null {
   switch (action) {
     case 'open': return `${fileName} could not be opened.`
+    case 'drag': return `${fileName} could not be dragged. It may have been moved or deleted.`
     case 'showInFolder': return `${fileName} could not be shown in its folder.`
     case 'deleteFile': return `${fileName} could not be moved to the trash. It is still on this computer.`
     case 'retry': return `${fileName} could not be downloaded again.`

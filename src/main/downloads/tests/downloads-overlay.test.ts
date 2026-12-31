@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { PEEK_CONTROLLERS } from '../peek-controller.js'
 import { DOWNLOADS_OVERLAY, DOWNLOADS_PEEK_OVERLAY, downloadsOverlay, downloadsPeekOverlay } from '../downloads-overlay.js'
 import type { DownloadEntry, DownloadState } from '../download-types.js'
 import { attentionFor } from '../window-attention.js'
+
+const { dragDownload } = vi.hoisted(() => ({ dragDownload: vi.fn(() => true) }))
+vi.mock('../file-drag.js', () => ({ dragDownload, dragSourceOf: (window: object) => ({ of: window }) }))
+beforeEach(() => { dragDownload.mockClear() })
 
 const entry = (id: string, state: DownloadState, startedAt = 1): DownloadEntry => ({
   id, url: 'https://a.example/f', referrer: '', fileName: id, savePath: `/dl/${id}`, mime: '', total: 10, received: 0, state, startedAt, danger: false
@@ -143,6 +147,15 @@ describe('requests from the page', () => {
     downloads.open.mockResolvedValueOnce(false)
     await handler.request({ type: 'open', id: 'a' })
     expect(close).toHaveBeenCalledTimes(2)
+  })
+
+  it('drags the file from the window the bubble is in, and stays open for the next one', async () => {
+    const { handler, downloads, close, window } = rig([entry('a', 'completed')])
+    expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: true })
+    expect(dragDownload).toHaveBeenCalledExactlyOnceWith(downloads, 'a', { of: window })
+    dragDownload.mockReturnValueOnce(false)
+    expect(await handler.request({ type: 'drag', id: 'a' })).toEqual({ ok: false })
+    expect(close).not.toHaveBeenCalled()
   })
 
   it('closes and opens the Downloads page on "Show all downloads"', async () => {

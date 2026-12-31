@@ -4,6 +4,7 @@
 // new download: it never takes focus and tells main when the pointer is on it.
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h } from '../../pages/shared/dom.js'
+import { refuseFileDrops } from '../../pages/shared/file-drag.js'
 import { closeIcon, downloadIcon, externalLinkIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { ClickGuard } from './click-guard.js'
@@ -49,7 +50,7 @@ export const downloadsPage: OverlayPage = {
     const guard = new ClickGuard(() => performance.now(), peek)
     guard.shown()
 
-    function act (action: BubbleActionId | 'open', entry: DownloadEntry): void {
+    function act (action: BubbleActionId | 'open' | 'drag', entry: DownloadEntry): void {
       if (!guard.allows(action, entry.id)) return
       void overlay.request({ type: action, id: entry.id })
     }
@@ -133,6 +134,7 @@ export const downloadsPage: OverlayPage = {
       event.preventDefault()
     })
 
+    refuseFileDrops(document)
     if (peek) {
       document.body.addEventListener('pointerenter', () => { void overlay.request({ type: 'hold' }) })
       document.body.addEventListener('pointerleave', () => { void overlay.request({ type: 'release' }) })

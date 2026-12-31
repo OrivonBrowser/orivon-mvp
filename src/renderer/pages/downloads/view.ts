@@ -2,6 +2,7 @@
 // A change to one download patches its row; only a change to the list itself builds the list again.
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h, replaceChildren } from '../shared/dom.js'
+import { refuseFileDrops } from '../shared/file-drag.js'
 import { downloadIcon } from '../shared/icons.js'
 import { failureText, isRemovable, spaceAction } from './actions.js'
 import type { ActionId } from './actions.js'
@@ -37,6 +38,7 @@ export class DownloadsView {
   }
 
   mount (root: HTMLElement): void {
+    refuseFileDrops(document)
     root.append(h('main', { className: 'page' },
       h('header', { className: 'head' },
         h('div', { className: 'head-text' },
@@ -99,7 +101,8 @@ export class DownloadsView {
     }
     const row = new DownloadRow(entry, {
       act: (action, target) => { void this.act(action, target) },
-      open: (target) => { void this.act('open', target) }
+      open: (target) => { void this.act('open', target) },
+      drag: (target) => { void this.act('drag', target) }
     })
     this.rows.set(entry.id, row)
     return row
@@ -113,7 +116,7 @@ export class DownloadsView {
     this.clearButton.disabled = !this.state.clearable
   }
 
-  private async act (action: ActionId | 'open', entry: DownloadEntry): Promise<void> {
+  private async act (action: ActionId | 'open' | 'drag', entry: DownloadEntry): Promise<void> {
     if (action === 'remove') this.moveCurrentAway(entry.id)
     this.failure.hidden = true
     if (await this.state.act(action, entry.id)) return

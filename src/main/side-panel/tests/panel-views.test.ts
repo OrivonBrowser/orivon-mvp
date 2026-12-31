@@ -10,6 +10,8 @@ import { holds, hostOf } from '../panel-types.js'
 import { sizeText, stateLine } from '../views/downloads.js'
 import { HISTORY_LIMIT } from '../views/history.js'
 
+vi.mock('electron', () => ({ nativeImage: { createFromDataURL: () => ({ addRepresentation: () => {} }) } }))
+
 interface Fake { ctx: WindowContext, store: BookmarkStore, history: Record<string, ReturnType<typeof vi.fn>>, downloads: Record<string, ReturnType<typeof vi.fn>> }
 
 const made: BookmarkStore[] = []
@@ -268,7 +270,7 @@ describe('the downloads view', () => {
     expect(view('downloads').rows(made.ctx, '', new Set())).toEqual([
       { id: 'run', kind: 'item', title: 'run.zip', sub: '2.0 MB of 8.0 MB', progress: 0.25 },
       { id: 'unknown', kind: 'item', title: 'u.zip', sub: '1.0 MB', progress: null },
-      { id: 'old', kind: 'item', title: 'old.zip', sub: 'Done' }
+      { id: 'old', kind: 'item', title: 'old.zip', sub: 'Done', file: true }
     ])
   })
 
@@ -278,5 +280,20 @@ describe('the downloads view', () => {
     view('downloads').activate?.(made.ctx, 'd2')
     expect(made.downloads['open']).toHaveBeenCalledWith('d2')
     expect(view('downloads').remove).toBeUndefined()
+  })
+
+  it('says a row has a file to drag only while it is finished and still there', () => {
+    const made = fake([download({ id: 'done' }), download({ id: 'gone', missing: true }), download({ id: 'held', state: 'held' }), download({ id: 'run', state: 'progressing' })])
+    expect(view('downloads').rows(made.ctx, '', new Set()).filter((row) => row.file === true).map((row) => row.id)).toEqual(['done'])
+  })
+
+  it('drags the file from the page in front', () => {
+    const startDrag = vi.fn()
+    const services = { downloads: { savedPath: (id: string) => id === 'd1' ? '/tmp/f.zip' : undefined } }
+    const ctx = { window: { tabs: { activeWebContents: () => ({ startDrag }) } }, services } as unknown as WindowContext
+    view('downloads').drag?.(ctx, 'other')
+    expect(startDrag).not.toHaveBeenCalled()
+    view('downloads').drag?.(ctx, 'd1')
+    expect(startDrag).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ file: '/tmp/f.zip' }))
   })
 })

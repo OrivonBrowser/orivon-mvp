@@ -6,6 +6,9 @@ import { downloadsDomain } from '../downloads-domain.js'
 import type { DownloadsHost } from '../downloads-domain.js'
 import type { DownloadService } from '../download-service.js'
 
+const { dragDownload } = vi.hoisted(() => ({ dragDownload: vi.fn(() => true) }))
+vi.mock('../file-drag.js', () => ({ dragDownload }))
+
 function setup () {
   const service = {
     list: vi.fn(() => [{ id: 'a' }]),
@@ -41,6 +44,15 @@ describe('the downloads domain', () => {
     const { call, service } = setup()
     await call('downloads', { type, id: 'abc' })
     expect((service as unknown as Record<string, ReturnType<typeof vi.fn>>)[type]).toHaveBeenCalledWith('abc')
+  })
+
+  it('drags the file from the page that asks, and only for the Downloads page', async () => {
+    const { domain, service } = setup()
+    const contents = {} as WebContents
+    expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'downloads', contents })).toEqual({ ok: true })
+    expect(dragDownload).toHaveBeenCalledExactlyOnceWith(service, 'abc', contents)
+    expect(await domain.handle({ type: 'drag', id: 'abc' }, { page: 'settings', contents })).toBeUndefined()
+    expect(dragDownload).toHaveBeenCalledTimes(1)
   })
 
   it('answers with what the service said', async () => {

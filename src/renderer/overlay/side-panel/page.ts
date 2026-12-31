@@ -2,6 +2,7 @@
 // main builds for the chosen view. Main keeps the stores; this page draws rows, takes the keys and sends back the
 // id of a row. A view Orivon does not draw (an extension's) is a native view laid over the body, header kept.
 import { h } from '../../pages/shared/dom.js'
+import { refuseFileDrops } from '../../pages/shared/file-drag.js'
 import { closeIcon, maximizeIcon, panelRightIcon, searchGlassIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { createEdge } from './edge.js'
@@ -163,7 +164,7 @@ export const sidePanelPage: OverlayPage = {
       const tree = isTree()
       let count = 0
       list.replaceChildren(...shown.map((row) => rowElement(row, {
-        query, tree, armed: armed === row.id, domId: `sp-row-${String(count++)}`, downloads: meta?.icon === 'downloads'
+        query, tree, armed: armed === row.id, domId: `sp-row-${String(count++)}`, downloads: meta?.icon === 'downloads', drag: () => { send({ type: 'drag', view, id: row.id }) }
       })))
       setSelected(selected, false)
       drawFoot(meta)
@@ -303,6 +304,7 @@ export const sidePanelPage: OverlayPage = {
       }
       activate(id, howOpens(event))
     })
+    refuseFileDrops(document)
     list.addEventListener('contextmenu', (event) => {
       const id = rowOf(event)?.dataset['id']
       if (id === undefined || rowById(id)?.kind !== 'item') return

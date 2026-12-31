@@ -2,6 +2,7 @@
 // pointed at, or has focus, is never replaced under the person.
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h } from '../shared/dom.js'
+import { dragsFile, hasFile } from '../shared/file-drag.js'
 import { checkIcon, closeIcon, fileIcon, folderOpenIcon, pauseIcon, playIcon, refreshIcon, trashIcon, warningIcon } from '../shared/icons.js'
 import { actionsFor, opensFile } from './actions.js'
 import type { ActionId, RowAction } from './actions.js'
@@ -25,6 +26,7 @@ const DISARM_MS = 4000
 export interface RowHandlers {
   act: (action: ActionId, entry: DownloadEntry) => void
   open: (entry: DownloadEntry) => void
+  drag: (entry: DownloadEntry) => void
 }
 
 export class DownloadRow {
@@ -54,6 +56,7 @@ export class DownloadRow {
       this.actions,
       this.time)
     this.element.dataset['id'] = entry.id
+    dragsFile(this.element, { start: () => { this.handlers.drag(this.entry) }, except: this.actions })
     this.update(entry)
   }
 
@@ -62,6 +65,7 @@ export class DownloadRow {
     this.entry = entry
     if (stateChanged) this.disarm()
     this.element.className = `download is-${entry.state}${entry.missing === true ? ' is-missing' : ''}${entry.danger ? ' is-danger' : ''}`
+    this.element.draggable = hasFile(entry)
     this.renderIcon()
     this.renderName()
     this.source.textContent = sourceLabel(entry.url)

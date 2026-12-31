@@ -165,7 +165,7 @@ rely on, row by row. A new feature adds its line here when it lands.
 - **Reader view and a side panel**: an article in its own tab, read aloud; a panel for bookmarks, history and downloads.
 - **Bookmarks**: a bar, folders, a manager at `orivon://bookmarks`, and HTML import and export.
 - **History**: by day or by session, searchable, with many-at-once delete and recently closed tabs.
-- **Downloads**: a list, pause, resume and retry, and a hold on files that run code.
+- **Downloads**: a list, pause, resume and retry, a hold on files that run code, and a finished file dragged with the mouse from the bubble, the Downloads page or the side panel to a folder, another program or a page that takes files, which gets a copy.
 - **Import** of bookmarks and history from Chrome, Chromium, Edge, Brave and Firefox.
 - **Passwords**: a local store encrypted by the system keyring, with save, fill, a generator and CSV import and export. The browser reads it through a built-in Account and a code only the browser uses (`PASSWORD_0_1`), the chooser names the vault that holds each login, and the wallet page lists the vault beside the accounts.
 - **Privacy controls**: third-party cookie blocking, Do Not Track, Global Privacy Control, HTTPS-only, secure DNS (on by default: Quad9, with this computer's DNS as the fallback), a certificate viewer and Clear browsing data.

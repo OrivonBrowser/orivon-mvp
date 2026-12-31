@@ -1,6 +1,7 @@
 // What is downloading and what finished, newest first. A row opens the finished file, never a dangerous type
 // (the service refuses it), and the panel deletes nothing here: the Downloads page owns removing and trashing.
 import type { DownloadEntry } from '../../downloads/download-types.js'
+import { dragDownload, dragSourceOf } from '../../downloads/file-drag.js'
 import { holds } from '../panel-types.js'
 import type { PanelRow, PanelViewDef } from '../panel-types.js'
 
@@ -39,7 +40,8 @@ function rowOf (entry: DownloadEntry): PanelRow {
     kind: 'item',
     title: entry.fileName,
     sub: stateLine(entry),
-    ...(running ? { progress: entry.total > 0 ? Math.min(1, entry.received / entry.total) : null } : {})
+    ...(running ? { progress: entry.total > 0 ? Math.min(1, entry.received / entry.total) : null } : {}),
+    ...(entry.state === 'completed' && entry.missing !== true ? { file: true } : {})
   }
 }
 
@@ -56,5 +58,6 @@ export const downloadsView: PanelViewDef = {
     .sort((a, b) => b.startedAt - a.startedAt)
     .map(rowOf),
   activate: ({ services }, id) => { void services.downloads.open(id).catch((error: unknown) => { console.error('[side-panel] opening a download failed:', error) }) },
+  drag: ({ services, window }, id) => { dragDownload(services.downloads, id, dragSourceOf(window)) },
   watch: ({ services }, changed) => services.downloads.onChange(changed)
 }

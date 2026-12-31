@@ -7,7 +7,7 @@ import type { DownloadItem, WebContents } from 'electron'
 import { wasAsked } from './asked-downloads.js'
 import { isDangerousFile } from './dangerous-file.js'
 import { holdPath, isHoldPath, keepPath, released, restoreEntries, shouldHold } from './danger-hold.js'
-import { MAX_ADDRESS_LENGTH, boundedText, isActive, isSettled, safeFileName, storedAddress, summarise, uniquePath } from './download-model.js'
+import { MAX_ADDRESS_LENGTH, boundedText, isActive, isSettled, pageAddress, safeFileName, storedAddress, summarise, uniquePath } from './download-model.js'
 import { MAX_ENTRIES } from './download-store.js'
 import type { DownloadStore } from './download-store.js'
 import type { DownloadChange, DownloadEntry, DownloadReason, DownloadState, DownloadSummary } from './download-types.js'
@@ -67,15 +67,6 @@ interface Live {
   readonly item: DownloadItem
   readonly contentsId: number | undefined
   registered: boolean
-}
-
-function pageAddress (contents: WebContents | undefined): string {
-  try {
-    const url = contents === undefined || contents.isDestroyed() ? '' : contents.getURL()
-    return /^https?:/iu.test(url) ? url : ''
-  } catch {
-    return ''
-  }
 }
 
 export class DownloadService {
@@ -236,10 +227,16 @@ export class DownloadService {
     return await this.deps.openPath(entry.savePath) === ''
   }
 
-  showInFolder (id: string): boolean {
+  /** Where a finished download's file is; undefined until it has finished, and once the file is gone. */
+  savedPath (id: string): string | undefined {
     const entry = this.find(id)
-    if (entry === undefined || entry.state !== 'completed' || !this.deps.fileExists(entry.savePath)) return false
-    this.deps.showInFolder(entry.savePath)
+    return entry?.state === 'completed' && this.deps.fileExists(entry.savePath) ? entry.savePath : undefined
+  }
+
+  showInFolder (id: string): boolean {
+    const path = this.savedPath(id)
+    if (path === undefined) return false
+    this.deps.showInFolder(path)
     return true
   }
 

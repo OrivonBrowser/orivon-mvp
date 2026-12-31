@@ -2,6 +2,7 @@
 // name is taken, and what a list of downloads adds up to.
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
+import type { WebContents } from 'electron'
 import type { DownloadEntry, DownloadSummary } from './download-types.js'
 
 /** What a file name is cut to, in UTF-8 bytes: file systems count bytes (255 on ext4, btrfs and xfs), not characters,
@@ -105,4 +106,14 @@ export function summarise (entries: readonly DownloadEntry[]): DownloadSummary {
     }
   }
   return { active, fraction: total > 0 ? received / total : null, any: entries.length > 0 }
+}
+
+/** The page a download started from, when it is a website's. */
+export function pageAddress (contents: Pick<WebContents, 'isDestroyed' | 'getURL'> | undefined): string {
+  try {
+    const url = contents === undefined || contents.isDestroyed() ? '' : contents.getURL()
+    return /^https?:/iu.test(url) ? url : ''
+  } catch {
+    return ''
+  }
 }
