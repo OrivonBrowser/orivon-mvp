@@ -17,6 +17,8 @@ export interface ConnectionInput {
   readonly internal: boolean
   /** The host is one a protocol gateway serves: the TLS under it is the gateway's, not the content's. */
   readonly served?: boolean
+  /** The host stands for a name written with a sign, whose server is asked over plain http. */
+  readonly named?: boolean
   /** The page is the error page of a load that failed: it carries the address that failed, and nothing was secured. */
   readonly failed?: boolean
 }
@@ -38,7 +40,10 @@ export function isLoopbackHost (hostname: string): boolean {
 
 export function connectionOf (input: ConnectionInput): Connection {
   if (!input.internal && localFileKey(input.url) !== null) return 'file'
-  if (input.internal || input.appTab || input.served === true || input.failed === true) return 'none'
+  if (input.internal || input.appTab || input.failed === true) return 'none'
+  // Over http such a page comes from the name's own server, whatever the verifier would serve for the host over https.
+  if (input.named === true && parse(input.url)?.protocol === 'http:') return 'insecure'
+  if (input.served === true) return 'none'
   const real = parse(input.url)
   const shown = parse(input.displayUrl)
   if (real === undefined || shown === undefined) return 'none'

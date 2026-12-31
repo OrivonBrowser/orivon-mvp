@@ -3,6 +3,7 @@
 import type { WebContents } from 'electron'
 import { internalPageIcon } from '../pages/internal-icons.js'
 import { ADDRESSES } from '../../protocols/address.js'
+import { writtenParts } from '../browsing/written-address.js'
 import { BLANK_URL } from './tab-factory.js'
 import { isPageOpenedPopup } from './popup-with-opener.js'
 import { signalState } from './tab-signals.js'
@@ -48,11 +49,17 @@ export function buildTabState (id: string, record: TabRecord | undefined, wc: We
     ...(record?.addressDraft === undefined ? {} : { addressDraft: record.addressDraft }),
     ...(record === undefined ? {} : signalState(record, wc))
   }
-  const shown = typedSearchShown(state, record, wc)
+  const shown = withWrittenName(typedSearchShown(state, record, wc))
   // The pages the tab's view does not hold are still Back and Forward (tab-outer-history.ts).
   const outer = record?.outer
   if (outer === undefined) return shown
   return { ...shown, canGoBack: shown.canGoBack || outer.back.length > 0, canGoForward: shown.canGoForward || outer.forward.length > 0 }
+}
+
+/** The parts of the address when it is a written name, read from what is shown, whichever address that is. */
+function withWrittenName (state: TabState): TabState {
+  const written = writtenParts(state.displayUrl)
+  return written === undefined ? state : { ...state, written }
 }
 
 /**

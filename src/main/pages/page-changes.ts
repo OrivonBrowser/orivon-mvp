@@ -44,6 +44,7 @@ export function announcePageChanges (services: ShellServices, ctx: SubsystemCont
   for (const listen of [(listener: () => void) => routes.onActiveTunnelChange(listener), (listener: () => void) => health?.onChange(listener)]) listen(() => { services.internalPages.publish('route.changed', undefined, ['settings']) })
   services.settings.onChange((change) => { if (change.key === 'network.route.proxy' || change.key === 'network.route.kind') services.internalPages.publish('apps.changed', undefined, ['settings']) })
   services.searchEngines.onChange(() => { services.internalPages.publish('searchEngines.changed', undefined, ['settings']) })
+  services.ownNames.onChange(() => { services.internalPages.publish('ownNames.changed', undefined, ['settings']) })
   // A release found by the background look reaches an open Settings too, not only the one its own Check now found.
   services.browserUpdate.onChange((offer) => { services.internalPages.publish('updates.changed', answerOfOffer(offer), ['settings']) })
   services.browserUpdate.auto.onChange(() => { services.internalPages.publish('updates.auto', services.browserUpdate.auto.view(), ['settings']) })

@@ -12,6 +12,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Added
 
+- **Names that are not made of dots**: an integration can bring names written with any sign, such as `alice@place`. Typing one still searches; the suggestions under the address bar offer to open it.
+  You can add your own in Settings, Search: `~bob` for `https://github.com/bob`, for example.
 - **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
   Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
 - **Drag a downloaded file where you want it**: from the downloads bubble, the Downloads page or the side panel to a folder, another program or a page that takes uploads. It gets a copy.
@@ -33,6 +35,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 ### Changed for apps
 
 - **`contracts/integrations.ts`**, **`contracts/index.ts`**, **`contracts/name-forms.ts`**: a name resolver may say how people write its names when they are not hosts, such as `alice@bitcoin` (`writtenAs`). Resolvers that leave it out change nothing. Recheck: none.
+- **`names-open-as-their-system-writes-them`**: new. Such a name is offered in the suggestions and opens over plain http, with the written name in `Host`. Apps change nothing. Recheck: none.
 - **`tcp-answer-after-the-peer-has-ended`**: new. A connection stays open for writing after the other end has ended its side, plain, secure and through a tunnel, where the browser ended both. An app that uses `orivon.net` itself closes the socket once it has read it to its end; `net` and `tls` of `orivon-shim` do it as Node does. Recheck: apps that call `orivon.net` without the shim.
 - **`file-calls-wait-for-the-disk`**, **`file-call-whose-answer-is-lost-fails`**: new. A file call is never given up after 15 seconds; it is answered when the disk is. An app that counted on `timeout` sets a time of its own. Recheck: apps with a picked folder on a network drive.
 - **`connections-outlast-a-busy-browser`**: new. A write that waits while the whole browser stands still for over 15 seconds no longer ends its connection as `timeout`. Apps change nothing. Recheck: none.

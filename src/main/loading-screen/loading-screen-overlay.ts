@@ -2,6 +2,7 @@
 // page area. The tab's watcher asks for it with the address; this wording comes from the protocol's descriptor. A first
 // visit to an app (../app-setup/) asks with its own words instead, for an address no protocol has a screen for.
 import { ADDRESSES } from '../../protocols/address.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
 import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import { LOAD_ROUTES } from '../verifier/load-steps-check.js'
@@ -182,7 +183,7 @@ export const loadingScreenOverlay: OverlayDef = {
         clearInterval(running)
         running = undefined
       } else running ??= setInterval(tell, RUNNING_EVERY_MS)
-      return steps
+      return { ...steps, steps: steps.steps.map((step) => ({ ...step, label: NAME_FORMS.inWords(step.label) })) }
     }
     /** Tells the page what is happening, when that changed. */
     const tell = (): void => {

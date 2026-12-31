@@ -254,7 +254,7 @@ export function boot (runtime: Runtime): void {
     const afterWindow = createAfterWindow()
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
     // Read beside the wiring below; awaited where the first of them is needed.
-    const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
+    const loads = Promise.all([shell.settings.load(), shell.searchEngines.load(), shell.ownNames.load(), shell.shortcutStore.load(), shell.windowState.load(), shell.zoomStore.load(), shell.session.load(), shell.bookmarks.load()])
     // What the first window opens on, read now so that nothing waits for it later: both only read the profile. A private session has neither.
     const introRead = runtime.isPrivate ? undefined : planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } })
     const newsRead = runtime.isPrivate ? undefined : readWhatsNew(app.getPath('userData'))

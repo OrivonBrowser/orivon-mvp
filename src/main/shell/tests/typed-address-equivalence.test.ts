@@ -44,7 +44,7 @@ function before (raw: string, gatewayTarget: ((url: string) => string | undefine
 
 function opened (raw: string, gatewayTarget: ((url: string) => string | undefined) | undefined): string | undefined {
   const loadURL = vi.fn(async (_url: string) => {})
-  const env = { record: () => ({ view: { webContents: { isDestroyed: () => false, loadURL } }, partition: undefined }), liveWebContents: () => undefined, openInternal: vi.fn(), viewSource: vi.fn(() => true), searchUrl: search, ...(gatewayTarget === undefined ? {} : { gatewayTarget }) } as unknown as Env
+  const env = { record: () => ({ view: { webContents: { isDestroyed: () => false, loadURL, getURL: () => '' } }, partition: undefined }), liveWebContents: () => undefined, openInternal: vi.fn(), viewSource: vi.fn(() => true), searchUrl: search, ...(gatewayTarget === undefined ? {} : { gatewayTarget }) } as unknown as Env
   navigateTab(env, 'tab-1', raw)
   return loadURL.mock.calls[0]?.[0] as string | undefined
 }

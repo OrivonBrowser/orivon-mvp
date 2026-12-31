@@ -4,6 +4,7 @@
 // `default-src 'none'`, so nothing on it can run or load.
 
 import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
+import { NAME_FORMS } from '../../name-forms.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { BUILTIN_ROWS, LOAD_ORDER_PLACE, rowWordsOf } from '../../resolution/load-order.js'
 import type { InstalledRows, RowWords } from '../../resolution/load-order.js'
@@ -258,6 +259,6 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   // Its name, its site and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
   const from = says?.site === undefined ? '' : ` from <strong>${escapeHtml(says.site)}</strong>`
   const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
-  const body = `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${waits}${retry}`
+  const body = `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(NAME_FORMS.inWords(detail))}</p>${said}${listed}${sources}${waits}${retry}`
   return { status, html: document(title, refresh, body) }
 }

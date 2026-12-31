@@ -18,6 +18,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   an app that is not routed gets no `orivon.net` sockets and no name lookups, rather than going
   around it. [`architecture/egress.md`](architecture/egress.md) lists every path to the network
   and how each takes the tunnel.
+- **A page from a server under a name such as `alice@place`, which an integration can bring, is not protected on its way.** No authority signs certificates for such names, so it comes over plain http and is marked
+  "Not secure": the network can read and change it, a WebSocket to its own server does not open, and the web features that need a secure page are off. A link to such a name in a page is
+  written with its host (`http://alice--place.example/` for a resolver of `.example`), since a URL reads `alice@place` as a user name. A name whose two parts are over 61 characters together does not open.
 - **Behind a proxy Orivon copies, `.eth` names and other Web3 addresses open and ordinary sites still go through the proxy; behind
   any other setting a bridge on this computer carries every connection.** A name the verifier serves is answered on this
   computer, and a proxy that carried it would learn the name and could answer it with a page of its own. A tunnel keeps them out

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_FORMS } from '../../../name-forms.js'
 import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
@@ -299,5 +300,16 @@ describe('an error page for a failure that passes by itself', () => {
     expect(reloadSeconds(0)).toBe(3)
     expect(reloadSeconds(3_000)).toBe(4)
     expect(reloadSeconds(299_500)).toBe(301)
+  })
+})
+
+describe('a host written with a sign', () => {
+  afterEach(() => { NAME_FORMS.set([]) })
+
+  it('is named as it is written in the words of a page, whoever wrote them', () => {
+    NAME_FORMS.set([{ namespace: '.example', sign: '@', places: ['between'], row: 'r', by: 'b' }])
+    const { html } = renderErrorPage('not-found', 'alice@place', 'No record was found for alice--place.example: Names gave no usable answer.')
+    expect(html).toContain('No record was found for alice@place: Names')
+    expect(html).not.toContain('alice--place')
   })
 })

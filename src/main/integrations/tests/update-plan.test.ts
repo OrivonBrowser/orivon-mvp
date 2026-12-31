@@ -372,3 +372,19 @@ describe('a resolver that newly reads calls to contracts', () => {
     expect(update.asks).toBe(false)
   })
 })
+
+describe('a resolver that newly says how its names are written', () => {
+  const resolver = (writtenAs?: unknown[]): Integration => ({ type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.example'], entry: 'resolver.html', ...(writtenAs === undefined ? {} : { writtenAs }) } as unknown as Integration)
+  const id = `${ORIGIN}#names`
+
+  it('asks in the resolver\'s own row and says what the address bar now offers', () => {
+    const held = [{ id, principal: `integration:${id}` as never, declaration: resolver(), declarationHash: declarationHashOf(resolver()) }]
+    const next = resolver([{ namespace: '.example', sign: '@', places: ['between'] }])
+    const row = { id: 'name-resolution', risk: 6, words: 'the resolver row', optional: false }
+    const offered = { origin: ORIGIN, root: undefined, items: [{ id, declaration: next, declarationHash: declarationHashOf(next), grants: [row], uses: [], entries: [{ key: '.example' }], files: [], refusals: [] }] }
+    const update = planUpdate({ integrations: { roomForRows: () => 9, holdsUnreadableId: () => false } as never }, held, offered as never)
+    expect(update.items[0]?.grants).toEqual([row])
+    expect(update.items[0]?.facts).toContain('The address bar now offers names written like name@place through it')
+    expect(update.asks).toBe(true)
+  })
+})

@@ -7,13 +7,14 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 /**
- * @param {{ version?: string, addresses?: Record<string, string>, namespaces?: string[], title?: string }} [options]
+ * @param {{ version?: string, addresses?: Record<string, string>, namespaces?: string[], title?: string, writtenAs?: import('../../../../src/contracts/index.js').NameForm[] }} [options]
  *   `addresses`: the table, by full name (`www.example-web2.test`), each the address of the server that answers for it;
  *   `namespaces`: what the declaration claims, `*` unless a spec says otherwise;
- *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart
+ *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
+ *   `writtenAs`: how people write its names when they are not hosts; left out, the declaration says nothing of it
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function web2ResolverFiles ({ version = '1.0.0', addresses = {}, namespaces = ['*'], title = 'Web2 names' } = {}) {
+export function web2ResolverFiles ({ version = '1.0.0', addresses = {}, namespaces = ['*'], title = 'Web2 names', writtenAs } = {}) {
   const files = siteFiles(ROOT)
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
@@ -27,7 +28,7 @@ export function web2ResolverFiles ({ version = '1.0.0', addresses = {}, namespac
       entry: 'index.html',
       assets,
       capabilities: {},
-      integrations: [{ type: 'name-resolution', id: 'web2names', name: title, namespaces, codes: ['NAMES_0_3'], entry: 'index.html' }]
+      integrations: [{ type: 'name-resolution', id: 'web2names', name: title, namespaces, codes: ['NAMES_0_3'], entry: 'index.html', ...(writtenAs === undefined ? {} : { writtenAs }) }]
     })
   }
 }

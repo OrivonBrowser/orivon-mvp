@@ -12,9 +12,10 @@ import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom, newCalls } from '../../loader/update-route.js'
 import type { IntegrationWidening, LoadingChange } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, nameResolutionRow } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
 import { browserCallsGrew } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID } from './gateway-words.js'
+import { newFormsFact, resolverRow } from './name-form-words.js'
 import type { UnreadHold } from './entry-codec.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
@@ -152,6 +153,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
     ...(newCalls(installed, next) ? [NEW_CALLS_FACT] : []),
+    ...(widening.writtenAs === undefined ? [] : [newFormsFact(widening.writtenAs)]),
     ...(widening.loading ?? []).map((change) => LOADING_WORDS[change]),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),
@@ -179,13 +181,13 @@ export const holdsKeys = (declaration: Integration): boolean => (NETWORK_FREE_TY
 
 /** Whether the offered declaration's own row now says more than the accepted one's did: a resolver's codes add to its words, and a link scheme that opens payments is another row. */
 function ownRowGrew (installed: Integration, next: Integration): boolean {
-  if (installed.type === 'name-resolution' && next.type === 'name-resolution') return nameResolutionRow(installed.codes).words !== nameResolutionRow(next.codes).words
+  if (installed.type === 'name-resolution' && next.type === 'name-resolution') return resolverRow(installed).words !== resolverRow(next).words
   return installed.type === 'link-scheme' && next.type === 'link-scheme' && next.opens === 'payment' && installed.opens !== 'payment'
 }
 
 /** Whether a row of the offered declaration asks about something the update widened: a capability kind, the hosts a name resolver newly lists or the contract calls it newly reads, or what its own row now says. */
 function widenedRow (grant: PlannedGrant, widening: IntegrationWidening, installed: Integration, next: Integration): boolean {
-  return (grant.id === next.type && ownRowGrew(installed, next)) || (grant.id === NAME_CALLS_GRANT_ID && newCalls(installed, next)) || (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
+  return (grant.id === next.type && (ownRowGrew(installed, next) || (widening.writtenAs ?? []).length > 0)) || (grant.id === NAME_CALLS_GRANT_ID && newCalls(installed, next)) || (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
 }
 
 /** What an update is planned against: the registry, with the records, when they are held, that say what each integration was allowed. */

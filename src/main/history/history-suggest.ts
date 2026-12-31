@@ -1,7 +1,7 @@
 // What the address bar offers from history while someone types, and the count of addresses typed in full.
 // Both read and write the store's own `pages` table, which the caller has brought up to date first.
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { likePattern } from './history-list.js'
+import { LIKE_CONDITION, searchPatterns } from './history-list.js'
 import type { HistorySuggestion } from './history-store.js'
 
 /** More words than this are not looked for: each is one more condition on every row. */
@@ -21,10 +21,9 @@ function statementFor (db: DatabaseSync, terms: number): StatementSync {
   }
   let statement = byTerms.get(terms)
   if (statement === undefined) {
-    const condition = "(url LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\')"
     statement = db.prepare(`
       SELECT url, title, visit_count, typed_count, last_visit FROM pages
-      WHERE ${Array.from({ length: terms }, () => condition).join(' AND ')}
+      WHERE ${Array.from({ length: terms }, () => LIKE_CONDITION).join(' AND ')}
       ORDER BY typed_count DESC, visit_count DESC, last_visit DESC LIMIT ?
     `)
     byTerms.set(terms, statement)
@@ -36,7 +35,7 @@ function statementFor (db: DatabaseSync, terms: number): StatementSync {
 export function suggestPages (db: DatabaseSync, text: string, limit: number): HistorySuggestion[] {
   const terms = text.trim().split(/\s+/).filter((term) => term !== '').slice(0, MAX_TERMS).map((term) => term.slice(0, MAX_TERM_LENGTH))
   if (terms.length === 0 || limit < 1) return []
-  const patterns = terms.flatMap((term) => { const pattern = likePattern(term); return [pattern, pattern] })
+  const patterns = terms.flatMap(searchPatterns)
   const rows = statementFor(db, terms.length).all(...patterns, Math.trunc(limit)) as unknown as Row[]
   return rows.map((row) => ({
     url: row.url, title: row.title, visitCount: row.visit_count, typedCount: row.typed_count, lastVisit: row.last_visit

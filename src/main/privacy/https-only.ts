@@ -2,6 +2,7 @@
 // upgraded to HTTPS, and which is left alone because HTTPS could never work
 // there or is already answered some other way. Pure: no `electron` import.
 import { ADDRESSES } from '../../protocols/address.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import { HOME_NETWORK_SUFFIXES } from '../../protocols/reserved-names.js'
 
 /** Name endings no public certificate can cover: a network's own names, the reserved ones and those routers and
@@ -51,7 +52,7 @@ export function isLocalOrPrivateHost (hostname: string): boolean {
  * The `https:` address for an `http:` one, or null when it stays as it is: not
  * an `http:` address, a local or private host, a name under a domain found for a proxy (`isFoundHost`: the proxy that resolves it carries the
  * connection, and such a site seldom holds a public certificate), a name the launch maps to the
- * verifier (not a name a resolver is put above the engine for since: a site there is upgraded, as the front answers its plain http with a refusal or over an address), or a host `exempt` names (the person's own "continue" answers and
+ * verifier (not a name a resolver is put above the engine for since: a site there is upgraded, as the front answers its plain http with a refusal or over an address; a name written with a sign is not among them, since it opens over plain http), or a host `exempt` names (the person's own "continue" answers and
  * this run's developer names). An explicit port is kept: port 443 is usually a
  * different service from the one the address names, so a port that speaks no
  * TLS ends in the warning sheet rather than loading in plain text unasked.
@@ -65,7 +66,7 @@ export function upgradeTarget (url: string, exempt: (host: string) => boolean, i
   }
   if (parsed.protocol !== 'http:') return null
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-  if (host === '' || isLocalOrPrivateHost(host) || ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
+  if (host === '' || isLocalOrPrivateHost(host) || (ADDRESSES.namesOfTheVerifier(host) && !NAME_FORMS.holds(host)) || exempt(host)) return null
   if (isFoundHost(host)) return null
   parsed.protocol = 'https:'
   return parsed.href

@@ -1,10 +1,12 @@
 // What the History page may ask of the history: read a page of it, forget
 // pages, a range of time or all of it, and act on rows by id. The requests are
 // data from a document, so every field is checked here.
+import { shownField } from '../browsing/written-address.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { handleHistoryAction } from './history-actions.js'
 import type { HistoryActionDeps } from './history-actions.js'
 import { MAX_IDS } from './history-ids.js'
+import type { HistoryEntry } from './history-store.js'
 import { packEntries } from './history-pack.js'
 import type { HistoryService } from './history-service.js'
 import type { HistoryOrder } from './history-store.js'
@@ -33,6 +35,8 @@ interface HistoryRequest {
 }
 
 const MAX_SEARCH_LENGTH = 200
+/** The page holds no table of the forms, so a written name is sent beside its URL. */
+const shownRow = (entry: HistoryEntry): HistoryEntry => ({ ...entry, ...shownField(entry.url) })
 const ORDERS: readonly HistoryOrder[] = ['recent', 'visits', 'title']
 
 function cursorFrom (value: unknown): { lastVisit: number, id: number } | undefined {
@@ -61,9 +65,9 @@ export function historyDomain (history: HistoryService, actions?: HistoryActionD
           // Most visited and by title have no cursor: the page pages through them by offset.
           if (order !== undefined && order !== 'recent') {
             const offset = Number.isFinite(request.offset) ? Math.trunc(request.offset as number) : undefined
-            return { ...packEntries(history.listOrdered({ ...query, order, ...(offset === undefined ? {} : { offset }) })), status: history.status(), badges: badges() }
+            return { ...packEntries(history.listOrdered({ ...query, order, ...(offset === undefined ? {} : { offset }) }).map(shownRow)), status: history.status(), badges: badges() }
           }
-          return { ...packEntries(history.list({ ...query, ...(after === undefined ? {} : { after }) })), status: history.status(), badges: badges() }
+          return { ...packEntries(history.list({ ...query, ...(after === undefined ? {} : { after }) }).map(shownRow)), status: history.status(), badges: badges() }
         }
         case 'remove':
           if (Number.isInteger(request.id)) history.remove(request.id as number)

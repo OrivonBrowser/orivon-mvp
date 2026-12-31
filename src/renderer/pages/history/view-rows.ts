@@ -29,7 +29,8 @@ export interface RowView {
   readonly badges?: HistoryBadges
 }
 
-const titleOf = (entry: HistoryEntry): string => entry.title === '' ? entry.url : entry.title
+const addressOf = (entry: HistoryEntry): string => entry.shown ?? entry.url
+const titleOf = (entry: HistoryEntry): string => entry.title === '' ? addressOf(entry) : entry.title
 
 export function visitsLabel (count: number): string {
   return `${count.toLocaleString()} ${count === 1 ? 'visit' : 'visits'}`
@@ -55,7 +56,7 @@ export function renderRow (entry: HistoryEntry, view: RowView, actions: RowActio
 
   const target = h('a', { className: 'target', href: entry.url, tabIndex: -1, rel: 'noopener' },
     h('span', { className: 'title', textContent: title }),
-    h('span', { className: 'url', textContent: entry.url }))
+    h('span', { className: 'url', textContent: addressOf(entry) }))
   target.addEventListener('click', (event) => {
     event.preventDefault()
     actions.open(entry, event.shiftKey ? 'window' : event.ctrlKey || event.metaKey ? 'background' : 'tab')

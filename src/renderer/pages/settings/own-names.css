@@ -1,0 +1,8 @@
+/* What the list of ways of writing addresses adds to the shared list (controls/saved-list.css). */
+
+.own-name-actions { grid-template-columns: 28px 28px; }
+.own-name-kind-actions { justify-items: end; }
+.own-names-heading { margin: 0; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; }
+.own-name-example { margin: 0; color: var(--wink-dim); font-size: 12.5px; }
+.own-names-empty { margin: 0; }
+.own-names-heading[hidden], .own-names-empty[hidden] { display: none; }

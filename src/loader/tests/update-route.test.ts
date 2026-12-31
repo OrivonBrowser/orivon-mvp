@@ -341,6 +341,31 @@ describe('integrationWideningFrom: capabilities and gateways', () => {
   })
 })
 
+describe('integrationWideningFrom: the way a name resolver says its names are written', () => {
+  type Form = { namespace: string, sign: string, places: string[] }
+  const resolver = (writtenAs: Form[] | undefined): Integration => ({ type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.test', '.other'], entry: 'r.html', ...(writtenAs === undefined ? {} : { writtenAs }) }) as Integration
+  const form: Form = { namespace: '.test', sign: '@', places: ['between', 'before'] }
+
+  it('lists what an added form looks like', () => {
+    expect(integrationWideningFrom(resolver(undefined), resolver([form]))).toEqual({ id: 'names', writtenAs: ['name@place', '@place'] })
+  })
+
+  it.each([
+    ['another sign', { ...form, sign: '!' }, ['name!place', '!place']],
+    ['another namespace', { ...form, namespace: '.other' }, ['name@place', '@place']],
+    ['a place more', { ...form, places: ['between', 'before'] }, undefined],
+    ['the same places in another order', { ...form, places: ['before', 'between'] }, undefined],
+    ['a place less', { ...form, places: ['between'] }, ['name@place']],
+    ['another place', { ...form, places: ['between', 'after'] }, ['name@place', 'place@']]
+  ])('judges %s', (_name, next, written) => {
+    expect(integrationWideningFrom(resolver([form]), resolver([next]))).toEqual(written === undefined ? null : { id: 'names', writtenAs: written })
+  })
+
+  it('asks nothing when the forms are taken away', () => {
+    expect(integrationWideningFrom(resolver([form]), resolver(undefined))).toBeNull()
+  })
+})
+
 describe('an Address list and the way it runs', () => {
   const page: Integration = { type: 'address-list', id: 'mine', name: 'Mine', entry: 'list.html', codes: ['ETH_0_1'] }
   const data: Integration = { type: 'address-list', id: 'mine', name: 'Mine', hosting: 'data', codes: ['ETH_0_1'], paths: [{ code: 'ETH_0_1', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }] }

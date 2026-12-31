@@ -3,6 +3,7 @@ import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { HOME_NETWORK_SUFFIXES } from '../../../protocols/reserved-names.js'
 import { isLocalOrPrivateHost, upgradeTarget } from '../https-only.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { NAME_FORMS } from '../../../protocols/name-forms.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -120,5 +121,15 @@ describe('isLocalOrPrivateHost', () => {
 
   it('is not fooled by a number that is not an address', () => {
     expect(isLocalOrPrivateHost('10.0.0.256')).toBe(false)
+  })
+})
+
+describe('the host of a written name', () => {
+  beforeEach(() => { routeDomains('ox'); NAME_FORMS.set([{ namespace: '.ox', sign: '@', places: ['between'], row: 'r', by: 'b' }]) })
+  afterEach(() => { NAME_FORMS.set([]) })
+
+  it('is upgraded like any site, unlike the other names of the verifier', () => {
+    expect(upgradeTarget('http://alice--place.ox/x', none)).toBe('https://alice--place.ox/x')
+    expect(upgradeTarget('http://other.ox/x', none)).toBeNull()
   })
 })

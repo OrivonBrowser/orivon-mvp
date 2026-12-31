@@ -9,7 +9,7 @@ import { LOCAL_NETWORK_TOP_LEVELS } from '../reserved-names.js'
 import type { Protocol } from '../protocol.js'
 import type { StepReport } from '../resolution/progress.js'
 import type { NameResolver, Namespace, ResolveOptions } from '../resolution/providers.js'
-import { ResolutionError, mostSpecificFailure } from '../resolution/records.js'
+import { AtServerAddress, ResolutionError, mostSpecificFailure } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
 import { spellHost } from './host-spelling.js'
@@ -318,7 +318,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
           case 'stop': throw end.error
           // A mount is a request that already reached this host, which the engine cannot serve: what the rows above it found is all there is to say.
           case 'engine': throw new ResolutionError('not-found', `${name} is not one a name resolver serves: the rows above the browser's own networking found nothing for it`)
-          case 'addresses': throw new ResolutionError('unavailable', `${name} is at the address of a server, which Orivon does not serve pages from`)
+          case 'addresses': throw new AtServerAddress(name)
         }
       }
     }

@@ -5,9 +5,9 @@ import { CHROME_ACTIONS, runChromeAction } from '../chrome-actions.js'
 import type { ChromeActionContext } from '../chrome-actions.js'
 import { MAX_PASTED_LENGTH } from '../paste-and-go.js'
 
-function context (copyAddress: ChromeActionContext['copyAddress']): { ctx: ChromeActionContext, toasts: () => string[] } {
+function context (copyAddress: ChromeActionContext['copyAddress'], tabs: Array<{ id: string, url: string, displayUrl: string, written?: object }> = []): { ctx: ChromeActionContext, toasts: () => string[] } {
   const show = vi.fn()
-  const ctx = { window: { overlays: { show } } as never, services: {} as never, copyAddress }
+  const ctx = { window: { overlays: { show }, tabs: { getState: () => ({ tabs, activeTabId: 't' }) } } as never, services: {} as never, copyAddress }
   return { ctx, toasts: () => show.mock.calls.map((call) => (call[2] as { code: string }).code) }
 }
 
@@ -22,6 +22,13 @@ describe('the address.copy chrome action', () => {
     expect(await runChromeAction('address.copy', { text: 'ipfs://explore.orivonstack.eth' }, ctx)).toBe(true)
     expect(copyAddress).toHaveBeenCalledExactlyOnceWith('ipfs://explore.orivonstack.eth')
     expect(toasts()).toEqual([])
+  })
+
+  it('copies the URL for the written name a tab shows, since the name typed again only searches', async () => {
+    const copyAddress = vi.fn(async () => {})
+    const { ctx } = context(copyAddress, [{ id: 't', url: 'http://alice--place.example/x', displayUrl: 'alice@place/x', written: { before: '', name: 'alice@place' } }])
+    await runChromeAction('address.copy', { text: 'alice@place/x' }, ctx)
+    expect(copyAddress).toHaveBeenCalledExactlyOnceWith('http://alice--place.example/x')
   })
 
   it('answers only once the write is done', async () => {
