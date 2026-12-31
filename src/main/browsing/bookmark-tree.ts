@@ -226,11 +226,11 @@ export function searchUrls (tree: BookmarkTree, text: string, limit: number): Bo
   const needle = text.trim().toLowerCase()
   if (needle === '' || limit <= 0) return []
   // What the address of a name written with a sign holds for the same text.
-  const stored = NAME_FORMS.storedStart(needle) ?? needle
+  const stored = NAME_FORMS.storedParts(needle)
   const out: BookmarkNode[] = []
   for (const node of flattenUrls(tree)) {
     const url = (node.url ?? '').toLowerCase()
-    if (node.title.toLowerCase().includes(needle) || url.includes(needle) || url.includes(stored)) {
+    if (node.title.toLowerCase().includes(needle) || url.includes(needle) || stored.some((part) => url.includes(part))) {
       out.push(node)
       if (out.length >= limit) break
     }

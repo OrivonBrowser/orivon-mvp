@@ -11,7 +11,7 @@ import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { yesReasonOf } from './row-says.js'
-import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, sourceOffered } from './resolution/records.js'
+import { AtServerAddress, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
 import { attemptOf, exhausted } from './resolution/attempts.js'
@@ -303,6 +303,11 @@ export class ProtocolRegistry {
         step?.failed('no usable record')
       } catch (error) {
         const attempt = attemptOf(resolver.id, error)
+        // An answer, not a failure to find one: no other resolver is asked, and who serves the request is told which it is.
+        if (error instanceof AtServerAddress) {
+          step?.failed(attempt.message)
+          throw error
+        }
         attempts.push(attempt)
         if (attempt.failure === 'not-found') foundNothing.push(titleOf(resolver))
         step?.failed(attempt.message)

@@ -201,7 +201,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         return refuse(502, NAME_NOT_REACHED, 'abandoned')
       }
       // A request stamped for the verifier must not be carried to another server: the connection fails once, and the next one is stamped under the new answer.
-      const moved = standing === 'content' && how !== 'content'
+      // Only https requests are stamped, so the plain request of a name written with a sign carries nothing and goes on.
+      const moved = standing === 'content' && how !== 'content' && !plainWritten
       if (moved) socket.destroy()
       connections.opened(host, route.tunnel, how, socket)
       shared.router.record(host, how, route.tunnel, ...(provedBy === undefined ? [] : [provedBy]))
@@ -228,6 +229,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       case 'stop':
         return await viaVerifier()
       case 'address': {
+        // The server of such a name is asked over plain http alone: the verifier sends its https request there, so a tab left at https by an earlier answer comes back.
+        if (carriedPort === 443 && NAME_FORMS.holds(host)) return await viaVerifier()
         const usable = outcome.addresses.filter(mayDial).slice(0, MAX_ADDRESSES_TRIED)
         if (usable.length === 0) return refuse(403, NAME_NO_PUBLIC_ADDRESS, 'no-public-address')
         // The road to a written name's server asks about the address alone, with no path, as the question for a connection does.

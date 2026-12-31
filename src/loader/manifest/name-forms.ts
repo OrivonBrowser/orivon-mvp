@@ -43,7 +43,7 @@ export function readNameForms (raw: Fields, path: string, namespaces: readonly s
     if (taken.has(namespace)) reject(`${path}.writtenAs lists ${namespace} twice: one form for each namespace`)
     taken.add(namespace)
     const sign = present(declared, 'sign')
-    if (typeof sign !== 'string' || !isNameSign(sign)) reject(`${at}.sign must be 1 to 4 characters, none a letter, a digit, a space, an invisible character or one of . - / \\ ? % : (and the same after Unicode NFKC folding), got ${describeValue(sign)}`)
+    if (typeof sign !== 'string' || !isNameSign(sign)) reject(`${at}.sign must be 1 to 4 characters, each one of ! $ & * + < = > @ ^ ~, a currency sign or an emoji: any other may be taken for a part of an address or of a word, got ${describeValue(sign)}`)
     return { namespace, sign, places: readPlaces(declared, at) }
   })
 }

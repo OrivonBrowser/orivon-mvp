@@ -8,8 +8,8 @@ import { parseOmniboxInput } from './omnibox.js'
 import type { OmniboxResult } from './omnibox.js'
 
 /**
- * The one case where Enter opens a name written with a sign instead of searching: the tab already shows a page of that name, written as the bar shows it. The path is the typed one, the
- * scheme the page's. Undefined for any other text or page.
+ * The one case where Enter opens a name written with a sign instead of searching: the tab already shows a page of that name, written as the bar shows it. The path is the typed one, and it
+ * opens over http as every such name does, even from its https page: a name that had no answer a moment ago may be at a server now. Undefined for any other text or page.
  */
 export function shownNameUrl (raw: string, page: string | undefined): string | undefined {
   if (page === undefined || !URL.canParse(page)) return undefined
@@ -18,7 +18,7 @@ export function shownNameUrl (raw: string, page: string | undefined): string | u
   const shown = NAME_FORMS.writtenOf(hostname)
   if (shown === undefined) return undefined
   const found = NAME_FORMS.read(raw).find((reading) => reading.host === hostname && reading.before + reading.name === shown.before + shown.name)
-  return found === undefined ? undefined : new URL(`${protocol}//${found.host}${found.rest === '' ? '/' : found.rest}`).href
+  return found === undefined ? undefined : new URL(`http://${found.host}${found.rest === '' ? '/' : found.rest}`).href
 }
 
 /**

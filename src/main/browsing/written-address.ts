@@ -7,7 +7,7 @@ import type { WrittenName } from '../../protocols/name-forms.js'
 
 /** `url` as it is written, path and query included; undefined for any other address. */
 export function writtenAddress (url: string): string | undefined {
-  if (!URL.canParse(url)) return undefined
+  if (!NAME_FORMS.mayShow(url) || !URL.canParse(url)) return undefined
   const { protocol, port, hostname } = new URL(url)
   const named = (protocol === 'http:' || protocol === 'https:') && port === '' && NAME_FORMS.writtenOf(hostname) !== undefined
   return named ? ADDRESSES.displayUrl(url) : undefined

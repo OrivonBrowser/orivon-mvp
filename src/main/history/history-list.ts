@@ -4,7 +4,7 @@
 // index and can stop at one page rather than gathering every match first. LIKE is the one definition of
 // "matches"; MATCH only narrows the candidates, so either path returns the same rows.
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
-import { NAME_FORMS } from '../../protocols/name-forms.js'
+import { MAX_STORED_PARTS, NAME_FORMS } from '../../protocols/name-forms.js'
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from './history-store.js'
 import type { HistoryEntry, HistoryQuery } from './history-store.js'
 
@@ -29,16 +29,22 @@ const ftsPhrase = (text: string): string => `"${text.replace(/"/g, '""')}"`
 export const LIST_COLUMNS = 'id, url, title, last_visit, visit_count'
 const LIST_ORDER = 'ORDER BY last_visit DESC, id DESC LIMIT ?'
 const AFTER_CONDITION = '(last_visit < ? OR (last_visit = ? AND id < ?))'
-export const LIKE_CONDITION = "(title LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')"
+/** `field` holds the text bound to it, and nothing when that is null. */
+const holds = (field: string): string => `${field} LIKE ? ESCAPE '\\'`
+/** The title or the address holds the text, or the address holds one of the parts a name written with a sign is stored as (`searchPatterns`). */
+const likeCondition = (table: string): string => `(${[`${table}title`, `${table}url`, ...Array.from({ length: MAX_STORED_PARTS }, () => `${table}url`)].map(holds).join(' OR ')})`
+export const LIKE_CONDITION = likeCondition('')
 /** Same as `LIKE_CONDITION`, aliased for the FTS join: MATCH only narrows candidates fast (and folds case
  * for Unicode, where LIKE folds only ASCII), so LIKE stays the one definition of "matches" either way. */
-const LIKE_CONDITION_P = "(p.title LIKE ? ESCAPE '\\' OR p.url LIKE ? ESCAPE '\\' OR p.url LIKE ? ESCAPE '\\')"
+const LIKE_CONDITION_P = likeCondition('p.')
 
-/** What `LIKE_CONDITION` binds for `text`: the title and the address hold it, or the address holds what a name written with a sign is stored as (`alice--pl` for `alice@pl`). */
-export function searchPatterns (text: string): [string, string, string] {
+export type SearchPatterns = ReadonlyArray<string | null>
+
+/** What `LIKE_CONDITION` binds for `text`: the text itself for the title and the address, then the parts of a stored name (`alice--pl` for `alice@pl`), null where there is none, which costs a row nothing. */
+export function searchPatterns (text: string): SearchPatterns {
   const pattern = likePattern(text)
-  const stored = NAME_FORMS.storedStart(text)
-  return [pattern, pattern, stored === undefined ? pattern : likePattern(stored)]
+  const stored = NAME_FORMS.storedParts(text)
+  return [pattern, pattern, ...Array.from({ length: MAX_STORED_PARTS }, (_, index) => stored[index] === undefined ? null : likePattern(stored[index]))]
 }
 
 /** One statement per WHERE shape `list` can need: with or without `after`, and none/LIKE/FTS for `search`;
@@ -85,7 +91,7 @@ export function listPages (statements: ListStatements, densityLimit: number, que
   // Basic Multilingual Plane (a surrogate pair, such as most emoji, counts as two).
   const patterns = searchPatterns(search)
   // The index holds addresses as stored, so a search that also means a stored name reads the rows themselves.
-  if ([...search].length >= FTS_MIN_SEARCH_LENGTH && NAME_FORMS.storedStart(search) === undefined) {
+  if ([...search].length >= FTS_MIN_SEARCH_LENGTH && NAME_FORMS.storedParts(search).length === 0) {
     const term = ftsPhrase(search)
     rows = isDense(statements, densityLimit, term) ? queryLike(statements, patterns, after, limit) : queryFts(statements, term, patterns, after, limit)
   } else if (search !== '') {
@@ -105,7 +111,7 @@ function isDense (statements: ListStatements, densityLimit: number, term: string
   return (statements.densityProbe.get(term) as { n: number }).n >= densityLimit
 }
 
-function queryLike (statements: ListStatements, patterns: readonly string[], after: HistoryQuery['after'], limit: number): Row[] {
+function queryLike (statements: ListStatements, patterns: SearchPatterns, after: HistoryQuery['after'], limit: number): Row[] {
   return (after === undefined
     ? statements.like.all(...patterns, limit)
     : statements.likeAfter.all(after.lastVisit, after.lastVisit, after.id, ...patterns, limit)) as unknown as Row[]
@@ -113,7 +119,7 @@ function queryLike (statements: ListStatements, patterns: readonly string[], aft
 
 /** `patterns` are bound after the MATCH term: MATCH narrows fast, LIKE (ASCII-only case fold) is the actual
  * definition of "matches" it must also satisfy, so a search agrees with `queryLike` however dense it is. */
-function queryFts (statements: ListStatements, term: string, patterns: readonly string[], after: HistoryQuery['after'], limit: number): Row[] {
+function queryFts (statements: ListStatements, term: string, patterns: SearchPatterns, after: HistoryQuery['after'], limit: number): Row[] {
   return (after === undefined
     ? statements.fts.all(term, ...patterns, limit)
     : statements.ftsAfter.all(after.lastVisit, after.lastVisit, after.id, term, ...patterns, limit)) as unknown as Row[]

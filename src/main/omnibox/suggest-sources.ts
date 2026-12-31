@@ -46,29 +46,31 @@ export interface SuggestContext {
 export type SuggestSource = (text: string, ctx: SuggestContext) => SuggestionRow[]
 export type LateSource = (text: string, ctx: SuggestContext, signal: AbortSignal) => Promise<SuggestionRow[]>
 
-function rowFor (
-  kind: 'history' | 'bookmark' | 'tab', text: string, page: { url: string, title: string, favicon: string | null }, score: number
-): SuggestionRow {
-  const address = writtenAddress(page.url) ?? stripAddress(page.url)
-  const title = page.title === '' ? address : page.title
-  return { kind, title, address, url: page.url, favicon: page.favicon, match: matchRanges(text, title), addressMatch: matchRanges(text, address), score }
+/** A kept page as a row reads it: `written` when its address is one of a name written with a sign, found once for the page, since every bookmark is read at every key. */
+interface KeptPage { readonly url: string, readonly title: string, readonly favicon: string | null, readonly address: string, readonly written: boolean }
+
+function keptPage (page: { url: string, title: string, favicon: string | null }): KeptPage {
+  const written = writtenAddress(page.url)
+  return { url: page.url, title: page.title, favicon: page.favicon, address: written ?? stripAddress(page.url), written: written !== undefined }
+}
+
+function rowFor (kind: 'history' | 'bookmark' | 'tab', text: string, { url, title: named, favicon, address }: KeptPage, score: number): SuggestionRow {
+  const title = named === '' ? address : named
+  return { kind, title, address, url, favicon, match: matchRanges(text, title), addressMatch: matchRanges(text, address), score }
 }
 
 /** `matchTier` for a kept page, against what its row shows and, for a name written with a sign, against its URL too: either may be what is typed. */
-function pageTier (text: string, title: string, url: string): number {
-  const written = writtenAddress(url)
-  return Math.max(matchTier(text, title, stripAddress(url)), written === undefined ? 0 : matchTier(text, title, written))
-}
-
-/** A page under a name written with a sign never finishes the text: Enter must not open a name because it was once visited. */
-const mayFinish = (url: string): boolean => writtenAddress(url) === undefined
+const pageTier = (text: string, { title, url, address, written }: KeptPage): number =>
+  Math.max(matchTier(text, title, address), written ? matchTier(text, title, stripAddress(url)) : 0)
 
 const bookmarks: SuggestSource = (text, ctx) => {
   const rows: SuggestionRow[] = []
   for (const bookmark of ctx.bookmarks()) {
-    const tier = pageTier(text, bookmark.title, bookmark.url)
+    const kept = keptPage(bookmark)
+    const tier = pageTier(text, kept)
     if (tier === 0) continue
-    rows.push({ ...rowFor('bookmark', text, bookmark, tier + BOOKMARK_BONUS), completable: mayFinish(bookmark.url) })
+    // A page under a name written with a sign never finishes the text: Enter must not open a name because it was once visited.
+    rows.push({ ...rowFor('bookmark', text, kept, tier + BOOKMARK_BONUS), completable: !kept.written })
   }
   return rows
 }
@@ -78,10 +80,11 @@ const history: SuggestSource = (text, ctx) => {
   const rows: SuggestionRow[] = []
   for (const page of ctx.history.suggest(text, HISTORY_CANDIDATES)) {
     // SQLite's LIKE folds only ASCII, so a row it returned may still not match the way the text is read here.
-    const tier = pageTier(text, page.title, page.url)
+    const kept = keptPage({ url: page.url, title: page.title, favicon: null })
+    const tier = pageTier(text, kept)
     if (tier === 0) continue
     const bonus = historyBonus({ visitCount: page.visitCount, typedCount: page.typedCount, lastVisit: page.lastVisit, now: ctx.now })
-    rows.push({ ...rowFor('history', text, { url: page.url, title: page.title, favicon: null }, tier + bonus), completable: isCompletablePage(page) && mayFinish(page.url) })
+    rows.push({ ...rowFor('history', text, kept, tier + bonus), completable: isCompletablePage(page) && !kept.written })
   }
   return rows
 }
@@ -94,10 +97,11 @@ const tabs: SuggestSource = (text, ctx) => {
     // bar with `ipfs://...`, not the https URL such a page is served from. A written name is only shown, so history
     // keeps its URL. Switching goes by the tab's id.
     const url = writtenAddress(tab.url) === undefined ? tab.displayUrl : tab.url
-    const tier = pageTier(text, tab.title, url)
+    const kept = keptPage({ url, title: tab.title, favicon: tab.favicon })
+    const tier = pageTier(text, kept)
     if (tier === 0) continue
     rows.push({
-      ...rowFor('tab', text, { url, title: tab.title, favicon: tab.favicon }, tier + TAB_BONUS),
+      ...rowFor('tab', text, kept, tier + TAB_BONUS),
       tabId: tab.id,
       meta: TAB_META
     })

@@ -34,11 +34,19 @@ const IDN = 'xn--'
 /** Put in front of a joined label whose first name is internationalised: a host label that starts `xn--` is read as Punycode, and refused. */
 const LEAD = 'x'
 const MAX_LABEL = 63
-const MAX_TEXT = 2048
+/** The most readings of one text a search of stored addresses is given (`storedParts`). */
+export const MAX_STORED_PARTS = 2
 
 const PLAIN_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-/** A sign's characters: none a letter, a digit, a space, an invisible or control character, or one an address uses. */
-const SIGN = /^[^\p{L}\p{N}\p{M}\p{Z}\p{C}.\-/\\?%:]{1,4}$/u
+/**
+ * A sign's characters: a list and not a rule of what is left out, since Unicode holds many characters drawn like the dot, the slash, the colon and the hyphen an address is read by. The emoji
+ * drawn as a small square and as a heavy minus are left out for that.
+ */
+const SIGN = /^(?:[!$&*+<=>@^~]|\p{Sc}|(?![\u25fd\u25fe\u2796])\p{Emoji_Presentation}){1,4}$/u
+/** What a label may hold as typed: a URL parser takes other text for the parts of an address. */
+const LABEL_TEXT = /^[\p{L}\p{N}\p{M}-]+$/u
+/** The mark that asks for the coloured drawing of the character before it, which a keyboard adds to some emoji. */
+const DRAWN_AS_EMOJI = /\ufe0f/g
 
 /** Whether `sign` may mark a name: 1 to 4 characters by the rule of `NameForm.sign`, and the same text after the folding typed text gets. */
 export const isNameSign = (sign: string): boolean => SIGN.test(sign) && sign.normalize('NFKC') === sign
@@ -57,7 +65,7 @@ function isNameLabel (label: string): boolean {
 
 /** `text` as a label of a host, internationalised text in Punycode; undefined when it is none. */
 function labelOf (text: string): string | undefined {
-  if (text === '' || text.length > MAX_LABEL) return undefined
+  if (text.length > MAX_LABEL || !LABEL_TEXT.test(text)) return undefined
   let label = text.toLowerCase()
   if (/[^\x21-\x7e]/.test(label)) {
     try {
@@ -124,12 +132,17 @@ function writtenIn (form: NameForm, host: string): WrittenName | undefined {
   return written !== undefined && readIn(form, written.before + written.name)?.host === lower ? written : undefined
 }
 
-/** `text` as the forms read it: the full-width spelling of a sign or a letter folded, no space around it. Undefined for a phrase, which holds a space, and for text too long to be a name. */
-function folded (text: string): string | undefined {
+/** `text` as the forms read it: the name, with the full-width spelling of a sign or a letter folded, and what follows it from the first `/`, `?` or `#`, as it was typed. Undefined for a phrase, which holds a space, and for text too long to be a name. */
+function nameAndRest (text: string): { readonly name: string, readonly rest: string } | undefined {
   const trimmed = text.trim()
-  if (trimmed === '' || trimmed.length > MAX_TEXT || /\s/.test(trimmed)) return undefined
-  return trimmed.normalize('NFKC')
+  const end = trimmed.search(/[/?#]/)
+  const name = end === -1 ? trimmed : trimmed.slice(0, end)
+  if (name === '' || name.length > MAX_DNS_NAME || /\s/.test(trimmed)) return undefined
+  return { name: name.normalize('NFKC').replace(DRAWN_AS_EMOJI, ''), rest: trimmed.slice(name.length) }
 }
+
+/** Whether a host can stand under `namespace`: a number for a top-level domain makes a URL parser read an address. */
+const isHostNamespace = (namespace: string): boolean => /^\.[a-z0-9-]+$/.test(namespace) && URL.canParse(`http://a${namespace}`) && new URL(`http://a${namespace}`).hostname === `a${namespace}`
 
 export class NameForms {
   #forms: readonly LiveNameForm[] = []
@@ -140,7 +153,7 @@ export class NameForms {
   set (forms: readonly LiveNameForm[]): void {
     const taken = new Set<string>()
     this.#forms = Object.freeze(forms.filter(({ namespace, sign, places }) => {
-      if (taken.has(namespace) || !/^\.[a-z0-9-]+$/.test(namespace) || !isNameSign(sign) || !areSignPlaces(places)) return false
+      if (taken.has(namespace) || !isHostNamespace(namespace) || !isNameSign(sign) || !areSignPlaces(places)) return false
       taken.add(namespace)
       return true
     }))
@@ -151,16 +164,13 @@ export class NameForms {
     return this.#forms
   }
 
-  /** `text` as a name of each form it fits, in the registry's order. A name ends at the first `/`, `?` or `#` after its sign. */
+  /** `text` as a name of each form it fits, in the registry's order. A name ends at the first `/`, `?` or `#`. */
   read (text: string): readonly NameReading[] {
-    const typed = folded(text)
+    const typed = this.#forms.length === 0 ? undefined : nameAndRest(text)
     if (typed === undefined) return []
     return this.#forms.flatMap((form) => {
-      const at = typed.indexOf(form.sign)
-      const end = at === -1 ? -1 : typed.slice(at + form.sign.length).search(/[/?#]/)
-      const cut = end === -1 ? typed.length : at + form.sign.length + end
-      const found = readIn(form, typed.slice(0, cut))
-      return found === undefined ? [] : [{ ...found, form, rest: typed.slice(cut) }]
+      const found = readIn(form, typed.name)
+      return found === undefined ? [] : [{ ...found, form, rest: typed.rest }]
     })
   }
 
@@ -198,18 +208,28 @@ export class NameForms {
     return undefined
   }
 
-  /** What an address stored for a name that starts as `text` holds, for a search of the history: `alice--bit` for `alice@bit`. Undefined when the text has no sign in force. */
-  storedStart (text: string): string | undefined {
-    const typed = folded(text)?.toLowerCase()
-    if (typed === undefined) return undefined
-    for (const { sign, places } of this.#shown) {
-      const at = typed.indexOf(sign)
-      if (at === -1) continue
-      const [left, right] = [typed.slice(0, at), typed.slice(at + sign.length)]
-      if (left !== '' && (right !== '' || !places.includes('after'))) return `${left}${JOINT}${right}`
-      if (left + right !== '') return left + right
-    }
-    return undefined
+  /** Whether `address` may hold a host `writtenOf` answers for: a test of its text alone, for a reader of many stored addresses. */
+  mayShow (address: string): boolean {
+    return this.#shown.some(({ namespace }) => address.includes(namespace))
+  }
+
+  /**
+   * What a stored address holds when it is shown with `text` in it, for a search of the history or the bookmarks: `alice--pl` for `alice@pl`, and for `@pl` the start of a host (`//pl`)
+   * or the end of a joined label (`--pl`), by where the sign may stand. Never a bare word, which other addresses hold too. None when the text has no sign in force.
+   */
+  storedParts (text: string): readonly string[] {
+    const typed = this.#shown.length === 0 ? undefined : nameAndRest(text)
+    if (typed === undefined) return []
+    const name = typed.name.toLowerCase()
+    return this.#shown.flatMap(({ sign, places }) => {
+      const at = name.indexOf(sign)
+      if (at === -1) return []
+      const [left, right] = [name.slice(0, at), name.slice(at + sign.length)]
+      const [between, alone] = [places.includes('between'), places.includes(left === '' ? 'before' : 'after')]
+      if (left !== '' && right !== '') return between ? [left + JOINT + right] : []
+      if (left === '' && right === '') return []
+      return [...(alone ? [`//${left}${right}`] : []), ...(between ? [left + JOINT + right] : [])]
+    }).map((part) => part + typed.rest).slice(0, MAX_STORED_PARTS)
   }
 }
 

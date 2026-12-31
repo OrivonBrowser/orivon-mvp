@@ -332,6 +332,13 @@ export class RecordsNotLoaded extends ResolutionError {
   }
 }
 
+/** The name is at the address of a server, which a front dials: there is nothing for the verifier to serve. A name written with a sign is asked for there over plain http. */
+export class AtServerAddress extends ResolutionError {
+  constructor (name: string) {
+    super('unavailable', `${name} is at the address of a server, which Orivon does not serve pages from`)
+  }
+}
+
 /** The scheme has no row that answers it in this window now, or had none by the time the call reached main, or the row of a record that names it has no integration on behind it: the page says no integration is on for it. */
 export class NoIntegrationNow extends ResolutionError {
   constructor (readonly scheme: string) {
