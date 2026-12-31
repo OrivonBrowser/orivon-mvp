@@ -17,7 +17,7 @@ function setup (gatewayTarget?: (url: string) => string | undefined): { navigate
   const openInternal = vi.fn()
   const viewSource = vi.fn(() => true)
   const env = {
-    record: () => ({ view: { webContents: { isDestroyed: () => false, loadURL } }, partition: undefined }),
+    record: () => ({ view: { webContents: { isDestroyed: () => false, loadURL, getURL: () => '' } }, partition: undefined }),
     liveWebContents: () => undefined,
     openInternal,
     viewSource,

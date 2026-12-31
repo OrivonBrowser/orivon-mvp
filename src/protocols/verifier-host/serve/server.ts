@@ -14,12 +14,13 @@ import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
-import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
+import { AtServerAddress, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange, ServedFrom } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import { integrationLabel } from '../../scheme-claims.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import type { ProtocolAddresses } from '../../address.js'
+import { NAME_FORMS } from '../../name-forms.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
@@ -448,7 +449,10 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     failed = true
     page?.failed(error instanceof Error ? error.message : 'the document could not be read')
     if (res.headersSent) cutOff(res)
-    else {
+    else if (error instanceof AtServerAddress && NAME_FORMS.holds(host) && (req.method === 'GET' || req.method === 'HEAD')) {
+      failed = false
+      res.writeHead(307, { location: `http://${host}${url.pathname}${url.search}`, 'cache-control': 'no-store', 'content-length': 0 }).end()
+    } else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
       sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, consentKey(partition, route), error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), loadedUnderWord === undefined ? undefined : { loadedUnder: loadedUnderWord }, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, route === 'direct' && routes.proxyAsks?.() === true)

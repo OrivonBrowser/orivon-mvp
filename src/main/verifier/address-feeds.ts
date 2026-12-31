@@ -11,6 +11,7 @@ import { onTunnelAnswered, onTunnelForgotten, tunnelsAnswered } from '../route/t
 import type { AnsweredRoute } from '../../protocols/verifier-host/protocol.js'
 import type { NamePaths, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from './name-paths.js'
+import { FED_NAME_FORMS } from './name-router-feed.js'
 import type { FoundSource } from './name-router-feed.js'
 import { createSchemeClaimFeed } from './scheme-claims.js'
 
@@ -32,13 +33,13 @@ export function followAddressFeeds (send: (message: ToHost) => void): AddressFee
   let record: FoundSource | undefined
   const heard = new Set<() => void>()
   const found: FoundSource = { list: () => record?.list() ?? [], onChange: (listener) => { heard.add(listener); return () => { heard.delete(listener) } } }
-  followNamePaths(NAME_ROUTER, send, found)
+  followNamePaths(NAME_ROUTER, send, found, FED_NAME_FORMS)
   onHostRoad((carried) => { send({ type: 'requests-carried', carried }) })
   onTunnelAnswered((route) => { send({ type: 'tunnel-answered', route }) })
   onTunnelForgotten((route) => { send({ type: 'tunnel-forgotten', route }) })
   return {
     protocolSchemes: () => schemes.entries(),
-    namePaths: () => namePathsOf(NAME_ROUTER, found),
+    namePaths: () => namePathsOf(NAME_ROUTER, found, FED_NAME_FORMS),
     requestsCarried: hostRoadCarried,
     tunnelsAnswered,
     followFound: (source = foundDomains()) => {

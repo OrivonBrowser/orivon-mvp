@@ -4,6 +4,7 @@ import { ADDRESSES } from '../../../protocols/address.js'
 import { claimPackageSchemes } from '../../verifier/tests/package-claims.js'
 import { NO_SEARCH_ENGINE, parseOmniboxInput, sanitizeDirectUrl } from '../omnibox.js'
 import { fillTemplate } from '../search-engines.js'
+import { NAME_FORMS } from '../../../protocols/name-forms.js'
 
 /** The search the caller hands in: an address that carries the query as a search box submits it. */
 const searchAt = (query: string): string => fillTemplate('https://search.test/?q=%s', query)
@@ -351,5 +352,23 @@ describe('an address in a scheme an integration claims', () => {
     ADDRESSES.claimSchemes([{ scheme: 'javascript', followsNames: false, by: { row: 'pjs', name: 'Script' } }, { scheme: 'https', followsNames: false, by: { row: 'phttps', name: 'Web' } }])
     expect(parseOmniboxInput('javascript:alert(1)')).toEqual({ kind: 'reject', reason: 'dangerous-scheme' })
     expect(parseOmniboxInput('https://example.com/')).toEqual({ kind: 'url', url: 'https://example.com/' })
+  })
+})
+
+describe('a typed host that stands for a written name', () => {
+  beforeEach(() => { NAME_FORMS.set([{ namespace: '.ox', sign: '@', places: ['between', 'before'], row: 'r', by: 'b' }]) })
+  afterEach(() => { NAME_FORMS.set([]) })
+
+  it.each(['alice--place.ox', 'ALICE--Place.ox/a?b', 'place.ox'])('opens %s over plain http', (typed) => {
+    expect(parseOmniboxInput(typed)).toMatchObject({ kind: 'url', url: expect.stringMatching(/^http:\/\//) })
+  })
+
+  it.each(['alice@place', '@place', 'alice@place/x'])('searches for %s, which holds a sign', (typed) => {
+    expect(parseOmniboxInput(typed, undefined, searchAt)).toEqual({ kind: 'search', url: searchAt(typed) })
+  })
+
+  it('leaves an address typed with https, and another host, as they were', () => {
+    expect(parseOmniboxInput('https://alice--place.ox')).toEqual({ kind: 'url', url: 'https://alice--place.ox/' })
+    expect(parseOmniboxInput('example.com')).toEqual({ kind: 'url', url: 'https://example.com/' })
   })
 })

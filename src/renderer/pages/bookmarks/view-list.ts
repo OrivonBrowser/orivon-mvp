@@ -44,12 +44,12 @@ export function rowIcon (row: Pick<Row, 'kind' | 'icon'>): HTMLElement {
 }
 
 /** What the row is called when it has no title of its own. */
-export const titleOf = (row: Pick<Row, 'title' | 'url'>): string => row.title === '' ? row.url ?? '' : row.title
+export const titleOf = (row: Pick<Row, 'title' | 'url' | 'shown'>): string => row.title === '' ? row.shown ?? row.url ?? '' : row.title
 
 export function renderRow (row: Row, view: ListView, actions: RowActions): HTMLElement {
   const title = titleOf(row)
   const chosen = view.selected.has(row.id)
-  const sub = row.kind === 'folder' ? itemsLabel(row.items ?? 0) : addressLabel(row.url ?? '')
+  const sub = row.kind === 'folder' ? itemsLabel(row.items ?? 0) : addressLabel(row.shown ?? row.url ?? '')
   const more = h('button', { className: 'btn icon more', type: 'button', tabIndex: -1 }, moreIcon())
   more.setAttribute('aria-label', `More actions for ${title}`)
   more.setAttribute('aria-haspopup', 'menu')
@@ -61,7 +61,7 @@ export function renderRow (row: Row, view: ListView, actions: RowActions): HTMLE
   const text = h('span', { className: 'bm-text' },
     h('span', { className: 'bm-line' },
       h('span', { className: 'bm-title', title }, ...marked(title, view.query)),
-      h('span', { className: row.kind === 'folder' ? 'bm-sub count' : 'bm-sub', title: row.url ?? '' }, ...(row.kind === 'folder' ? [sub] : marked(sub, view.query)))),
+      h('span', { className: row.kind === 'folder' ? 'bm-sub count' : 'bm-sub', title: row.shown ?? row.url ?? '' }, ...(row.kind === 'folder' ? [sub] : marked(sub, view.query)))),
     view.searching && row.path !== undefined ? h('span', { className: 'bm-path', textContent: `in ${row.path.join(' / ')}` }) : null)
   const el = h('div', { className: chosen ? 'bm-row selected' : 'bm-row', role: 'option', tabIndex: row.id === view.focusId ? 0 : -1 }, rowIcon(row), text, more)
   el.dataset['id'] = row.id

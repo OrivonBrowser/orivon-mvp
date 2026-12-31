@@ -16,6 +16,7 @@ function context (more: { history?: HistorySuggestion[], bookmarks?: Bookmark[],
     isPrivate: more.isPrivate ?? false,
     history: { suggest: vi.fn(() => more.history ?? []) },
     bookmarks: () => more.bookmarks ?? [],
+    nameOffers: () => [],
     tabs: () => more.tabs ?? []
   }
 }

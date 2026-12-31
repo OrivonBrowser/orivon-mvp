@@ -47,7 +47,8 @@ export function createAddressDisplay (): ChromeModule {
     const text = h('div', { className: 'address-popup-host' }, host)
     shown.replaceChildren(...[markFor(tab), text].filter((node): node is HTMLElement => node !== undefined))
     box.dataset['elided'] = 'true'
-    refit = () => { drawPageWindowAddress(text, pageWindowAddress(tab.displayUrl === '' ? 'about:blank' : tab.displayUrl), document.querySelector<HTMLElement>('#web3-mark')) }
+    const address = tab.written === undefined ? pageWindowAddress(tab.displayUrl === '' ? 'about:blank' : tab.displayUrl) : tab.written.before + tab.written.name
+    refit = () => { drawPageWindowAddress(text, address, document.querySelector<HTMLElement>('#web3-mark')) }
     refit()
   }
 
@@ -63,7 +64,7 @@ export function createAddressDisplay (): ChromeModule {
       display.replaceChildren()
       return
     }
-    const parts = formatAddress(tab.displayUrl, { full: state.showFullUrl === true })
+    const parts = formatAddress(tab.displayUrl, { full: state.showFullUrl === true, ...(tab.written === undefined ? {} : { written: tab.written }) })
     // What comes before the site's own name (a scheme, a subdomain) is shortened from its left, and what comes after from its
     // right, so the name itself is always in view.
     const nameAt = parts.findIndex((part) => part.fixed === true)

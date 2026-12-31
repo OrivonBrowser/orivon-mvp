@@ -5,6 +5,7 @@
 // every existing `from './tabs.js'` import keeps working unchanged.
 import type { BaseWindow, LoadURLOptions, View, WebContents, WebContentsView } from 'electron'
 import type { FrameState } from './split-controller.js'
+import type { WrittenName } from '../../protocols/name-forms.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { Connection } from '../browsing/connection.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
@@ -34,6 +35,8 @@ export interface TabState {
   url: string
   /** `url` as the address bar shows it: a protocol's address such as `ipfs://<cid>/` where `url` is the https URL serving it. */
   displayUrl: string
+  /** Set when `displayUrl` is a name written with a sign: the labels in front of the one at the sign, and the site's own name, for the bar to tone them. Absent otherwise. */
+  written?: WrittenName
   title: string
   canGoBack: boolean
   canGoForward: boolean

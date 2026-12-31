@@ -14,7 +14,7 @@ async function setup (tabAlive = true) {
   const viewSource = vi.fn(() => true)
   let alive = tabAlive
   const env = {
-    record: () => alive ? { view: { webContents: { isDestroyed: () => false, loadURL } }, partition: undefined } : undefined,
+    record: () => alive ? { view: { webContents: { isDestroyed: () => false, loadURL, getURL: () => '' } }, partition: undefined } : undefined,
     liveWebContents: () => undefined,
     openInternal,
     viewSource,

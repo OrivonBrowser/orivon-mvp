@@ -1,6 +1,7 @@
 // The shape of a view the panel draws and of the rows it hands the page. A view reads a store in main; the page
 // only ever sees rows and sends back the id of one, and a row's address is looked up from the store, never taken
 // from the page.
+import { writtenAddress } from '../browsing/written-address.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { WindowContext } from '../shell/window-context.js'
 
@@ -58,6 +59,8 @@ export interface PanelViewDef {
 
 /** The host of an address, for a row's second line; empty for an address that has none. */
 export function hostOf (url: string): string {
+  const written = writtenAddress(url)
+  if (written !== undefined) return written.split(/[/?#]/)[0] ?? written
   try {
     const parsed = new URL(url)
     return parsed.hostname === '' ? parsed.protocol.replace(/:$/, '') : parsed.hostname

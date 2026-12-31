@@ -1,5 +1,6 @@
 // What tab search lists, as plain rows the page can filter and draw. Pure: main sends them in the order an
 // empty query shows, and the page ranks and highlights them.
+import { writtenAddress } from '../browsing/written-address.js'
 import type { ClosedEntry } from '../session-restore/closed-stack.js'
 import type { TabState } from '../shell/tab-types.js'
 
@@ -101,7 +102,7 @@ function tabRows (input: SearchInput): SearchTabRow[] {
 
 function closedRow (entry: ClosedEntry): SearchClosedRow {
   if (entry.kind === 'tab') {
-    return { kind: 'closed', entryId: entry.id, title: oneLine(entry.tab.title || entry.tab.url), host: displayHost(entry.tab.url), at: entry.at, count: 1, window: false }
+    return { kind: 'closed', entryId: entry.id, title: oneLine(entry.tab.title || entry.tab.url), host: displayHost(writtenAddress(entry.tab.url) ?? entry.tab.url), at: entry.at, count: 1, window: false }
   }
   const [first] = entry.window.tabs
   const others = entry.window.tabs.length - 1
@@ -110,7 +111,7 @@ function closedRow (entry: ClosedEntry): SearchClosedRow {
     kind: 'closed',
     entryId: entry.id,
     title: others > 0 ? `${name} and ${String(others)} more` : name,
-    host: first === undefined ? '' : displayHost(first.url),
+    host: first === undefined ? '' : displayHost(writtenAddress(first.url) ?? first.url),
     at: entry.at,
     count: entry.window.tabs.length,
     window: true

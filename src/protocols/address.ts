@@ -15,6 +15,8 @@ import { acceptedClaims, integrationLabel } from './scheme-claims.js'
 import type { SchemeClaim } from './scheme-claims.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
+import { NAME_FORMS } from './name-forms.js'
+import type { NameForms } from './name-forms.js'
 import { NAME_ROUTER } from './name-router.js'
 import type { NameDecision, NameRouter } from './name-router.js'
 
@@ -46,7 +48,7 @@ const ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}
 export const MAX_QUALIFIER_DIGITS = 10
 const QUALIFIED_ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
 const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#].*)?$/
-/** The start of address text a person reads that names its site: a scheme and its authority, or a bare name of at least two labels. */
+/** The start of address text a person reads that names its site: a scheme and its authority, or a bare name of at least two labels. A name written with a sign is read by its form. */
 const SHOWN_SITE = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/?#]+|[^\s/?#:.]+(?:\.[^\s/?#:.]+)+)/i
 
 /**
@@ -89,8 +91,12 @@ export class ProtocolAddresses {
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
-  /** The table that says which path a host takes, and what the front decided for it: the browser's name router unless a test brings its own. */
-  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'answeredByAThirdParty' | 'decidedAsContent'> = NAME_ROUTER) {
+  /** The table that says which path a host takes, and what the front decided for it, and the one of the names written with a sign: the browser's own unless a test brings its own. */
+  constructor (
+    protocols: readonly ProtocolDescriptor[],
+    private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'answeredByAThirdParty' | 'decidedAsContent'> = NAME_ROUTER,
+    private readonly forms: Pick<NameForms, 'writtenOf'> = NAME_FORMS
+  ) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
     this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
@@ -273,7 +279,8 @@ export class ProtocolAddresses {
   /**
    * The URL a person reads: `https://<label>.ipfs.orivon/x` is `ipfs://<name>/x`. A name under a top-level domain is shown by what was learned for it:
    * under the scheme of the source tried for its records, as its own URL when that source names none, and as `<name>/<path>` (`<name>` for a bare root)
-   * while no source was tried. Any other URL comes back unchanged.
+   * while no source was tried. A host that stands for a name written with a sign is shown as that name (`alice@place/x`), over http and https alike: text to read, never an
+   * address to keep, since typing it searches. Any other URL comes back unchanged.
    */
   displayUrl (url: string): string {
     let parsed: URL
@@ -291,8 +298,10 @@ export class ProtocolAddresses {
       parsed.password = ''
       url = parsed.href
     }
-    if (parsed.protocol !== 'https:' || parsed.port !== '') return url
     const tail = `${parsed.search}${parsed.hash}`
+    const written = this.writtenNameOf(parsed)
+    if (written !== undefined) return parsed.pathname === '/' && tail === '' ? written : `${written}${parsed.pathname}${tail}`
+    if (parsed.protocol !== 'https:' || parsed.port !== '') return url
     const served = this.servedName(parsed.hostname)
     if (served?.namespace.startsWith('.') === true) {
       const learned = this.learnedSchemeOf(served)
@@ -301,6 +310,12 @@ export class ProtocolAddresses {
       return `${learned}://${served.name}${parsed.pathname}${tail}`
     }
     return this.schemeAddressIn(parsed, served) ?? url
+  }
+
+  /** The name written with a sign that a parsed web address is shown as; undefined for any other, and for one with a port, which no such name has. */
+  private writtenNameOf (parsed: URL): string | undefined {
+    const written = (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.port === '' ? this.forms.writtenOf(parsed.hostname) : undefined
+    return written === undefined ? undefined : written.before + written.name
   }
 
   /** `https://<label>.ipfs.orivon/x` and the endpoint form `https://ipfs.orivon/<name>/x` as `ipfs://<name>/x`: the part of `displayUrl` that is a scheme's own address. Undefined for any other URL, a top-level-domain name's included. */
@@ -326,9 +341,10 @@ export class ProtocolAddresses {
     return `${scheme}://${name}${path}${tail}`
   }
 
-  /** The site `url` is shown as, without its path: `ipfs://<name>`, `https://<name>`, or the bare name of a top-level-domain name nothing was learned for. Lower case; undefined when the text names no site. */
+  /** The site `url` is shown as, without its path: `ipfs://<name>`, `https://<name>`, the bare name of a top-level-domain name nothing was learned for, or a name written with a sign. Lower case; undefined when the text names no site. */
   shownSite (url: string): string | undefined {
-    return SHOWN_SITE.exec(this.displayUrl(url))?.[0].toLowerCase()
+    const written = URL.canParse(url) ? this.writtenNameOf(new URL(url)) : undefined
+    return written ?? SHOWN_SITE.exec(this.displayUrl(url))?.[0].toLowerCase()
   }
 
   /**
@@ -357,7 +373,7 @@ export class ProtocolAddresses {
     return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.screenOf(`${scheme}:`) ?? GENERIC_SCREEN
   }
 
-  /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a top-level-domain name is its learned scheme and name, its own origin, or the bare name. */
+  /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a top-level-domain name is its learned scheme and name, its own origin, or the bare name; a host that stands for a name written with a sign is that name. */
   displayOrigin (origin: string): string {
     let parsed: URL
     try {
@@ -365,6 +381,8 @@ export class ProtocolAddresses {
     } catch {
       return origin
     }
+    const written = this.writtenNameOf(parsed)
+    if (written !== undefined) return written
     if (parsed.protocol !== 'https:' || parsed.port !== '') return origin
     const served = this.servedName(parsed.hostname)
     if (served === undefined) return origin

@@ -2,11 +2,12 @@
 // that follows the computer is set to a script that sends it to the name front, the bridge or the name relay. This guard is the check that fails closed for a request
 // whose session says otherwise: it asks the session's own setting where the request would go, and cancels it unless the answer is one of those listeners (or a developer
 // name's resolver rule, which answers on this computer). A proxy that carried the request would learn the name, and `DIRECT` is a lookup on this computer. Always asked when
-// the request is plain `http:` or `ws:`, whose proxy answer is given for the whole URL and cannot be trusted. Asking is itself a way out for the name: a session on
+// the request is plain `http:` or `ws:`, whose proxy answer is given for the whole URL and cannot be trusted; only a plain `http:` request for the host of a name written with a sign is asked about like a secure one. Asking is itself a way out for the name: a session on
 // the system's own config hands the URL to the system's script, which can resolve the host or send it anywhere, so such a session is not asked and the name is refused.
 // Pure over the facts it is handed: no `electron` import.
 
 import { ADDRESSES } from '../../protocols/address.js'
+import { NAME_FORMS } from '../../protocols/name-forms.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { loadRefusals } from './load-refusals.js'
 import { proxyAnswerFor, proxyEpoch, proxySetInFlight, proxySetOverran, proxySettled } from './proxy-answers.js'
@@ -70,6 +71,16 @@ export function refusesPlain (url: string, allowsPlain: (host: string) => boolea
   try {
     const parsed = new URL(url)
     return (parsed.protocol === 'http:' || parsed.protocol === 'ws:') && !allowsPlain(parsed.hostname.replace(/\.$/, ''))
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` is a plain `http:` request for the host of a name written with a sign, which opens that way: it is put to the same question an https one is. `ws:` stays refused. */
+function isWrittenNameRequest (url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    return protocol === 'http:' && NAME_FORMS.holds(hostname)
   } catch {
     return false
   }
@@ -164,7 +175,7 @@ async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameR
     await guard.settled?.()
     const epoch = guard.epoch?.()
     if (!guard.followsSystem()) return undefined
-    if (refusesPlain(url, guard.allowsPlain)) return { kind: 'plain' }
+    if (refusesPlain(url, guard.allowsPlain) && !isWrittenNameRequest(url)) return { kind: 'plain' }
     if (guard.signedIn?.(url) === true) return SIGN_IN
     if (guard.runsSystemCode?.() === true) {
       if (guard.untold?.() !== true) return UNASKED
@@ -232,7 +243,7 @@ export function noteRefusal (url: string, refusal: NameRefusal): void {
   if (line !== undefined) console.warn(line)
 }
 
-/** The `onBeforeRequest` handler of a session: cancels a request for a name the verifier serves when it asks over plain `http:` or `ws:` or the session's proxy would carry it or cannot be told, and remembers a main-frame load it cancelled so the sheet can say why. Whatever goes wrong while deciding cancels. */
+/** The `onBeforeRequest` handler of a session: cancels a request for a name the verifier serves when it asks over plain `http:` or `ws:` (but the plain `http:` of a written name) or the session's proxy would carry it or cannot be told, and remembers a main-frame load it cancelled so the sheet can say why. Whatever goes wrong while deciding cancels. */
 export function verifierNameGuard (guard: VerifierNameGuard): (details: { readonly url: string, readonly resourceType: string, readonly webContentsId?: number | undefined }, current: GuardResponse) => Promise<GuardResponse> {
   const note = guard.note ?? noteRefusal
   return async (details, current) => {

@@ -1,0 +1,60 @@
+/* A list a person keeps (search engines, ways of writing addresses): one 44px row per entry inside one hairline box, then the add button or
+   the form. The rows are plain on the surface tone like the pages list, with the actions always drawn so a row never shifts. */
+
+.row:has(.saved-list) { gap: 12px; }
+.saved-list { display: grid; gap: 10px; width: 100%; }
+
+.saved-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--wborder);
+  border-radius: 8px;
+  background: var(--wsurface);
+  overflow: hidden;
+}
+
+.saved-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border-top: 1px solid var(--wborder);
+}
+.saved-item:first-child { border-top: none; }
+.saved-item:hover { background: var(--whover); }
+
+.saved-name { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
+.saved-item kbd { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saved-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wink-dim);
+  font-size: 12.5px;
+}
+.saved-actions { flex: none; display: grid; gap: 4px; justify-items: end; align-items: center; }
+
+.saved-add { justify-self: start; }
+.saved-note { margin: 0; }
+
+.saved-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--wborder);
+  border-radius: 8px;
+  background: var(--wpanel);
+}
+.saved-form[hidden], .saved-add[hidden], .saved-note[hidden], .saved-items[hidden] { display: none; }
+.saved-form-title { margin: 0; font-size: 14px; font-weight: 600; }
+.saved-form .btn-row { margin-top: 2px; }
+
+@media (max-width: 760px) {
+  .saved-item { flex-wrap: wrap; }
+  .saved-detail { order: 5; flex: 1 0 100%; }
+}

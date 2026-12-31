@@ -67,6 +67,7 @@ import type { SchemeMounter } from './serve/scheme-mount.js'
 import { lookupRefusal, tunnelReadRefusal } from './tunnel-reads.js'
 import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { NAME_FORMS } from '../name-forms.js'
 
 /** What a tunnel's websites are served from. `codeSites` is the table the reads of a principal's code mount in, with a cap of its own, so a principal that reads many CIDs evicts no website's proven mount, and a share of the proofs for each principal, so one that asks for names nobody serves holds one proof and not all four. */
 interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: NameChains, readonly sites: Sites, readonly codeSites: Sites, readonly route: RoutePace, readonly latch: TunnelLatch }
@@ -188,7 +189,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const names = createIntegrationNames(config.nameResolvers, askNode)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
   // The readers of this process (the URL fence, the server's check of a host, the guard of its lookups) ask the table the browser's readers ask, which holds the sets main sent.
-  const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
+  const followPaths = (): void => {
+    const paths = livePaths.current()
+    NAME_ROUTER.setPaths(paths)
+    NAME_FORMS.set(paths.forms ?? [])
+  }
   followPaths()
   const fixtures = fixtureSeamOf(config, deps)
   const namesOn = (via: RoutePace, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ ...(travels === 'direct' ? {} : { tunnel: travels }), ...(fixtures === undefined ? {} : { fixtures }), allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })

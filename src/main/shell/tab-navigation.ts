@@ -55,7 +55,7 @@ export function navigateTab (env: NavigationEnv, id: string, rawInput: string): 
   // `view-source:` followed by anything but a web address is an ordinary search, as before.
   const source = viewSourceTarget(rawInput)
   if (source !== null && env.viewSource(source)) return
-  const { target, search } = resolveTarget(env, rawInput)
+  const { target, search } = resolveTarget(env, rawInput, record.view.webContents.getURL())
   // A search the person typed shows its address from now on: the page of a name can wait seconds for the name's proof, and the bar
   // keeps no earlier address meanwhile. Only text read as a search; a typed address, a link and a page's own navigation never do.
   if (search && pendingOf(target) !== undefined) record.typedSearch = target
@@ -134,7 +134,7 @@ export function reloadTab (env: NavigationEnv, id: string): void {
 
 /** Rejected omnibox input (a dangerous scheme, or empty) never reaches `loadURL` -- it falls back
  * to a plain blank page, never the dashboard (BLANK_URL's own doc), so a bad paste is visible and safe. */
-function resolveTarget (env: NavigationEnv, rawInput: string): { readonly target: string, readonly search: boolean } {
-  const result = typedAddress(rawInput, env.searchUrl, env.gatewayTarget)
+function resolveTarget (env: NavigationEnv, rawInput: string, page: string): { readonly target: string, readonly search: boolean } {
+  const result = typedAddress(rawInput, env.searchUrl, env.gatewayTarget, page)
   return result.kind === 'reject' ? { target: BLANK_URL, search: false } : { target: result.url, search: result.kind === 'search' }
 }

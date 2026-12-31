@@ -75,7 +75,7 @@ const KITCHEN_SINK: FullManifest = {
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
   otherDomains: ['kitchen-sink.example.org', 'kitchen-sink.example.net'],
-  integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }, { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'], capabilities: { net: { tcp: { router: ['49152-65151'] } } } }],
+  integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }, { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'], capabilities: { net: { tcp: { router: ['49152-65151'] } } } }, { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.example'], writtenAs: [{ namespace: '.example', sign: '@', places: ['between', 'before'] }] }],
   package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', guiHost: 'node', homepage: 'https://kitchen-sink.example/' },
   standards: ['BTC_NET_0_1'],
   widgets: [{ id: 'price', name: 'Price', entry: 'widgets/price.html', minWidth: 200, minHeight: 100 }],
