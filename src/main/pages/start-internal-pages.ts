@@ -434,7 +434,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       (caller, url) => { services.windows.findOwner(caller.contents)?.tabs.createTab(url) },
       isStoreInstall(),
       () => services.browserUpdate.offer(),
-      (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) }
+      (caller) => { services.windows.findOwner(caller.contents)?.tabs.openInternal('report', problemReportPath(services.browserUpdate.failedLook())) },
+      services.browserUpdate.auto
     ),
     report: reportDomainFor(services, ctx),
     about: aboutDomain()

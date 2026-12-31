@@ -20,6 +20,11 @@ let endingUntil = 0
 
 const systemEnding = (): boolean => Date.now() < endingUntil
 
+/** Whether the system is ending the session, or a signal asked this process to end. */
+export function systemIsEnding (): boolean {
+  return systemEnding()
+}
+
 /** The system is ending the session: nothing may wait for an answer. */
 export function noteSystemEnding (): void {
   endingUntil = Math.max(endingUntil, Date.now() + SHUTDOWN_HOLDS_MS)

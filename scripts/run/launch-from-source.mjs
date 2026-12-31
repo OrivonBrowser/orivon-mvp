@@ -24,6 +24,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { setCheckoutFuses } from '../build/install-electron.mjs'
+import { printSandboxHint } from './sandbox-helper.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCRIPT = fileURLToPath(import.meta.url)
@@ -145,6 +146,7 @@ async function run (args) {
     const built = spawnSync(process.execPath, [join(ROOT, 'scripts', 'build', 'build-ordinary.mjs')], { cwd: ROOT, env, stdio: 'inherit' })
     if (built.status !== 0) process.exit(built.status ?? 1)
   }
+  printSandboxHint()
   const child = spawn(electron, [ROOT, ...args], { env, stdio: 'inherit' })
   child.on('close', (code) => { process.exit(code ?? 1) })
 }

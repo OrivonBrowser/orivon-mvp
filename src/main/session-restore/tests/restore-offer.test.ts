@@ -41,6 +41,7 @@ describe('the crash offer', () => {
       [{ mode: 'continue' }, { firstOfLaunch: true }],
       [{ isPrivate: true }, { firstOfLaunch: true }],
       [{ kiosk: true }, { firstOfLaunch: true }],
+      [{}, { firstOfLaunch: true, sessionRestored: true }],
       [{ previous: null }, { firstOfLaunch: true }]
     ] as const) {
       const { ctx, show } = setup(over)

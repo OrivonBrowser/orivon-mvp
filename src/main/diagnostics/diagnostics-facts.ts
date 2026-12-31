@@ -9,6 +9,7 @@ import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
 import { tunnelWord } from './tunnel-hook.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import type { AutoState } from '../self-update/auto-update-view.js'
 import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import type { MirrorStatus } from '../route/proxy-mirror/mirror-status.js'
@@ -275,6 +276,8 @@ export interface DiagnosticsFacts {
     /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
     readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
+    /** What the automatic update is doing: one of five fixed words, never a version or an address. */
+    readonly update: AutoState['kind']
     /** What became of the requests whose declared calls the wallet told a Crypto in this run: counts only, never a name, an address, a site or a transaction. */
     readonly nameChanges: DeclaredCalls
     /** Whether signed name changes were seen on chain: counts of fixed words, never a name, an address or a resolver. */
@@ -370,7 +373,7 @@ const EARLIER_LIGHT_CLIENT_SWITCHES: readonly SettingKey[] = ['web3.lightClient'
 /** The settings a report states, as values only: a switch, one of a fixed list of choices or a number within fixed bounds, never an address, a path or text a person typed. `web3.*` joins whichever of its settings is a switch or a choice, but not a choice of servers (`web3.<chain>Servers`): the package that runs a light client takes the choice over and the browser resets its copy, so after the carry the copy reads Orivon's servers whatever the person chose, and the package states the choice it runs in its own section; and not the earlier version's two switches of the light clients, which nothing writes now, so the package's section states whether its light client has started and the `networks` block whether its row is on. */
 export const REPORTED_SETTINGS: readonly SettingKey[] = [
   'appearance.theme', 'appearance.newTabBackground', 'appearance.newTabBrightness', 'privacy.cookies', 'privacy.globalPrivacyControl', 'privacy.doNotTrack', 'privacy.httpsOnly', 'privacy.secureDns', 'privacy.resolveBehindProxy',
-  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
+  'performance.memorySaver', 'performance.energySaver', 'graphics.webgpuOnX11', 'startup.mode', 'spellcheck.enabled', 'developer.tools', 'developer.unpackedIntegrations', 'extensions.developerMode', 'updates.check', 'updates.install', 'updates.github', 'consent.softenForLevel4', 'wallet.connectAtLevel4',
   'network.route.kind', 'network.tunnel.everywhere',
   ...(Object.keys(SETTINGS) as SettingKey[]).filter((key) => key.startsWith('web3.') && (SETTINGS[key].kind === 'bool' || SETTINGS[key].kind === 'enum') && !key.endsWith('Servers') && !EARLIER_LIGHT_CLIENT_SWITCHES.includes(key))
 ]

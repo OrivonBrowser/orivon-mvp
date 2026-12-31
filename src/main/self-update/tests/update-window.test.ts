@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AskPlace } from '../../os/install-default-browser-ask.js'
 import type { AskOptions, AskQuestion } from '../../shell/question/ask-question.js'
 import { LATEST_RELEASE_URL } from '../release-url.js'
-import { askInWindow, updatePlace } from '../update-window.js'
+import { askGithubInWindow, askInWindow, updatePlace } from '../update-window.js'
 
 const RELEASE = { version: 'v0.0.12', url: 'https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.0.12' }
 
@@ -74,6 +74,12 @@ describe('asking about a release in a window', () => {
     expect(log).toHaveBeenCalledWith('answer: latest.orivonstack.eth')
   })
 
+  it('opens only orivonstack.com, a fixed address, about a release that is not signed', async () => {
+    const { place, createTab } = placeIn()
+    await askInWindow(place, RELEASE, '0.0.11', () => {}, answering(0, true), { kind: 'unsigned' })
+    expect(createTab).toHaveBeenCalledExactlyOnceWith('https://orivonstack.com/')
+  })
+
   it('opens nothing on Not now, nor on a way out, and tells the two apart in the log', async () => {
     const notNow = placeIn()
     const logA = vi.fn()
@@ -99,5 +105,19 @@ describe('asking about a release in a window', () => {
     const { place, createTab } = placeIn({ destroyed: true })
     await askInWindow(place, RELEASE, '0.0.11', () => {}, answering(0, true))
     expect(createTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('asking about GitHub', () => {
+  const answering = (response: number, drawn: boolean, clicked: boolean): AskQuestion => async (_place, _spec, options?: AskOptions) => {
+    if (drawn) options?.onShown?.()
+    return { response, checkboxChecked: false, ...(clicked ? { clicked: true as const } : {}) }
+  }
+
+  it('is a yes on the first button, a no on the other or on Escape after reading, and unseen when never drawn', async () => {
+    expect(await askGithubInWindow(placeIn().place, '0.3.0', answering(0, true, true))).toBe('yes')
+    expect(await askGithubInWindow(placeIn().place, '0.3.0', answering(1, true, true))).toBe('no')
+    expect(await askGithubInWindow(placeIn().place, '0.3.0', answering(1, true, false))).toBe('no')
+    expect(await askGithubInWindow(placeIn().place, '0.3.0', answering(1, false, false))).toBe('unseen')
   })
 })

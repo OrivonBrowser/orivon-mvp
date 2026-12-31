@@ -1,0 +1,155 @@
+name: Update packaged
+
+# Installs an older package of Orivon on each system, lets it update itself to a newer one, and passes when the installed
+# copy then starts as the newer version (scripts/release/update-packaged.mjs). Both packages are made here from one test
+# build, which reads the update from this machine and trusts a key made for the run; what a person installs does neither.
+# A branch named update-run/<word> runs it without a pull request.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['update-run/**']
+  pull_request:
+    paths:
+      - .github/workflows/update-packaged.yml
+      - electron-builder.yml
+      - build/installer.nsh
+      - build/linux/**
+      - build/update-signing-key.pub.pem
+      - scripts/release/update-packaged.mjs
+      - scripts/release/sign-update.mjs
+      - scripts/release/install-linux.sh
+      - src/main/self-update/**
+      - src/main/start.ts
+      - src/main/shell/closing/quit-gate.ts
+
+concurrency:
+  group: update-packaged-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    name: update itself (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: linux, targets: --linux AppImage deb }
+          - { os: windows-latest, platform: win, targets: --win nsis }
+          - { os: macos-latest, platform: mac, targets: --mac dmg --arm64 -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: bash
+    env:
+      # electron-builder skips all macOS signing on a pull request unless told otherwise, and an unsigned arm64 app does not launch.
+      CSC_FOR_PULL_REQUEST: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build once, with the test hooks
+        run: |
+          node scripts/build/fetch-bundled-extensions.mjs --required
+          node scripts/build/fetch-local-nodes.mjs --required
+          node scripts/build/build-e2e.mjs
+
+      - name: Package it as an older and as a newer version
+        run: |
+          node node_modules/electron-builder/cli.js ${{ matrix.targets }} --publish never -c.extraMetadata.version=1.0.0 -c.directories.output=release-old
+          node node_modules/electron-builder/cli.js ${{ matrix.targets }} --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=release-new
+          node -e "const { generateKeyPairSync } = require('node:crypto'); const { writeFileSync } = require('node:fs'); const pair = generateKeyPairSync('ed25519'); writeFileSync('key.pem', pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 }); writeFileSync('key.pub.pem', pair.publicKey.export({ type: 'spki', format: 'pem' }))"
+          ls -l release-old release-new
+
+      - name: The AppImage replaces itself
+        if: matrix.platform == 'linux'
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb desktop-file-utils libglib2.0-bin
+          mkdir -p "$RUNNER_TEMP/appimage"
+          cp release-old/*.AppImage "$RUNNER_TEMP/appimage/Orivon.AppImage"
+          chmod 755 "$RUNNER_TEMP/appimage/Orivon.AppImage"
+          node scripts/run/run-headless.mjs node scripts/release/update-packaged.mjs "$RUNNER_TEMP/appimage/Orivon.AppImage" --package release-new/*.AppImage --key key.pem
+
+      - name: The one-line install replaces itself
+        if: ${{ !cancelled() && matrix.platform == 'linux' }}
+        run: |
+          home="$RUNNER_TEMP/install-home"
+          mkdir -p "$home"
+          HOME="$home" ORIVON_APPIMAGE="$(ls release-old/*.AppImage)" bash scripts/release/install-linux.sh --no-launch
+          node scripts/run/run-headless.mjs node scripts/release/update-packaged.mjs "$home/.local/lib/orivon/orivon" --package release-new/*.AppImage --key key.pem
+
+      # A runner has nobody at its screen, and polkit lets only the person at the computer install an update: the packed
+      # action is opened for this machine alone. The root helper trusts the key it was packed with, so the run's is added.
+      - name: The installed deb replaces itself
+        if: ${{ !cancelled() && matrix.platform == 'linux' }}
+        run: |
+          sudo apt-get install -y ./release-old/*.deb
+          pkaction --verbose --action-id com.orivonstack.orivon.update | tee action.txt
+          grep -Eq 'implicit any: +no' action.txt && grep -Eq 'implicit inactive: +no' action.txt && grep -Eq 'implicit active: +yes' action.txt
+          test "$(stat -c '%U:%G %a' /opt/Orivon/resources/orivon-install-update)" = 'root:root 755'
+          sudo sed -i -E 's#<allow_(any|inactive)>no<#<allow_\1>yes<#' /usr/share/polkit-1/actions/com.orivonstack.orivon.update.policy
+          sudo tee -a /opt/Orivon/resources/update-signing-key.pub.pem < key.pub.pem > /dev/null
+          node scripts/run/run-headless.mjs node scripts/release/update-packaged.mjs /opt/Orivon/orivon --package release-new/*.deb --key key.pem
+          test "$(dpkg-query -W -f='${Version}' orivon)" = 99.0.0
+
+      - name: What the root helper said
+        if: ${{ failure() && matrix.platform == 'linux' }}
+        run: journalctl -t orivon-install-update -t pkexec -t polkitd --no-pager | tail -40
+
+      - name: The Windows install replaces itself
+        if: matrix.platform == 'win'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem release-old/Orivon-Setup-*.exe | Select-Object -First 1
+          (Start-Process -FilePath $installer.FullName -ArgumentList '/S' -PassThru).WaitForExit()
+          Get-Process -Name Orivon -ErrorAction SilentlyContinue | Stop-Process -Force
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter Orivon.exe | Select-Object -First 1
+          if (-not $exe) { throw "the installer put no Orivon.exe under $env:LOCALAPPDATA\Programs" }
+          $new = Get-ChildItem release-new/Orivon-Setup-*.exe | Select-Object -First 1
+          node scripts/run/run-headless.mjs node scripts/release/update-packaged.mjs $exe.FullName --package $new.FullName --key key.pem
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: The macOS app replaces itself
+        if: matrix.platform == 'mac'
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps" "$RUNNER_TEMP/mnt"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/mnt" release-old/*.dmg
+          ditto "$RUNNER_TEMP/mnt/Orivon.app" "$RUNNER_TEMP/apps/Orivon.app"
+          hdiutil detach "$RUNNER_TEMP/mnt"
+          node scripts/run/run-headless.mjs node scripts/release/update-packaged.mjs "$RUNNER_TEMP/apps/Orivon.app/Contents/MacOS/Orivon" --package release-new/*.dmg --key key.pem
+
+      # The packages above are signed ad hoc. A published one carries the Developer ID, and a copy of it takes only an
+      # update signed by the same team: the requirement of src/main/self-update/install/stage-beside.ts, held against a
+      # real release, and against a team that did not sign it.
+      - name: The signature check accepts a published release, and only its own team
+        if: ${{ !cancelled() && matrix.platform == 'mac' }}
+        env:
+          ORIVON_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          dmg="$(node scripts/ci/fetch-release-package.mjs v0.2.1 mac "$RUNNER_TEMP/published")"
+          mkdir -p "$RUNNER_TEMP/published-mnt"
+          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$RUNNER_TEMP/published-mnt" "$dmg"
+          app="$RUNNER_TEMP/published-mnt/Orivon.app"
+          team="$(codesign -dv --verbose=4 "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+          [[ "$team" =~ ^[A-Z0-9]{10}$ ]]
+          codesign --verify --deep --strict "$app"
+          codesign --verify "-R=anchor apple generic and certificate leaf[subject.OU] = \"$team\"" "$app"
+          if codesign --verify "-R=anchor apple generic and certificate leaf[subject.OU] = \"AAAAAAAAAA\"" "$app"; then
+            echo '::error::the check accepted a team that did not sign the app'
+            exit 1
+          fi
+          hdiutil detach "$RUNNER_TEMP/published-mnt"

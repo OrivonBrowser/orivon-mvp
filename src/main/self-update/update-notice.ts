@@ -55,6 +55,8 @@ export interface NoticeDeps<Place> {
   readonly fetchLatest: FetchLatestRelease
   /** Where to ask now. Never an operating-system box: no place means no question. */
   readonly place: () => PlaceResult<Place>
+  /** Whether the automatic update is at work on `tag`, so the person is not asked to download it. */
+  readonly quiet?: (tag: string) => Promise<boolean>
   /** Shows the question and resolves once the person has answered it or it was closed. */
   readonly ask: (place: Place, release: ReleaseInfo) => Promise<AskOutcome>
   readonly log: (line: string) => void
@@ -228,6 +230,11 @@ export function createUpdateNotice<Place> (deps: NoticeDeps<Place>): UpdateNotic
     if (inFlight || broken) return
     const shown = offer()
     if (shown === null || !shown.pending) return
+    if (deps.quiet !== undefined) {
+      if (await deps.quiet(shown.latest)) return
+      // Another call may have started a question while this one waited.
+      if (inFlight) return
+    }
     const where = placeNow()
     if ('waiting' in where) {
       if (lastWait !== where.waiting) deps.log(`waiting for a window in use: ${where.waiting}`)

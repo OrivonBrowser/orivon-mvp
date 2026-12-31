@@ -216,7 +216,13 @@ Write an ordinary web frontend. Add a manifest at `/.well-known/orivon.json`:
 }
 ```
 
-Then use what you declared:
+Name it in your page, so that Orivon reads it (a site opened by its `.eth` name needs no such line):
+
+```html
+<link rel="orivon-manifest" href="/.well-known/orivon.json">
+```
+
+Then use what you declared, from a script in a file of its own (a page with grants runs no inline script):
 
 ```js
 const irc = await orivon.net.connectSecure({ host: 'irc.libera.chat', port: 6697 })
@@ -286,13 +292,21 @@ The macOS app is signed with an Apple Developer ID and notarized.
 ```bash
 git clone https://github.com/OrivonBrowser/orivon-mvp.git
 cd orivon-mvp
-npm install
+npm ci
 npm start         # your real profile, as an installed build
 # npm run dev     # developer mode, on a throwaway profile each launch
 ```
 
-You need Node.js 22.13 or newer and no compiler. [`docs/development/setup.md`](docs/development/setup.md)
+You need Node.js 22.19 or newer and no compiler. [`docs/development/setup.md`](docs/development/setup.md)
 is the full account: prerequisites, the commands, the profiles and the traps.
+
+**On Ubuntu 24.04, and other systems that do not let a program make a user namespace, no window opens** until
+Chromium's sandbox helper belongs to root ([why](docs/development/setup.md#no-window-on-ubuntu-the-sandbox-helper)):
+
+```bash
+sudo chown root:root node_modules/electron/dist/chrome-sandbox
+sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+```
 
 The install also downloads the files of the local nodes and light clients from IPFS gateways, each
 checked against its pinned hash. When no gateway gives a build, the launch does not wait for it: one line
@@ -307,8 +321,8 @@ broker and a Node.js layer · the app loader with hash-pinned apps · `.eth` nam
 a built-in wallet for Ethereum, Bitcoin and Nostr that confirms every signature on its own sheet ·
 packages for Linux, Windows and macOS.
 
-**Expected next, with no promise and no date:** payments a site asks for, routed across coins and swaps · signed self-update ·
-Orivon Explore as a directory of apps · more ported apps.
+**Expected next, with no promise and no date:** payments a site asks for, routed across coins and swaps · Orivon Explore
+as a directory of apps · more ported apps.
 
 **Later:** mobile · cross-device sync · stronger sandboxing of untrusted apps · native desktop apps
 such as Bisq · proxy chains (one tunnel behind another) · Web3 search.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>OrivonStack</vendor>
+  <vendor_url>https://orivonstack.com</vendor_url>
+  <!-- The person at the computer may install a newer Orivon that Orivon's key signed without a password
+       (/opt/Orivon/resources/orivon-install-update checks all of that); nobody signed in from elsewhere may. -->
+  <action id="com.orivonstack.orivon.update">
+    <description>Install an Orivon update</description>
+    <message>Install an Orivon update</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/Orivon/resources/orivon-install-update</annotate>
+  </action>
+</policyconfig>

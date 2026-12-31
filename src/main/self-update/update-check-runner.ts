@@ -10,14 +10,20 @@ import { join } from 'node:path'
 import { writeFileAtomicAsync } from '../../broker/adapters/atomic-write.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { anonymousFetch } from '../route/own-requests.js'
+import type { SettingsStore } from '../settings/settings-store.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { createAutoUpdate } from './auto-update.js'
+import type { AutoUpdate } from './auto-update.js'
+import { parseAutoSaved } from './auto-update-state.js'
 import { pickNewestRelease } from './newest-release.js'
+import { shortOfSpace } from './package-download.js'
 import { GITHUB_OWNER, GITHUB_REPO, releaseUrl } from './release-url.js'
 import type { ReleaseInfo } from './update-check.js'
 import { createUpdateNotice } from './update-notice.js'
 import type { NoticeState, UpdateNotice } from './update-notice.js'
+import { createUpdateParts } from './update-parts.js'
 import { testUpdateFetch } from './update-test-seam.js'
-import { askInWindow, updatePlace } from './update-window.js'
+import { askGithubInWindow, askInWindow, updatePlace } from './update-window.js'
 
 // The repository is spelled out as constants (./release-url.ts) rather than
 // parsed from package.json at runtime: a runtime parse of a free-text git URL
@@ -29,6 +35,15 @@ const RELEASES_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO
 const FETCH_TIMEOUT_MS = 10_000
 
 const statePath = (app: App): string => join(app.getPath('userData'), 'update-check-state.json')
+const autoStatePath = (app: App): string => join(app.getPath('userData'), 'auto-update-state.json')
+
+async function readText (path: string): Promise<string> {
+  try {
+    return await readFile(path, 'utf8')
+  } catch {
+    return ''
+  }
+}
 
 /** Missing file (first run) or corrupt JSON both read back as "never checked" -- fail safe, never throw. */
 async function readState (path: string): Promise<NoticeState> {
@@ -86,20 +101,51 @@ async function fetchLatestGithubRelease (): Promise<ReleaseInfo | null> {
   return { version: newest.tag, url: releaseUrl(newest.tag) }
 }
 
+/** The update notice, with the automatic update that goes with it. */
+export type BrowserUpdate = UpdateNotice & { readonly auto: AutoUpdate }
+
+export interface BrowserUpdateOptions {
+  readonly app: App
+  readonly windows: Pick<WindowRegistry, 'focused'>
+  readonly kiosk: boolean
+  readonly isPrivate: boolean
+  readonly settings: Pick<SettingsStore, 'get' | 'set'>
+  /** The folder every profile and private session of this install shares. */
+  readonly registryDir: string
+}
+
 /** The one update notice of a process: Settings reads its offer, the schedule runs it, and the question is asked in the window in use. */
-export function createBrowserUpdate (options: { app: App, windows: Pick<WindowRegistry, 'focused'>, kiosk: boolean }): UpdateNotice {
-  const { app, windows, kiosk } = options
+export function createBrowserUpdate ({ app, windows, kiosk, isPrivate, settings, registryDir }: BrowserUpdateOptions): BrowserUpdate {
   const path = statePath(app)
   const log = (line: string): void => { console.log(`[self-update] ${line}`) }
-  return createUpdateNotice({
+  const { reader, installer } = createUpdateParts({ app, registryDir, installEnabled: () => settings.get('updates.check') && settings.get('updates.install'), log })
+  const auto = createAutoUpdate({
+    currentVersion: app.getVersion(),
+    now: Date.now,
+    reader,
+    installer,
+    shortOfSpace,
+    enabled: () => !isPrivate && settings.get('updates.check') && settings.get('updates.install'),
+    githubAllowed: () => settings.get('updates.github'),
+    allowGithub: () => { settings.set('updates.github', true) },
+    read: async () => parseAutoSaved(await readText(autoStatePath(app))),
+    write: async (saved) => { await writeFileAtomicAsync(autoStatePath(app), JSON.stringify(saved)) },
+    place: () => updatePlace(windows, kiosk),
+    ask: askGithubInWindow,
+    log,
+    noteProblem
+  })
+  const notice = createUpdateNotice({
     currentVersion: app.getVersion(),
     now: Date.now,
     read: async () => await readState(path),
     write: async (state) => { await writeFileAtomicAsync(path, JSON.stringify(state)) },
     fetchLatest: testUpdateFetch() ?? fetchLatestGithubRelease,
     place: () => updatePlace(windows, kiosk),
-    ask: async (place, release) => await askInWindow(place, release, app.getVersion(), log),
+    ask: async (place, release) => await askInWindow(place, release, app.getVersion(), log, undefined, auto.handedReason(release.version)),
+    quiet: async (tag) => await auto.holds(tag),
     log,
     noteProblem
   })
+  return { ...notice, auto }
 }

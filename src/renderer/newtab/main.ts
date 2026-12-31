@@ -6,7 +6,7 @@ import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
 import { startSearchSwitch, type SearchSwitchShell } from './search-switch.js'
 import { startWidgets, type WidgetsShell } from './widgets.js'
-import { readUpdate, updateLabel, type PageUpdate } from './update-model.js'
+import { readUpdate, updateLabel, updateWords, type PageUpdate } from './update-model.js'
 
 // The dashboard's whole job: a search box that says what it searches with, the featured apps, real bookmark tiles and the widgets the person added -- see
 // index.html's own header for the scope note.
@@ -204,6 +204,8 @@ function startBackground (shell: OrivonNewTab): Promise<void> {
  */
 function startUpdate (shell: OrivonNewTab, button: HTMLButtonElement): void {
   button.prepend(updateIcon())
+  // The words are the text node after the icon.
+  const text = button.lastChild
   let latest = 0
   const draw = async (): Promise<void> => {
     const turn = ++latest
@@ -216,9 +218,11 @@ function startUpdate (shell: OrivonNewTab, button: HTMLButtonElement): void {
     button.hidden = update === null
     if (update === null) return
     const label = updateLabel(update)
+    const words = updateWords(update)
+    if (text !== null) text.textContent = words
     button.title = label
     // The visible words come first in the name, so a person who says them to a voice control is understood.
-    button.setAttribute('aria-label', `Update Orivon. ${label}`)
+    button.setAttribute('aria-label', `${words}. ${label}`)
   }
   button.addEventListener('click', () => { shell.askUpdate() })
   shell.onUpdateChanged(() => { void draw() })

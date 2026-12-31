@@ -129,7 +129,7 @@
     "src/main/route/served-origin.ts": 1,
     "src/main/sad-tab/load-error-report.ts": 1,
     "src/main/self-update/release-url.ts": 1,
-    "src/main/self-update/update-ask.ts": 3,
+    "src/main/self-update/update-ask.ts": 2,
     "src/main/self-update/update-window.ts": 1,
     "src/main/settings/rpc-checks.ts": 1,
     "src/main/settings/schema.ts": 13,

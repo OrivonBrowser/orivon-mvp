@@ -12,7 +12,7 @@ export const restoreOffer: WindowHook = {
   opened: ({ window, services }, options) => {
     // A kiosk has no session of its own to offer back, and the person's windows are not for a public screen.
     if (options.firstOfLaunch !== true || services.kiosk) return
-    const restore = shouldOfferRestore(services.settings.get('startup.mode'), services.session.previous(), services.isPrivate)
+    const restore = options.sessionRestored !== true && shouldOfferRestore(services.settings.get('startup.mode'), services.session.previous(), services.isPrivate)
     // A crash of the last run that has not been reported is offered even when there is nothing to restore (the start-up choice already reopened the session).
     const report = !services.isPrivate && lastRunCrashId() !== undefined
     if (!restore && !report) return

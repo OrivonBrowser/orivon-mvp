@@ -5,6 +5,9 @@ import { UsageState } from '../settings/usage-state.js'
 import { UpdatesState } from '../settings/updates-state.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
+/** The answers of requests nobody awaits have been taken in. */
+const settled = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve)) }
+
 function state (reply: unknown): { updates: UpdatesState, changes: number[] } {
   const changes: number[] = []
   const bridge = { request: async () => reply } as unknown as OrivonInternal
@@ -99,7 +102,8 @@ describe('what "Check now" says', () => {
   it('shows a release main found in the background when the page loads, without a Check', async () => {
     const request = vi.fn(async () => ({ ok: true, answer: { reached: true, current: '1.0.0', latest: 'v1.1.0', newer: true, url: 'x' } }))
     const updates = new UpdatesState({ request } as unknown as OrivonInternal, () => {})
-    await updates.load()
+    updates.load()
+    await settled()
     expect(request).toHaveBeenCalledWith('updates', { type: 'state' })
     expect(updates.available()).toBe('1.1.0')
     expect(updates.words()).toBe('v1.1.0 is available. You have 1.0.0.')
@@ -108,16 +112,36 @@ describe('what "Check now" says', () => {
   it('stays silent on load when nothing is on offer, in a private window, or when main does not answer', async () => {
     for (const reply of [{ ok: true, answer: null }, { ok: false, reason: 'private' }, undefined]) {
       const { updates, changes } = state(reply)
-      await updates.load()
+      updates.load()
+      await settled()
       expect(updates.words()).toBe('')
       expect(updates.available()).toBeNull()
       expect(changes).toHaveLength(0)
     }
   })
 
+  it('draws again for what the automatic update is doing, and not for one that is idle', async () => {
+    for (const [auto, redraws] of [[{ state: 'idle', words: '' }, 0], [{ state: 'ready', words: 'ready' }, 1], [{ state: 'idle', words: '', unavailable: 'why' }, 1]] as const) {
+      const { updates, changes } = state({ ok: true, answer: null, auto })
+      updates.load()
+      await settled()
+      expect(updates.auto()).toEqual(auto)
+      expect(changes).toHaveLength(redraws)
+    }
+  })
+
+  it('keeps a push that came before the answer it asked for', async () => {
+    const { updates } = state({ ok: true, answer: null, auto: { state: 'idle', words: '' } })
+    updates.load()
+    updates.handle('updates.auto', { state: 'ready', words: 'ready' })
+    await settled()
+    expect(updates.auto()?.state).toBe('ready')
+  })
+
   it('drops the release when main says it is no longer on offer', async () => {
     const { updates } = state({ ok: true, answer: { reached: true, current: '1.0.0', latest: 'v1.1.0', newer: true, url: 'x' } })
-    await updates.load()
+    updates.load()
+    await settled()
     expect(updates.handle('updates.changed', null)).toBe(true)
     expect(updates.available()).toBeNull()
     expect(updates.words()).toBe('')

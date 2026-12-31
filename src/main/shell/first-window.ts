@@ -24,6 +24,8 @@ export interface FirstWindowInput {
   readonly disk?: OperandDisk
   /** The screens the window may open on; needed only to restore the window's last place. */
   readonly displays?: readonly { readonly bounds: Rect }[]
+  /** This start follows a restart for an update: the last session comes back whatever the start-up setting says. */
+  readonly restoreSession?: boolean
   /** Opens a window; needed only to bring back the windows after the first one. */
   readonly openWindow?: (options: ShellWindowOptions) => void
   /** Fills a window whose addresses all read as nothing, when a start with no address shows something else than the new-tab page. */
@@ -34,7 +36,7 @@ export interface FirstWindowInput {
  * How the first window is to open. The addresses a start was given (the command line, the listed pages, a kiosk's home page) are read by `first`, which the
  * window runs once web pages may load: a scheme or a name that a package of the build adds is then known. A local file reads the same before and after.
  */
-export function firstWindowOptions ({ services, isPrivate, argv, packaged = true, disk, displays = [], openWindow, empty }: FirstWindowInput): ShellWindowOptions {
+export function firstWindowOptions ({ services, isPrivate, argv, packaged = true, disk, displays = [], restoreSession = false, openWindow, empty }: FirstWindowInput): ShellWindowOptions {
   const options: { -readonly [K in keyof ShellWindowOptions]: ShellWindowOptions[K] } = {}
 
   // A private session records no place, so it has none to restore; a kiosk fills the screen whatever was saved.
@@ -63,7 +65,7 @@ export function firstWindowOptions ({ services, isPrivate, argv, packaged = true
     return options
   }
   // Taken once: the windows placed below and the tabs filled later come from the same choice, whatever is changed in Settings meanwhile.
-  const mode = services.settings.get('startup.mode')
+  const mode = restoreSession ? 'continue' : services.settings.get('startup.mode')
   const pages = services.settings.get('startup.pages')
   const previous = services.session.previous()
   const planFor = (argvUrls: readonly string[]): ReturnType<typeof planStartup> => planStartup({ mode, pages, argvUrls, previous, isPrivate })
@@ -79,6 +81,7 @@ export function firstWindowOptions ({ services, isPrivate, argv, packaged = true
     }
   }
   if (first.saved !== undefined) {
+    if (restoreSession) options.sessionRestored = true
     // The saved window's own size and place replace the last-used window's: they are the ones the session had.
     const saved = placementFor({ bounds: first.saved.bounds, maximized: first.saved.maximized }, displays)
     if (saved.place !== undefined) options.place = saved.place
