@@ -97,4 +97,5 @@ it('a peer that connects and leaves thousands of times leaves nothing in the que
   const last = dial(listener.localPort)
   const accepted = await listener.accept()
   await vi.waitFor(() => { expect(accepted?.remotePort).toBe(last.localPort) }, PATIENCE)
+  await accepted?.destroy('closed')
 }, 60_000)

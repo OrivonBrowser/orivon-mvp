@@ -1,11 +1,14 @@
-// What a page that holds a `tcp.listen` grant may load as media or an image from loopback: a port its
-// own listener holds right now, and no other (ADR-0069). Pure, like the rest of this directory; the
+// What a page that holds a `tcp.listen` grant may load from loopback: a port its own listener holds right
+// now, and, for a request it makes itself (`fetch`, a beacon, a WebSocket), a port it was granted a
+// connection to (ADR-0069). Pure, like the rest of this directory; the
 // Electron half that asks it is ../../main/sessions/own-listener-media-gate.ts.
 //
 // T12 reads the same with this in place. `*:*` still never reaches loopback through the broker, and a
 // app's page still cannot load an image or media from a loopback service it did not open itself:
 // the only new reach is to a port the broker handed this origin a listener on.
 
+import type { Pattern } from '../../contracts/index.js'
+import { connectSrcAdmits } from './connect-src.js'
 import { isLoopbackHost, originFromUrl } from './origin.js'
 
 /** The spellings the page's CSP admits (`media-src`/`img-src` in loader/serve/csp.ts), which a listener answers. */
@@ -74,9 +77,22 @@ export interface OwnListenerMediaRequest {
   readonly holdsListenGrant: boolean
   /** Whether that origin's own listener holds this port right now. */
   readonly holdsPort: (port: number) => boolean
+  /** The origin's live connect grants, for a request the page's `connect-src` governs; absent for any other, which no connect grant opens a port to. */
+  readonly connects?: ConnectGrants
 }
 
-const DEFAULT_PORTS: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443 }
+/** The patterns `connect-src` is built from: the live `tcp.connect` grant, and the live `https.connect` grant. */
+export interface ConnectGrants {
+  readonly tcp: readonly Pattern[]
+  readonly https: readonly Pattern[]
+}
+
+const DEFAULT_PORTS: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443 }
+
+/** Whether a grant names this host and port itself. The same sources `connect-src` lists, so a `*` host, which never means this computer, opens nothing here. */
+function connectGranted (grants: ConnectGrants, protocol: string, host: string, port: number): boolean {
+  return connectSrcAdmits(grants.tcp, host, port) || (protocol === 'https:' && connectSrcAdmits(grants.https, host, port))
+}
 
 /**
  * `cancel` for a loopback request the page has no right to; `allow` for every request this gate has
@@ -90,8 +106,8 @@ const DEFAULT_PORTS: Readonly<Record<string, number>> = { 'http:': 80, 'https:':
 export function ownListenerMediaVerdict (request: OwnListenerMediaRequest): 'allow' | 'cancel' {
   if (!isLoopbackUrl(request.url)) return 'allow'
   if (request.document.kind !== 'web') return 'allow'
-  // A page loading from its own loopback origin is same-origin, which no listener grant decides.
-  if (originFromUrl(request.url) === request.document.origin) return 'allow'
+  // A page loading from its own loopback origin, or opening a WebSocket to it, is same-origin, which no listener grant decides.
+  if (originFromUrl(request.url.replace(/^ws(?=s?:)/, 'http')) === request.document.origin) return 'allow'
   if (!request.holdsListenGrant) return 'allow'
   let parsed: URL
   try {
@@ -101,5 +117,7 @@ export function ownListenerMediaVerdict (request: OwnListenerMediaRequest): 'all
   }
   if (!OWN_HOSTS.has(parsed.hostname)) return 'cancel'
   const port = parsed.port === '' ? DEFAULT_PORTS[parsed.protocol] : Number(parsed.port)
-  return port !== undefined && request.holdsPort(port) ? 'allow' : 'cancel'
+  if (port === undefined) return 'cancel'
+  if (request.holdsPort(port)) return 'allow'
+  return request.connects !== undefined && connectGranted(request.connects, parsed.protocol, parsed.hostname, port) ? 'allow' : 'cancel'
 }

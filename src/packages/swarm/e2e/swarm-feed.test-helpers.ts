@@ -8,7 +8,7 @@ import type { AppServer, StepOutcome } from '../../../../test/integrations/code-
 import type { PublishNode } from '../../../../test/integrations/swarm-publish-support.js'
 import { answerQuestion, questionGone } from '../../../../test/support/question-support.js'
 import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
-import { inNodePage } from './swarm-node-page.test-helpers.js'
+import { inNodePage, nodePageRuns } from './swarm-node-page.test-helpers.js'
 
 /**
  * What the node's page keeps of the feeds, counted in the page: the feeds and the counts of writes its vault holds, how many feeds are readable as they are stored (kept unsealed), and how many hold a secret that
@@ -18,6 +18,8 @@ export interface FeedStorage { readonly feeds: number, readonly counts: number, 
 
 export async function feedStorageOf (target: ElectronApplication, node: PublishNode): Promise<FeedStorage> {
   const seen = node.seen.map((each) => `${each.path}?${each.query.toString()} ${each.body.toString('hex')}`)
+  // The storage is made by the page as it starts: read before that, it would be opened with no store in it.
+  await nodePageRuns(target)
   const found = await inNodePage<FeedStorage>(target, `(async (seen) => {
     const request = (made) => new Promise((resolve, reject) => { made.onsuccess = () => resolve(made.result); made.onerror = () => reject(made.error) })
     const db = await request(indexedDB.open('swarm-node'))

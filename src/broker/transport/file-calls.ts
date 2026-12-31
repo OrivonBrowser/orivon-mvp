@@ -12,7 +12,7 @@ export { FILE_CALL_METHODS } from '../../shared/file-turns.js'
 
 /** The bytes one origin's waiting file calls may hold. A call alone in the line passes whatever its size. */
 export const MAX_WAITING_BYTES = 512 * 1024 * 1024
-/** What a waiting call costs beside its data: the request, its timer and its promises. */
+/** What a waiting call costs beside its data: the request and its promises. */
 export const WAITING_CALL_BYTES = 4 * 1024
 /** More fields than any file call has. */
 const MAX_FIELDS = 16

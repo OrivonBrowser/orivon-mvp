@@ -6,6 +6,7 @@ import { LIMITS } from '../../contracts/limits.js'
 import type { DatagramsMessage, SendManyMessage } from '../../shared/datagram-batch.js'
 import type { PortLike } from './socket.js'
 import { toOrivonError } from '../orivon-error.js'
+import { watchSilence } from './silence.js'
 
 // The isolated-world state machine for ONE UDP socket's dedicated port --
 // ./socket.ts's counterpart, and the preload-side end of
@@ -34,6 +35,8 @@ export interface DatagramPortOptions {
   readonly windowDatagrams?: number
   /** WRITE_SILENCE_TIMEOUT_MS in production; overridable in tests. */
   readonly silenceTimeoutMs?: number
+  /** Settles once the browser has answered anything: a busy one is waited for (./silence.ts). */
+  readonly browserAnswers?: () => Promise<unknown>
 }
 
 export interface DatagramPort {
@@ -90,7 +93,6 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
 
   let outstanding = 0
   const waiting: Array<() => void> = []
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined
   // Separate from `disposed`: dispose() is local-only cleanup, but a queued
   // send must also stop resuming once the port ends remotely or goes silent
   // -- releaseAll() below wakes every waiting send() at once, and each one's
@@ -127,10 +129,10 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
     consumedBytes = 0
   }
 
-  function armSilence (): void {
-    if (silenceTimer !== undefined || disposed) return
-    silenceTimer = setTimeout(() => {
-      silenceTimer = undefined
+  const silence = watchSilence({
+    ms: silenceTimeoutMs,
+    browserAnswers: options.browserAnswers,
+    onDead: () => {
       // Unlike a TCP write, handing a datagram to the OS never waits on the
       // network -- so silence with sends outstanding is a dead transport, not
       // a slow peer (contracts/ipc.ts's DROP_REPORT_MS note).
@@ -139,14 +141,11 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
       fatalCb?.('timeout')
       settleClosed(error)
       releaseAll()
-    }, silenceTimeoutMs)
-    silenceTimer.unref?.()
-  }
+    }
+  })
 
-  function disarmSilence (): void {
-    if (silenceTimer === undefined) return
-    clearTimeout(silenceTimer)
-    silenceTimer = undefined
+  function armSilence (): void {
+    if (!silence.running() && !disposed) silence.restart()
   }
 
   /** Lets queued senders through as the window reopens. */
@@ -166,7 +165,7 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
   function settleOutstanding (count: number): void {
     outstanding = Math.max(0, outstanding - count)
     // Any answer ends a silence: a steady sender always has something outstanding.
-    disarmSilence()
+    silence.stop()
     if (outstanding > 0) armSilence()
     drainWaiting()
     settledCb?.(count)
@@ -295,7 +294,7 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
       if (disposed) return
       disposed = true
       terminated = true
-      disarmSilence()
+      silence.stop()
       releaseAll()
       // An app-initiated close resolves `closed` (handle-contracts.md's close
       // table) rather than leaving it hanging forever now that no 'end'

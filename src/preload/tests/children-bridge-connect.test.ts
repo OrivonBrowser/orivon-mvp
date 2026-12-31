@@ -3,12 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { ipc } = vi.hoisted(() => ({
-  ipc: { sent: 0, listeners: [] as Array<(event: { ports: unknown[] }) => void> }
+  ipc: { sent: 0, asked: 0, answers: true, listeners: [] as Array<(event: { ports: unknown[] }) => void> }
 }))
 
 vi.mock('electron', () => ({
   ipcRenderer: {
     send: () => { ipc.sent += 1 },
+    invoke: async () => { ipc.asked += 1; return ipc.answers },
     once: (_channel: string, listener: (event: { ports: unknown[] }) => void) => { ipc.listeners.push(listener) },
     removeListener: (_channel: string, listener: (event: { ports: unknown[] }) => void) => { ipc.listeners = ipc.listeners.filter((each) => each !== listener) }
   }
@@ -19,6 +20,8 @@ const { buildChildrenBridge } = await import('../expose-child-host-connect.js')
 afterEach(() => {
   vi.useRealTimers()
   ipc.sent = 0
+  ipc.asked = 0
+  ipc.answers = true
   ipc.listeners = []
 })
 
@@ -32,12 +35,28 @@ describe('the children bridge handshake', () => {
     expect(ipc.sent).toBe(2)
   })
 
-  it('fails a start main never answers, and stops listening for that answer', async () => {
+  it('waits for a host however long it takes to start, while main says that its answer is to come', async () => {
+    vi.useFakeTimers()
+    const bridge = buildChildrenBridge()
+    const heard = vi.fn()
+    const started = bridge.start({}, () => {})
+    started.then(heard, heard)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect([ipc.asked >= 7, heard.mock.calls.length, ipc.listeners.length]).toEqual([true, 0, 1])
+    ipc.listeners.shift()?.({ ports: [] })
+    await expect(started).rejects.toThrow('carried no port')
+    const before = ipc.asked
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(ipc.asked).toBe(before)
+  })
+
+  it('fails a start whose answer was lost, and stops listening for that answer', async () => {
     vi.useFakeTimers()
     const bridge = buildChildrenBridge()
     const started = bridge.start({}, () => {})
     const failed = expect(started).rejects.toThrow('did not answer')
-    await vi.advanceTimersByTimeAsync(15_000)
+    ipc.answers = false
+    await vi.advanceTimersByTimeAsync(30_000)
     await failed
     expect(ipc.listeners).toHaveLength(0)
   })

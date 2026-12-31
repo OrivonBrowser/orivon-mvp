@@ -189,7 +189,7 @@ describe("net.connect / net.close (the byte pump's control-channel wiring)", () 
     expect(port1.sent).toEqual([{ kind: 'end', handleId: 'handle-1', code: 'revoked' }])
   })
 
-  it('a clean app-initiated close (socket.closed resolves) sends a terminal end message with no code', async () => {
+  it('a clean close (socket.closed resolves) sends a terminal end message with no code, and says that the writing side is over too', async () => {
     const calls: BrokerCall[] = []
     const { socket, settleClosed } = fakeTcpSocket(new ReadableStream())
     const broker = stubBroker(calls, { connect: async () => socket })
@@ -199,7 +199,7 @@ describe("net.connect / net.close (the byte pump's control-channel wiring)", () 
     settleClosed()
     await tick()
 
-    expect(port1.sent).toEqual([{ kind: 'end', handleId: 'handle-1' }])
+    expect(port1.sent).toEqual([{ kind: 'end', handleId: 'handle-1' }, { kind: 'write-failed', handleId: 'handle-1', code: 'closed' }])
   })
 
   it('net.close closes the registered socket for the origin that opened it', async () => {

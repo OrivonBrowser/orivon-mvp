@@ -384,7 +384,7 @@ describe('buildDiagnostics', () => {
   })
 
   it('has no devices when the graphics report is unavailable', () => {
-    expect(buildDiagnostics({ ...FACTS, gpuInfo: undefined, gpuStatus: undefined }).gpu).toEqual({ features: {}, devices: [], webgpu: { state: 'unknown', reason: 'unknown' }, x11Vulkan: { onAtStart: false, revert: null }, webgpuSites: { default: 'ask', allowed: 2, blocked: 1 } })
+    expect(buildDiagnostics({ ...FACTS, gpuInfo: undefined, gpuStatus: undefined }).gpu).toEqual({ features: {}, devices: [], webgpu: { state: 'unknown', reason: 'unknown' }, x11Vulkan: { onAtStart: false, revert: null }, twoCards: FACTS.twoCards, webgpuSites: { default: 'ask', allowed: 2, blocked: 1 } })
   })
 
   describe('the WebGPU question', () => {

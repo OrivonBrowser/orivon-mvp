@@ -2,7 +2,8 @@
 // grant admits `http://localhost:*` and `http://127.0.0.1:*` for `<img>`, `<audio>` and `<video>`,
 // because CSP cannot name a port the page has not been given yet. This gate is what narrows that to
 // the ports the page's own listeners hold: a loopback image or media request from such a page to any
-// other port is cancelled before it connects. The decision is pure and lives in
+// other port is cancelled before it connects. A request the page makes itself may also go where its
+// connect grants say, as its `connect-src` does. The decision is pure and lives in
 // ../../broker/policy/own-listener-media.ts, which also says why T12 reads the same afterwards.
 //
 // Installed on every session a website runs in, where a granted origin's page runs, and on each session an app is
@@ -12,10 +13,12 @@
 import { webContents } from 'electron'
 import type { OnBeforeRequestListenerDetails, Session, WebFrameMain, WebRequestFilter } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { ownListenerMediaVerdict, requestingDocumentOf } from '../../broker/policy/own-listener-media.js'
+import { isLoopbackUrl, ownListenerMediaVerdict, requestingDocumentOf } from '../../broker/policy/own-listener-media.js'
+import type { ConnectGrants } from '../../broker/policy/own-listener-media.js'
 import { forEachAppSession, holdsListenGrant } from '../../loader/electron/serve.js'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { forEachWebsiteSession } from './website-sessions.js'
+import type { Pattern } from '../../contracts/index.js'
 import type { Subsystem } from '../registry.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 
@@ -43,6 +46,19 @@ export function frameOf (details: OnBeforeRequestListenerDetails): WebFrameMain 
   }
 }
 
+/**
+ * The requests a page's `connect-src` governs. They come here, though the filter names two other types, because the
+ * session's one listener takes the union of every handler's.
+ */
+const CONNECT_TYPES: ReadonlySet<string> = new Set(['xhr', 'ping', 'webSocket'])
+
+/** The origin's live connect grants. A read that fails throws, and the gate then cancels. */
+async function connectGrantsOf (broker: Broker, origin: string): Promise<ConnectGrants> {
+  const grants = await broker.app.grants(origin)
+  const of = (capability: string): readonly Pattern[] => grants.find((grant) => grant.capability === capability)?.patterns ?? []
+  return { tcp: of('tcp.connect'), https: of('https.connect') }
+}
+
 /** Registers the gate on `target`: cancels what `ownListenerMediaVerdict` cancels, of everything but the tab's own navigations. */
 export function installOwnListenerMediaGate (target: Session, broker: () => Broker | undefined): void {
   const cancelled = createCancelLog('[own-listener-media-gate] a request could not be judged, so it was cancelled')
@@ -54,12 +70,14 @@ export function installOwnListenerMediaGate (target: Session, broker: () => Brok
       const live = broker()
       let holdsGrant = false
       let holdsPort: (port: number) => boolean = () => false
+      let connects: ConnectGrants | undefined
       if (document.kind === 'web' && live !== undefined) {
         holdsGrant = await holdsListenGrant(live, document.origin)
         holdsPort = (port) => live.embed.holdsListenerSync(document.origin, port)
+        if (holdsGrant && CONNECT_TYPES.has(details.resourceType) && isLoopbackUrl(details.url)) connects = await connectGrantsOf(live, document.origin)
       }
       // Before the broker exists no page holds a grant, and no widened policy has been sent to one.
-      const verdict = ownListenerMediaVerdict({ document, url: details.url, holdsListenGrant: holdsGrant, holdsPort })
+      const verdict = ownListenerMediaVerdict({ document, url: details.url, holdsListenGrant: holdsGrant, holdsPort, ...(connects === undefined ? {} : { connects }) })
       return verdict === 'cancel' ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.

@@ -31,6 +31,8 @@ import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
 import { documentOf } from './page-leaving.js'
 import { withTimeout } from './with-timeout.js'
+import { FILE_CALLS_ALIVE, holdFileCall, notHeld } from './file-calls-held.js'
+import { FILE_CALL_METHODS } from '../../shared/file-turns.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFetch } from './dispatch/fetch.js'
 import { dispatchFs } from './dispatch/fs.js'
@@ -287,12 +289,19 @@ export async function handleControlRequest (
   // The document that asked ends every call it made that is still open, so the page's own cancel and its leaving withdraw a dial or a use call alike.
   const page = documentOf(event.sender).signal
   const cancelled = pending === undefined ? undefined : AbortSignal.any([pending.signal, page])
+  // Held in the turn the request arrives, before anything waits, so that a question sent after it finds it.
+  const letGo = event.senderFrame !== null && FILE_CALL_METHODS.has(envelope.method) ? holdFileCall(event.senderFrame, envelope.id) : undefined
   try {
     // Checked before dispatch() ever runs, so a throttled call never reaches
     // the broker at all (A38). Which budget a method draws on, and why one of
     // them paces instead of refusing: ./control-limiter.ts.
     if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
       return { id: envelope.id, ok: false, code: 'limit', message: RATE_REFUSAL_MESSAGE }
+    }
+
+    if (envelope.method === FILE_CALLS_ALIVE) {
+      const gone = event.senderFrame === null ? undefined : notHeld(event.senderFrame, envelope.payload)
+      return gone === undefined ? { id: envelope.id, ok: false, code: 'invalid', message: 'fs.alive requires { requestIds: string[] }' } : { id: envelope.id, ok: true, result: gone }
     }
 
     try {
@@ -311,6 +320,7 @@ export async function handleControlRequest (
       return toFailureResponse(envelope.id, error)
     }
   } finally {
+    letGo?.()
     pending?.end()
   }
 }

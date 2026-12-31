@@ -97,6 +97,7 @@ import type { TasksEnv } from '../info/tasks-runner.js'
 import { passwordsDomainFor } from '../passwords/passwords-runner.js'
 import { walletDomainFor } from '../wallet/wallet-domain-runner.js'
 import { graphicsDomain } from '../graphics/graphics-domain.js'
+import { waylandHybridOffer } from '../graphics/wayland-hybrid-runner.js'
 import { x11VulkanOffer } from '../graphics/x11-vulkan-runner.js'
 import { privacyDomain } from '../privacy/privacy-domain.js'
 import { readerDomain } from '../reader/reader-domain.js'
@@ -243,7 +244,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       release: () => runningRelease(app.getVersion())
     }),
     profiles: profilesDomain(services.profiles),
-    graphics: graphicsDomain(x11VulkanOffer),
+    graphics: graphicsDomain(x11VulkanOffer, waylandHybridOffer),
     reader: readerDomain({
       articles: readerArticles,
       settings: services.settings,

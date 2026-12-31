@@ -2,7 +2,7 @@
 // behind them, when there are two, a backdrop that draws the divider. Sizes and
 // stacks them; deciding which panes there are is the tab collection's.
 import type { View } from 'electron'
-import { attachShown, showAgain } from './attach-view.js'
+import { attachShown, reshow, showAgain } from './attach-view.js'
 import type { Bounds } from './tab-types.js'
 
 export interface PaneView {
@@ -25,6 +25,8 @@ const NUDGE_MS = 80
 /** A page that commits a document is left with its neighbour pane hidden about ten milliseconds later (measured on Electron 44). */
 const MEND_MS = 60
 const MEND_TRIES = 3
+/** When the page of a view that replaced another in a lone pane is asked whether it is shown, each after the one before: a question that covers the tab may still be closing. */
+const REPLACED_MS = [60, 400, 1500, 4000] as const
 
 export class PaneHost {
   private readonly shown = new Map<string, View>()
@@ -33,6 +35,7 @@ export class PaneHost {
   private readonly kept = new Map<string, View>()
   private readonly settling = new Map<string, ReturnType<typeof setTimeout>>()
   private mending: ReturnType<typeof setTimeout> | undefined
+  private showing: ReturnType<typeof setTimeout> | undefined
   private backdrop: View | null = null
   private readonly changeListeners = new Set<() => void>()
 
@@ -129,6 +132,26 @@ export class PaneHost {
         if (mended) this.mend(tries - 1)
       }).catch((error: unknown) => { console.error('[shell] mending a hidden pane failed:', error) })
     }, MEND_MS)
+  }
+
+  /** A view put in the place of another, as an app's is after a grant, while something covers the tab can be left hidden once
+   * the cover has gone: an empty tab. The page is asked a few times whether it is shown, and hidden and shown again when it is
+   * not. It ends at the first page that is; a split has `mend`. */
+  private showReplaced (id: string, view: View, at = 0): void {
+    const { pageShownOf } = this
+    const delay = REPLACED_MS[at]
+    clearTimeout(this.showing)
+    if (pageShownOf === undefined || delay === undefined) return
+    this.showing = setTimeout(() => {
+      const placed = (): boolean => this.shown.get(id) === view && this.shown.size === 1
+      if (!placed()) return
+      void pageShownOf(view).then((shown) => {
+        if (shown === true || !placed()) return
+        // A page still on its way in cannot be read yet, and is asked again.
+        if (shown === false) reshow(view)
+        this.showReplaced(id, view, at + 1)
+      }).catch((error: unknown) => { console.error('[shell] showing a replaced page failed:', error) })
+    }, delay)
   }
 
   /** A view going off the screen: out of the window, or hidden in it while it is to stay attached. A hidden attached view
@@ -251,6 +274,7 @@ export class PaneHost {
     view.setBounds(bounds)
     this.settle(id, view, SETTLE_TRIES)
     this.mend(MEND_TRIES)
+    this.showReplaced(id, view)
     this.shownChanged()
   }
 

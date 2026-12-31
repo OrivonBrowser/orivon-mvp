@@ -3,6 +3,7 @@ import type { BrokerToRendererMessage } from '../../contracts/ipc.js'
 import { CREDIT_COALESCE_BYTES, WRITE_SILENCE_TIMEOUT_MS } from '../../contracts/ipc.js'
 import { LIMITS } from '../../contracts/limits.js'
 import { toOrivonError } from '../orivon-error.js'
+import { watchSilence } from './silence.js'
 
 // The isolated-world state machine for ONE socket's dedicated port -- the
 // preload-side counterpart of ../../broker/transport/relay/port-pump.ts (read) and
@@ -62,6 +63,8 @@ export interface SocketPortOptions {
   readonly port: PortLike
   /** WRITE_SILENCE_TIMEOUT_MS in production; overridable in tests. */
   readonly silenceTimeoutMs?: number
+  /** Settles once the browser has answered anything: a busy one is waited for (./silence.ts). */
+  readonly browserAnswers?: () => Promise<unknown>
 }
 
 export interface SocketPort {
@@ -98,7 +101,7 @@ export interface SocketPort {
 }
 
 export function createSocketPort (options: SocketPortOptions): SocketPort {
-  const { handleId, port, silenceTimeoutMs = WRITE_SILENCE_TIMEOUT_MS } = options
+  const { handleId, port, silenceTimeoutMs = WRITE_SILENCE_TIMEOUT_MS, browserAnswers } = options
 
   let dataCb: ((chunk: Uint8Array) => void) | undefined
   let readEndCb: ((code: OrivonErrorCode | undefined, platformCode?: string) => void) | undefined
@@ -108,7 +111,6 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
   let creditFlushScheduled = false
 
   let pendingWrite: { length: number, acceptedSoFar: number, resolve: () => void, reject: (error: OrivonError) => void } | undefined
-  let silenceTimer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
 
   let readTerminal = false
@@ -141,9 +143,17 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
     sinceLastCredit = 0
   }
 
-  function clearSilenceTimer (): void {
-    if (silenceTimer !== undefined) { clearTimeout(silenceTimer); silenceTimer = undefined }
-  }
+  const silence = watchSilence({
+    ms: silenceTimeoutMs,
+    browserAnswers,
+    onDead: () => {
+      const error = toOrivonError('timeout')
+      pendingWrite?.reject(error)
+      pendingWrite = undefined
+      fatalCb?.('timeout')
+      forceRejectClosed(error)
+    }
+  })
 
   // Armed only while a write is actually outstanding. The broker's
   // own heartbeat (port-sink.ts's armHeartbeat) is a no-op on an idle
@@ -152,15 +162,8 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
   // ordinary quiet spell: a choked BitTorrent peer's own keepalive is 120s,
   // well past WRITE_SILENCE_TIMEOUT_MS.
   function resetSilenceTimer (): void {
-    clearSilenceTimer()
-    if (disposed) return
-    silenceTimer = setTimeout(() => {
-      const error = toOrivonError('timeout')
-      pendingWrite?.reject(error)
-      pendingWrite = undefined
-      fatalCb?.('timeout')
-      forceRejectClosed(error)
-    }, silenceTimeoutMs)
+    if (disposed) silence.stop()
+    else silence.restart()
   }
 
   port.onMessage((raw) => {
@@ -182,7 +185,7 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
         if (pendingWrite !== undefined) {
           pendingWrite.acceptedSoFar += message.bytesAccepted
           if (pendingWrite.acceptedSoFar >= pendingWrite.length) {
-            clearSilenceTimer()
+            silence.stop()
             pendingWrite.resolve()
             pendingWrite = undefined
           } else {
@@ -194,7 +197,7 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
         // exactOptionalPropertyTypes: an explicit `platformCode: undefined`
         // is not the same as omitting the key.
         const error = toOrivonError(message.code, message.platformCode === undefined ? {} : { platformCode: message.platformCode })
-        clearSilenceTimer()
+        silence.stop()
         pendingWrite?.reject(error)
         pendingWrite = undefined
         // 'closed' says only the writing side is over (the other end stopped taking writes):
@@ -235,7 +238,8 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
   // state machine (guarded explicitly rather than only trusting the
   // main-world WritableStream's own re-entrancy guarantee -- see the header).
   function sendOneWrite (chunk: Uint8Array): Promise<void> {
-    if (disposed) return Promise.reject(toOrivonError('closed'))
+    // Nobody answers a write once the writing side is over: it would wait for the silence to end it.
+    if (disposed || writeTerminal) return Promise.reject(toOrivonError('closed'))
     if (pendingWrite !== undefined) return Promise.reject(toOrivonError('invalid', { message: 'a write is already pending on this socket' }))
     // Structured clone copies a view's WHOLE underlying buffer, so a small
     // view over a large buffer (every piece of a split write) is copied out
@@ -291,7 +295,7 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
     },
     abortWrite () {
       port.postMessage({ kind: 'write-abort', handleId })
-      clearSilenceTimer()
+      silence.stop()
       const error = toOrivonError('reset')
       pendingWrite?.reject(error)
       pendingWrite = undefined
@@ -301,7 +305,7 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
     closed,
     dispose () {
       disposed = true
-      clearSilenceTimer()
+      silence.stop()
       // An app-initiated close resolves `closed` (handle-contracts.md's
       // close table) rather than leaving it, and any write still in flight,
       // hanging forever now that no ack or timeout can ever reach it.

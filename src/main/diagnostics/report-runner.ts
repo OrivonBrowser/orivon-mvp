@@ -5,6 +5,7 @@ import { cpus, freemem, homedir, release, totalmem } from 'node:os'
 import { app, clipboard, net, screen } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
+import { waylandHybridReading } from '../graphics/wayland-hybrid-runner.js'
 import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
 import { isFoundHost } from '../route/tunnel-domains-subsystem.js'
 import { secureDnsAnswering, secureDnsHistory } from '../privacy/install-privacy-net.js'
@@ -142,6 +143,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     },
     gpuStatus: app.getGPUFeatureStatus(),
     x11Vulkan: x11VulkanReading(),
+    twoCards: waylandHybridReading(),
     webgpuSites: { default: String(services.settings.get('sites.webgpu')), ...siteAnswerCounts(services.siteSettings.entries(), 'webgpu') },
     gpuInfo,
     displays: screen.getAllDisplays().map((display) => ({ width: display.size.width, height: display.size.height, scaleFactor: display.scaleFactor })),

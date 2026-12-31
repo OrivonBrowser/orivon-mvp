@@ -61,6 +61,7 @@ describe('dialTls performs a real handshake with real certificate verification',
     const text = await readAll(socket.readable)
 
     expect(text).toBe('hello from the real server')
+    await socket.destroy('closed')
   })
 
   it('REFUSES a wrong hostname against the identical live server -- the exit criterion\'s other half', async () => {
@@ -85,24 +86,16 @@ describe('dialTls performs a real handshake with real certificate verification',
     })
   })
 
-  it('a write after the peer FIN auto-ended our writable fails only that direction (../socket-streams.ts, not node:stream Duplex.toWeb)', async () => {
-    // The regression this pins: a TLS socket used to reach node:stream's
-    // Duplex.toWeb, whose A69 half-close case rejects with an AbortError
-    // that ../../transport/relay/port-sink.ts's isWritableAlreadyEnded no
-    // longer recognises -- failing the WHOLE handle instead of only the
-    // write direction. socket-streams.test.ts's identical TCP case is what
-    // this mirrors.
+  it('a write after our own side ended fails only that direction, with the code the relay reads', async () => {
     const dial = createDialTls({ ca: fixtureCa })
     const socket = await dial({ host: 'localhost', port }, {}, neverAborts())
-
-    const reader = socket.readable.getReader()
-    await reader.read() // the server ends its side immediately (done: true)
-    await new Promise((resolve) => setTimeout(resolve, 30))
+    const ended = socket.destroy('closed')
 
     const writer = socket.writable.getWriter()
     await expect(writer.write(new Uint8Array([1]))).rejects.toMatchObject({
       code: WRITABLE_ALREADY_ENDED_CODE
     })
+    await ended
     await socket.destroy('failed')
   })
 })

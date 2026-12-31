@@ -25,7 +25,7 @@
 
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
-import { CHILD_HOST_CONNECT_CHANNEL, CHILD_HOST_PORT_CHANNEL } from '../main/channels.js'
+import { CHILD_HOST_ANSWERS_CHANNEL, CHILD_HOST_CONNECT_CHANNEL, CHILD_HOST_PORT_CHANNEL } from '../main/channels.js'
 
 const APP_TAB_FLAG = '--orivon-app-tab'
 
@@ -68,20 +68,31 @@ export interface ChildrenPageBridge {
   kill: (childId: string) => void
 }
 
-/** Longer than main's own wait for a new host to be ready, so a slow build is never cut short here. */
-const HOST_ANSWER_TIMEOUT_MS = 15_000
+/** How long the page waits before it asks main whether its connect is still to be answered, and between two such questions. */
+const HOST_LIFE_MS = 15_000
 
 /** The one IPC round trip this whole bridge ever makes (F6: at most once
  * per document -- everything after the first `start()` reuses it, or, once
  * it fails, retries fresh rather than replaying a cached rejection forever). */
 function requestHostPort (): Promise<MessagePort> {
   return new Promise((resolve, reject) => {
-    // Main answers every connect, with no port when it refuses; this only covers an answer that never comes.
-    const timer = setTimeout(() => {
-      ipcRenderer.removeListener(CHILD_HOST_PORT_CHANNEL, onPort)
-      reject(new Error('orivon: the child host did not answer'))
-    }, HOST_ANSWER_TIMEOUT_MS)
+    // Main answers every connect, with no port when it refuses, and a busy computer takes long to start a host: there is no limit of
+    // time. What this covers is an answer that was lost: main says that none is to come, and one it had just sent has had its time.
+    let timer: ReturnType<typeof setTimeout>
+    let over = false
+    const ask = (none: boolean): void => {
+      timer = setTimeout(() => {
+        if (none) {
+          over = true
+          ipcRenderer.removeListener(CHILD_HOST_PORT_CHANNEL, onPort)
+          reject(new Error('orivon: the child host did not answer'))
+          return
+        }
+        ;(ipcRenderer.invoke(CHILD_HOST_ANSWERS_CHANNEL) as Promise<boolean>).then((answers) => { if (!over) ask(!answers) }, () => { if (!over) ask(false) })
+      }, HOST_LIFE_MS)
+    }
     const onPort = (event: IpcRendererEvent): void => {
+      over = true
       clearTimeout(timer)
       const port = event.ports[0]
       if (port === undefined) { reject(new Error('orivon: the child host handshake carried no port')); return }
@@ -89,6 +100,7 @@ function requestHostPort (): Promise<MessagePort> {
     }
     ipcRenderer.once(CHILD_HOST_PORT_CHANNEL, onPort)
     ipcRenderer.send(CHILD_HOST_CONNECT_CHANNEL)
+    ask(false)
   })
 }
 

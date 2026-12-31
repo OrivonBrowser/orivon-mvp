@@ -448,3 +448,54 @@ describe('PaneHost mending a pane whose page is hidden', () => {
     } finally { vi.useRealTimers() }
   })
 })
+
+describe('PaneHost: a view that replaces another in a lone pane', () => {
+  /** The page of `B` reads hidden while a question covers the tab, and after it until the view is hidden and shown again. */
+  const covered = (uncoversAtMs: number) => {
+    const { children, view } = setup()
+    let time = 0
+    let shown = false
+    const toggles: boolean[] = []
+    view('B').setVisible = vi.fn((on: boolean) => { toggles.push(on); if (on && toggles.at(-2) === false && time >= uncoversAtMs) shown = true })
+    const contentView = {
+      get children () { return children.map(view) },
+      addChildView: (child: { name: string }) => { children.push(child.name) },
+      removeChildView: (child: { name: string }) => { children.splice(children.indexOf(child.name), 1) }
+    }
+    const asked = vi.fn(async () => await Promise.resolve(shown))
+    const host = new PaneHost(contentView as never, undefined, asked)
+    host.show([{ id: 'a', view: view('A') as never, bounds: B(0) }])
+    return { host, view, asked, isShown: () => shown, run: async (ms: number) => { for (let i = 0; i < ms; i += 10) { time += 10; await vi.advanceTimersByTimeAsync(10) } } }
+  }
+
+  it.each([0, 50, 300, 1200, 5000])('ends on screen when the question over it closes after %i ms', async (closesAt) => {
+    vi.useFakeTimers()
+    try {
+      const { host, view, asked, isShown, run } = covered(closesAt)
+      host.replace('a', view('B') as never, B(0))
+      await run(7000)
+      expect(isShown()).toBe(true)
+      // Nothing is asked once the page is shown.
+      const before = asked.mock.calls.length
+      await run(7000)
+      expect(asked).toHaveBeenCalledTimes(before)
+      expect(before).toBeLessThanOrEqual(4)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('is left alone when its page is shown, and when it has left the pane', async () => {
+    vi.useFakeTimers()
+    try {
+      const { host, view, asked, run } = covered(0)
+      asked.mockResolvedValue(true)
+      host.replace('a', view('B') as never, B(0))
+      await run(7000)
+      expect(asked).toHaveBeenCalledTimes(1)
+      expect(view('B').setVisible).not.toHaveBeenCalledWith(false)
+      host.replace('a', view('C') as never, B(0))
+      host.hide('a')
+      await run(7000)
+      expect(asked).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
+  })
+})
