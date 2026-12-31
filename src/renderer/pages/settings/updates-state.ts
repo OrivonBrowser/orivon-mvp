@@ -44,11 +44,24 @@ export class UpdatesState {
     return true
   }
 
-  /** Asks main what is on offer, so a release its background look found shows without pressing Check. */
-  async load (): Promise<void> {
-    const reply = await this.bridge.request('updates', { type: 'state' }) as { ok?: boolean, answer?: Answer | null, auto?: AutoUpdateView } | undefined
-    if (reply?.ok === true && reply.auto !== undefined) this.automatic = reply.auto
-    if (reply?.ok === true && reply.answer !== undefined && reply.answer !== null && this.answer === null) this.answer = reply.answer
+  /** Asks main what is on offer, so a release its background look found shows without pressing Check. The page must not wait for it: main
+   * first finds out whether this copy can replace itself, and a `.deb` asks the package manager, for a second and more on a slow disk. */
+  load (): void {
+    this.bridge.request('updates', { type: 'state' }).then((answered) => {
+      const reply = answered as { ok?: boolean, answer?: Answer | null, auto?: AutoUpdateView } | undefined
+      if (reply?.ok !== true) return
+      let news = false
+      // A push that came meanwhile is newer than this answer.
+      if (reply.auto !== undefined && this.automatic === null) {
+        this.automatic = reply.auto
+        news = reply.auto.state !== 'idle' || reply.auto.unavailable !== undefined
+      }
+      if (reply.answer !== undefined && reply.answer !== null && this.answer === null) {
+        this.answer = reply.answer
+        news = true
+      }
+      if (news) this.changed()
+    }, (error: unknown) => { console.error('[settings] what the updates are doing could not be read:', error) })
   }
 
   /** The automatic update's state, or null before it was told or where there is none. */
