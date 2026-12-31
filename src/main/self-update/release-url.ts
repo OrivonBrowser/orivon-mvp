@@ -4,6 +4,10 @@
 export const GITHUB_OWNER = 'OrivonBrowser'
 export const GITHUB_REPO = 'orivon-mvp'
 
+/** Orivon's own site: where the person is sent for a release Orivon's key has not signed. */
+export const SITE_NAME = 'orivonstack.com'
+export const SITE_URL = `https://${SITE_NAME}/`
+
 export const RELEASES_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`
 
 const VERSION_TAG = /^v?\d+\.\d+\.\d+/

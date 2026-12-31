@@ -79,7 +79,9 @@ it('draws the provider\'s own look on the mark and the chip it added, on a row a
   try {
     await describeBuiltIns(app, BUILT_INS)
     const page = await openIntegrations(app, chrome, FEEDS_PATH)
-    expect(await waitFor(async () => (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3', 15_000)).toBe(true)
+    // Each row's answer lands by itself, so every row read below is waited for.
+    const text = async (name: string): Promise<string | undefined> => (await marksOf(page, name))[0]?.text
+    expect(await waitFor(async () => (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3' && (await text('Beta feed')) === 'Web2.5' && (await text('Price desk')) === 'Web2.5', 15_000)).toBe(true)
 
     // Web3 is restyled by this provider; the evaluation names its mark "audited", which is drawn beside it.
     const [graded, added] = await marksOf(page, 'Alpha feed')

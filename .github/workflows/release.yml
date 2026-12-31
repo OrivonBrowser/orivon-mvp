@@ -60,6 +60,8 @@ jobs:
   # checkpoint over MAX_CHECKPOINT_AGE_DAYS. The app refuses a checkpoint over 14 days old, so a fresh install of
   # a release shipping one verifies no .eth name. Other runs pass through it.
   preflight:
+    # The standing `windows-setup` release (scripts/release/setup-release.mjs) is published by hand and builds nothing.
+    if: github.event.release.tag_name != 'windows-setup'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -138,7 +140,9 @@ jobs:
               release/*.AppImage
           - os: windows-latest
             platform: win
-            files: release/Orivon-Setup-*.exe
+            files: |
+              release/Orivon-Setup-*.exe
+              release/Orivon-Setup.exe
           - os: macos-latest
             platform: mac
             files: release/*.dmg
@@ -648,6 +652,19 @@ jobs:
           node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs $exe --runs 3 --label "baseline $env:BASELINE" --json start-probe/win-baseline.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      # The setup program's bytes never change once released, so the release takes the committed file and builds none.
+      - name: Add the committed setup program, Orivon-Setup.exe, to the release's files
+        if: matrix.platform == 'win'
+        run: |
+          set -euo pipefail
+          dir=packaging/windows-setup
+          if [ ! -f "$dir/Orivon-Setup.exe" ]; then
+            echo "::notice title=Windows setup::$dir/Orivon-Setup.exe is not committed, so the release does not carry it"
+            exit 0
+          fi
+          (cd "$dir" && sha256sum -c Orivon-Setup.exe.sha256)
+          cp "$dir/Orivon-Setup.exe" release/
+
       # Not named orivon-*, like the Store package below: the release takes only those. The CPU profiles go with them.
       - name: Keep the start timings
         if: always()
@@ -716,7 +733,7 @@ jobs:
   # and never join a release: they are copies of the plain ones, made outside the workflow
   # (docs/development/packaging.md section Tagged packages).
   flavours:
-    if: ${{ inputs.tag == '' }}
+    if: ${{ inputs.tag == '' && github.event.release.tag_name != 'windows-setup' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

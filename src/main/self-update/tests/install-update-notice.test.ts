@@ -5,6 +5,10 @@ import type { UpdateNotice, UpdateOffer } from '../update-notice.js'
 
 const PENDING: UpdateOffer = { current: '0.0.11', latest: 'v0.0.12', url: 'https://example.invalid/', pending: true }
 
+function fakeAuto () {
+  return { view: () => ({ state: 'idle' }), onChange: () => () => {}, tryAsk: vi.fn(async () => {}), switchedOff: vi.fn(async () => {}), stop: () => {}, run: vi.fn(async () => {}) }
+}
+
 function installed (over: { tryAsk: () => Promise<void>, kiosk?: boolean }) {
   let offer: UpdateOffer | null = PENDING
   let listener: (offer: UpdateOffer | null) => void = () => {}
@@ -13,7 +17,8 @@ function installed (over: { tryAsk: () => Promise<void>, kiosk?: boolean }) {
     offer: () => offer,
     tryAsk,
     runScheduled: vi.fn(async () => {}),
-    onChange: (next: (offer: UpdateOffer | null) => void) => { listener = next; return () => {} }
+    onChange: (next: (offer: UpdateOffer | null) => void) => { listener = next; return () => {} },
+    auto: fakeAuto()
   } as unknown as UpdateNotice
   const services = { browserUpdate: notice, kiosk: over.kiosk === true, settings: { get: () => true, onChange: () => () => {} } }
   installUpdateNotice.install({ once: () => {} } as never, services as never, {} as never, { isPrivate: false } as never)
@@ -49,5 +54,57 @@ describe('the update notice installer', () => {
     kiosk.changeTo(PENDING)
     await vi.advanceTimersByTimeAsync(3 * RETRY_MS)
     expect(kiosk.tryAsk).not.toHaveBeenCalled()
+  })
+})
+
+describe('the automatic update\'s wiring', () => {
+  const settings = (values: Record<string, boolean>) => {
+    const listeners: Array<(change: { key: string }) => void> = []
+    return {
+      get: (key: string) => values[key] ?? true,
+      onChange: (next: (change: { key: string }) => void) => { listeners.push(next); return () => {} },
+      set: (key: string, value: boolean) => { values[key] = value; for (const listener of listeners) listener({ key }) }
+    }
+  }
+
+  const wire = (values: Record<string, boolean> = {}) => {
+    const auto = fakeAuto()
+    const store = settings(values)
+    const notice = { offer: () => null, tryAsk: async () => {}, runScheduled: async () => {}, onChange: () => () => {}, auto }
+    const services = { browserUpdate: notice as unknown as UpdateNotice, kiosk: false, settings: store }
+    const context = [{ once: () => {} } as never, services as never, {} as never, { isPrivate: false } as never] as const
+    installUpdateNotice.install(...context)
+    installUpdateNotice.afterStart?.(...context)
+    return { auto, store }
+  }
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+
+  it('runs once the browser is up, then hourly and when a setting is switched on', async () => {
+    vi.stubEnv('ORIVON_UPDATE_CHECK', '')
+    const { auto, store } = wire({ 'updates.install': false })
+    expect(auto.run).not.toHaveBeenCalled()
+    store.set('updates.install', true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(auto.run).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(auto.run).toHaveBeenCalledTimes(2)
+  })
+
+  it('forgets what it made ready when either setting is switched off', () => {
+    const first = wire()
+    first.store.set('updates.install', false)
+    expect(first.auto.switchedOff).toHaveBeenCalledTimes(1)
+    const second = wire()
+    second.store.set('updates.check', false)
+    expect(second.auto.switchedOff).toHaveBeenCalledTimes(1)
+  })
+
+  it('never runs in a launch that forced the checks off', async () => {
+    vi.stubEnv('ORIVON_UPDATE_CHECK', 'off')
+    const { auto } = wire()
+    await vi.advanceTimersByTimeAsync(2 * 60 * 60_000)
+    expect(auto.run).not.toHaveBeenCalled()
   })
 })

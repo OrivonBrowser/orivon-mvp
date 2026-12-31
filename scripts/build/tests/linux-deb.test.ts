@@ -1,5 +1,5 @@
 // test:changed reads electron-builder.yml build/linux
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { root } from '../../../electron.vite.config.js'
@@ -32,5 +32,21 @@ describe('the deb', () => {
     const script = readFileSync(resolve(root, 'build/linux/after-install.tpl'), 'utf8')
     const lines = script.split('\n').filter((line) => !line.trimStart().startsWith('#'))
     expect(lines.filter((line) => line.includes('chrome-sandbox'))).toEqual(["chmod 4755 '/opt/${sanitizedProductName}/chrome-sandbox' || true"])
+  })
+
+  // The browser updates itself through a root helper that only the .deb may install.
+  it('packs the update helper, its key and its polkit action, and depends on what they run', () => {
+    expect(list('depends')).toEqual(expect.arrayContaining(['pkexec | policykit-1', 'openssl']))
+    expect(list('fpm')).toEqual([
+      'build/linux/orivon-install-update=/opt/Orivon/resources/orivon-install-update',
+      'build/update-signing-key.pub.pem=/opt/Orivon/resources/update-signing-key.pub.pem',
+      'build/linux/com.orivonstack.orivon.update.policy=/usr/share/polkit-1/actions/com.orivonstack.orivon.update.policy'
+    ])
+    for (const entry of list('fpm')) expect(existsSync(resolve(root, entry.split('=')[0] as string))).toBe(true)
+    const policy = readFileSync(resolve(root, 'build/linux/com.orivonstack.orivon.update.policy'), 'utf8')
+    expect(policy).toContain('<allow_active>yes</allow_active>')
+    expect(policy).toContain('<allow_inactive>no</allow_inactive>')
+    expect(policy).toContain('<allow_any>no</allow_any>')
+    expect(policy).toContain('>/opt/Orivon/resources/orivon-install-update</annotate>')
   })
 })

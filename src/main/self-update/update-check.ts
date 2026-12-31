@@ -1,16 +1,6 @@
-// Update check: looks, never installs.
-//
-// Unsigned auto-install is not built: unsigned
-// electron-updater on Linux verifies only a SHA-512 fetched from the SAME
-// HOST that serves the binary, which is a standing remote-code-execution
-// channel keyed to a GitHub token -- weaker than what ADR-0005 demands of
-// third-party apps, which is the wrong way round for the browser's own
-// binary. This file checks and links to the release. Signing the
-// update manifest with an offline key is the next upgrade.
-//
-// This file therefore contains no download, no signature/hash verification,
-// and no install step, anywhere. The only network call it makes is a read of
-// GitHub's list of recent releases.
+// Update check: looks, never installs. It reads GitHub's list of recent releases, says whether one is newer than
+// the running version, and links to its page: no download, verification or install step is in this file. Installing
+// is the automatic update's (./auto-update.ts), which takes only what Orivon's own key signed.
 //
 // STRUCTURE, innermost (pure) to outermost (real I/O): this file's own
 // decision table, then its checkForUpdate wrapper composing it around an

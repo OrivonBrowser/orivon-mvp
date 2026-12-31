@@ -8,8 +8,8 @@ const row = (id: string): Row => about.rows.find((candidate) => candidate.id ===
 
 const INFO: AboutInfo = { version: '1.0.0', electron: '44', chromium: '150', node: '24', platform: 'win32', userAgent: 'x', developerMode: false, updatesFromStore: false }
 
-function state (over: Partial<AboutInfo>, isPrivate = false, failed = false): SettingsState {
-  return { about: { ...INFO, ...over }, profiles: { isPrivate }, updates: { words: () => '', available: () => null, failed: () => failed } } as unknown as SettingsState
+function state (over: Partial<AboutInfo>, isPrivate = false, failed = false, auto: object | null = null): SettingsState {
+  return { about: { ...INFO, ...over }, profiles: { isPrivate }, updates: { words: () => '', available: () => null, failed: () => failed, auto: () => auto } } as unknown as SettingsState
 }
 
 describe('the update rows of About', () => {
@@ -39,5 +39,27 @@ describe('the update rows of About', () => {
     expect(control).toMatchObject({ type: 'action', label: 'Report this problem' })
     await control.run({ updates: { report } } as unknown as SettingsState)
     expect(report).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the automatic update rows of About', () => {
+  const ids = ['updates-install', 'updates-github', 'updates-unavailable', 'updates-state', 'updates-restart']
+  const shown = (s: SettingsState): string[] => ids.filter((id) => row(id).visible?.(s) === true)
+
+  it('come in this order, above the check and its answer', () => {
+    const order = about.rows.map((candidate) => candidate.id).filter((id) => id.startsWith('updates-'))
+    expect(order.slice(0, 6)).toEqual(['updates-install', 'updates-unavailable', 'updates-check', 'updates-github', 'updates-state', 'updates-restart'])
+  })
+
+  it('offer the switches, and the state and a restart only when there is one', () => {
+    expect(shown(state({}))).toEqual(['updates-install', 'updates-github'])
+    expect(shown(state({}, false, false, { state: 'downloading', words: 'Downloading Orivon 0.3.0 (42%)' }))).toEqual(['updates-install', 'updates-github', 'updates-state'])
+    expect(shown(state({}, false, false, { state: 'ready', words: 'ready' }))).toEqual(['updates-install', 'updates-github', 'updates-state', 'updates-restart'])
+    expect(shown(state({}, false, false, { state: 'ready', words: 'ready', waiting: true }))).toEqual(['updates-install', 'updates-github', 'updates-state'])
+  })
+
+  it('say why a copy cannot update itself in place of the switches, and nothing in a Store install', () => {
+    expect(shown(state({}, false, false, { state: 'idle', words: '', unavailable: 'why' }))).toEqual(['updates-unavailable'])
+    expect(shown(state({ updatesFromStore: true }))).toEqual([])
   })
 })

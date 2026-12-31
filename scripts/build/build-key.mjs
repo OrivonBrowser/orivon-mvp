@@ -22,6 +22,7 @@ export const BUILD_INPUTS = [
   'vendor',
   'resources',
   'docs/privacy/notice.md',
+  'build/update-signing-key.pub.pem',
   CONFIG,
   'tsconfig.json',
   'package.json',

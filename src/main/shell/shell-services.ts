@@ -20,7 +20,7 @@ import { SettingsStore } from '../settings/settings-store.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import type { UpdateOffer } from '../install/app-updates.js'
 import { createBrowserUpdate } from '../self-update/update-check-runner.js'
-import type { UpdateNotice } from '../self-update/update-notice.js'
+import type { BrowserUpdate } from '../self-update/update-check-runner.js'
 import { createMixedScoreClient } from '../browsing/mixed-score-client.js'
 import { createProviderMarksLists } from '../browsing/provider-marks-lists.js'
 import type { ProviderMarksLists } from '../browsing/provider-marks-lists.js'
@@ -97,7 +97,7 @@ const THUMBNAIL_WAIT_MS = 400
 export interface ShellServices {
   readonly bookmarks: BookmarkStore
   /** A newer release of Orivon itself: what Settings shows of it, and the question that tells the person (`self-update/`). */
-  readonly browserUpdate: UpdateNotice
+  readonly browserUpdate: BrowserUpdate
   /** The tabs and windows closed, newest first: what Reopen closed tab brings back. In memory. */
   readonly closedTabs: ClosedStack
   readonly commands: CommandBus
@@ -208,7 +208,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
   }
 
   return {
-    browserUpdate: createBrowserUpdate({ app, windows, kiosk }),
+    browserUpdate: createBrowserUpdate({ app, windows, kiosk, isPrivate: runtime.isPrivate, settings, registryDir: runtime.profiles.registryDir }),
     bookmarks: new BookmarkStore(join(userDataPath, 'bookmarks.json'), undefined, undefined, startsFromDefaultProfile() ? () => defaultBookmarks(currentDefaultProfileDir()) : undefined),
     closedTabs,
     commands: new CommandBus(),

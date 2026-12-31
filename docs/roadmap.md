@@ -19,8 +19,6 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 
 ## Expected next
 
-- Signed self-update: the check runs by default, installing always waits for the person's
-  "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.
 - More ported apps.
 

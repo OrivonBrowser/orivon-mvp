@@ -93,13 +93,12 @@ publish: null
 # github.com/OrivonBrowser/orivon-mvp), and per electron-builder's own PublishManager,
 # an explicit `null` here -- not just omitting the key -- is what guarantees no
 # `app-update.yml` is written into the packaged resources and no publish config is
-# resolved from any source. Unsigned auto-install is not built: unsigned `electron-updater` on
-# Linux verifies only a SHA-512 fetched from the same host that serves the binary, which is a
-# standing remote-code-execution channel keyed to a GitHub token. Orivon checks and notifies instead (a separate,
-# already-scoped build step) -- this key exists so that decision cannot be silently
-# undone by a future contributor passing `--publish` without reading either doc.
-# The release workflow attaches packages with `gh release upload`, which writes no
-# update metadata.
+# resolved from any source. Orivon does not use `electron-updater`: unsigned, on Linux, it
+# verifies only a SHA-512 fetched from the same host that serves the binary, a standing
+# remote-code-execution channel keyed to a GitHub token. It updates itself from a list of
+# packages an offline key signed (src/main/self-update/). This key keeps a `--publish` from
+# adding the other channel. The release workflow attaches packages with `gh release upload`,
+# which writes no update metadata.
 
 # --- Electron fuses ------------------------------------------------------------------
 # Toggles written into the packaged Electron binary after packing and before signing
@@ -256,6 +255,16 @@ deb:
     - libgbm1
     - libasound2t64 | libasound2
     - libglib2.0-bin
+    # An update is installed by build/linux/orivon-install-update: pkexec runs it, openssl checks the signature.
+    - pkexec | policykit-1
+    - openssl
+
+  # The update helper and its polkit action, packed into the .deb only (src/main/self-update/install/README.md). The key
+  # it trusts is the file the browser is built from.
+  fpm:
+    - build/linux/orivon-install-update=/opt/Orivon/resources/orivon-install-update
+    - build/update-signing-key.pub.pem=/opt/Orivon/resources/update-signing-key.pub.pem
+    - build/linux/com.orivonstack.orivon.update.policy=/usr/share/polkit-1/actions/com.orivonstack.orivon.update.policy
 
   # electron-builder's script, except that the sandbox helper is always setuid root (build/linux/after-install.tpl).
   afterInstall: build/linux/after-install.tpl

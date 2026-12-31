@@ -233,7 +233,8 @@ describe('routed WebSocket -- the native path', () => {
     ws.send('out')
     ws.binaryType = 'blob'
     ws.close(4000, 'bye')
-    native.dispatchEvent(new CloseEvent('close', { code: 4000, reason: 'bye', wasClean: true }))
+    // Node 22 has no global CloseEvent.
+    native.dispatchEvent(Object.assign(new Event('close'), { code: 4000, reason: 'bye', wasClean: true }))
     expect(native.calls).toEqual([['send', 'out'], ['close', 4000, 'bye']])
     expect(native.binaryType).toBe('blob')
     expect(seen).toEqual(['open', { message: 'hi' }, { close: 4000, reason: 'bye', wasClean: true }])

@@ -1,0 +1,129 @@
+#!/bin/sh
+# Installs an Orivon update the browser downloaded, as root, through pkexec and without a password
+# (com.orivonstack.orivon.update.policy). Whoever calls it is not trusted: it takes one folder holding
+# orivon-update.json, orivon-update.json.sig and the .deb they name, works only on copies of those three in a folder of
+# root's own, and installs the .deb only when a key this package came with signed the list, the file is the one the list
+# names and it is a newer orivon package than the one installed. Nothing from the folder is ever run or echoed.
+#
+# Exit codes: 10 wrong call, 11 a file could not be copied, 12 not signed, 13 not the listed package, 14 not an orivon
+# package of that version, 15 not newer, 16 Orivon is still running, 17 the system is shutting down, 18 the install failed,
+# 19 the package manager is busy, 20 another run of this helper is at work. After 16, 17, 19 and 20 the browser does not
+# count the run as a failed attempt. Checking the signature takes OpenSSL 3.0 or later (pkeyutl -rawin); an older one
+# ends as 12, not signed.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+LC_ALL=C
+export LC_ALL
+unset IFS CDPATH ENV
+umask 077
+
+APP=/opt/Orivon
+KEYS=$APP/resources/update-signing-key.pub.pem
+WORK_PARENT=/var/tmp
+# In a folder only root can write.
+LOCK=/run/orivon-install-update.lock
+
+say () {
+  echo "orivon-install-update: $*" >&2
+  command -v logger >/dev/null 2>&1 && logger -t orivon-install-update -- "$*" 2>/dev/null
+  return 0
+}
+
+stop () { code=$1; shift; say "$*"; exit "$code"; }
+
+[ "$#" -eq 1 ] || stop 10 "expects one folder"
+case $1 in /*) ;; *) stop 10 "the folder must be an absolute path" ;; esac
+[ -d "$1" ] || stop 10 "not a folder"
+source_folder=$1
+
+exec 9>"$LOCK" || stop 11 "no lock file"
+flock -n 9 || stop 20 "another update is being installed"
+
+work=$(mktemp -d "$WORK_PARENT/orivon-update.XXXXXX") || stop 11 "no working folder"
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
+
+# Copies the plain file $1 of the folder into the working folder, refusing a link and more than $2 bytes. The limit on
+# time ends a read from something that is not a file after all.
+take () {
+  from=$source_folder/$1
+  [ -f "$from" ] && [ ! -L "$from" ] || stop 11 "$1 is not a plain file"
+  timeout 120 dd if="$from" of="$work/$1" bs=1M iflag=nofollow,count_bytes,fullblock count=$(($2 + 1)) status=none 2>/dev/null \
+    || stop 11 "$1 could not be copied"
+  [ "$(wc -c <"$work/$1")" -le "$2" ] || stop 11 "$1 is too large"
+}
+
+take orivon-update.json 65536
+take orivon-update.json.sig 1024
+
+base64 -d "$work/orivon-update.json.sig" >"$work/signature" 2>/dev/null || stop 12 "the signature is not base64"
+awk -v out="$work" '/^-----BEGIN PUBLIC KEY-----/ { n++; writing = 1 } writing { print > (out "/key." n) } /^-----END PUBLIC KEY-----/ { writing = 0 }' "$KEYS" 2>/dev/null
+signed=
+for key in "$work"/key.*; do
+  [ -f "$key" ] || continue
+  if openssl pkeyutl -verify -pubin -inkey "$key" -rawin -in "$work/orivon-update.json" -sigfile "$work/signature" >/dev/null 2>&1; then
+    signed=yes
+    break
+  fi
+done
+[ -n "$signed" ] || stop 12 "no trusted key signed the list"
+
+# The list is the maintainer's from here on. Its entries are flat objects, so each lands on a line of its own.
+flat=$(tr -d ' \n\r\t' <"$work/orivon-update.json")
+case $flat in *'"format":"orivon-update/1"'*) ;; *) stop 12 "the list has an unknown format" ;; esac
+version=$(printf '%s\n' "$flat" | sed -n 's/.*"version":"\([0-9][0-9.]*\)".*/\1/p')
+printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || stop 12 "the list has no plain version"
+name=orivon_${version}_amd64.deb
+entry=$(printf '%s\n' "$flat" | tr '{}' '\n\n' | grep -F "\"name\":\"$name\"")
+[ "$(printf '%s\n' "$entry" | grep -c .)" -eq 1 ] || stop 13 "the list does not name $name"
+sum=$(printf '%s\n' "$entry" | sed -n 's/.*"sha256":"\([0-9a-f]\{64\}\)".*/\1/p')
+[ -n "$sum" ] || stop 13 "the list has no checksum for $name"
+size=$(printf '%s\n' "$entry" | sed -n 's/.*"size":\([0-9]\{1,10\}\)[,}]*.*/\1/p')
+[ -n "$size" ] && [ "$size" -le 2147483648 ] || stop 13 "the list has no size for $name"
+
+installed=$(dpkg-query -W -f='${Version}' orivon 2>/dev/null)
+[ -n "$installed" ] || stop 15 "orivon is not installed"
+dpkg --compare-versions "$version" gt "$installed" || stop 15 "$version is not newer than $installed"
+
+take "$name" "$size"
+[ "$(sha256sum "$work/$name" | cut -d ' ' -f 1)" = "$sum" ] || stop 13 "$name is not the file the list names"
+
+[ "$(dpkg-deb -f "$work/$name" Package 2>/dev/null)" = orivon ] || stop 14 "$name is not an orivon package"
+[ "$(dpkg-deb -f "$work/$name" Version 2>/dev/null)" = "$version" ] || stop 14 "$name is not version $version"
+# find, which goes on past a process whose program it cannot read (a kernel thread has none). A readlink given every
+# path at once may stop there (uutils, which Ubuntu 26.04 ships), and nothing would seem to run.
+running () {
+  [ -n "$(find /proc/[0-9]*/exe -maxdepth 0 -lname "$APP/*" 2>/dev/null)" ]
+}
+
+waited=0
+while running; do
+  [ "$waited" -lt 60 ] || stop 16 "Orivon is still running"
+  sleep 1
+  waited=$((waited + 1))
+done
+
+if command -v systemctl >/dev/null 2>&1; then
+  [ "$(systemctl is-system-running 2>/dev/null)" != stopping ] || stop 17 "the system is shutting down"
+fi
+
+DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND
+if command -v apt-get >/dev/null 2>&1; then
+  # --no-remove: an update never takes another package away to make room for itself.
+  set -- apt-get -y --no-remove --no-install-recommends -o DPkg::Lock::Timeout=30 -o Dpkg::Options::=--force-confold install "$work/$name"
+else
+  set -- dpkg --force-confold -i "$work/$name"
+fi
+if command -v systemd-inhibit >/dev/null 2>&1 && systemd-inhibit --what=shutdown:sleep --who=Orivon true >/dev/null 2>&1; then
+  set -- systemd-inhibit --what=shutdown:sleep --who=Orivon --why='Installing an Orivon update' "$@"
+fi
+
+if ! "$@" </dev/null >"$work/install.log" 2>&1; then
+  tail -n 5 "$work/install.log" | while IFS= read -r line; do say "$line"; done
+  if grep -qiE 'could not get lock|unable to (acquire|lock)|lock(ed)? by another process' "$work/install.log"; then
+    stop 19 "the package manager is busy"
+  fi
+  stop 18 "installing $version failed"
+fi
+say "installed $version"

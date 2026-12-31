@@ -43,6 +43,16 @@ describe('firstWindowOptions', () => {
       .toEqual({ place: { x: 100, y: 80, width: 900, height: 620 }, maximized: true })
   })
 
+  it('brings the last session back after a restart for an update, whatever the start-up setting says', () => {
+    const previous = sessionOf([savedWindow(['https://example.org/'])])
+    const options = firstWindowOptions({ services: services({ previous }), isPrivate: false, argv: ['orivon'], displays: [display], restoreSession: true })
+    expect(options.sessionRestored).toBe(true)
+    const fake = fakeTabs()
+    options.first?.(fake.tabs)
+    expect(fake.calls).toEqual(['create https://example.org/ back', 'activate t1'])
+    expect(firstWindowOptions({ services: services({ previous }), isPrivate: false, argv: ['orivon'], displays: [display] }).sessionRestored).toBeUndefined()
+  })
+
   it('does not restore a place in a private session or a kiosk', () => {
     expect(firstWindowOptions({ services: services({ saved }), isPrivate: true, argv: [], displays: [display] })).toEqual({})
     expect(firstWindowOptions({ services: services({ saved, kiosk: true }), isPrivate: false, argv: [], displays: [display] })).toEqual({})

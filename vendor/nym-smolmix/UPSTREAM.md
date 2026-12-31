@@ -23,13 +23,13 @@
 | `README.md` | Copied into the published directory as its `README.md` |
 | `UPSTREAM.md` | This page |
 
-`scripts/build-nym-tunnel.mjs` builds it. The published files, their sizes and their sha256 are pinned in
+`scripts/build/build-nym-tunnel.mjs` builds it. The published files, their sizes and their sha256 are pinned in
 `resources/nym-tunnel/nym-tunnel.json`, which is what the browser trusts: the build is a way to make the files again,
 never a step of installing or running Orivon.
 
 ## Patches
 
-Applied in this order by `scripts/build-nym-tunnel.mjs`.
+Applied in this order by `scripts/build/build-nym-tunnel.mjs`.
 
 1. **Raw TCP and UDP.** Adds `wasm/smolmix/src/raw.rs` (177 lines) and its `mod raw;` line in `src/lib.rs`. It
    exports two wasm-bindgen functions:
@@ -82,6 +82,6 @@ build there may differ; the manifest's hashes, not the build, are what the brows
 
 ## Updating
 
-Change the tag and commit in `scripts/build-nym-tunnel.mjs`, check that the patch still applies (`git apply
+Change the tag and commit in `scripts/build/build-nym-tunnel.mjs`, check that the patch still applies (`git apply
 --check`), build, measure it again as `docs/planning/nym-tunnel-plan.md` Step 1 does, publish the directory to IPFS and
 write the new CID and hashes into the manifest.

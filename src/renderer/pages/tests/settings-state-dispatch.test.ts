@@ -29,6 +29,20 @@ async function loadedState (replies: Record<string, unknown> = REPLIES): Promise
   return { state, fire: (topic, payload) => { handler?.(topic, payload) } }
 }
 
+describe('SettingsState load', () => {
+  // Main may ask the system's package manager before it can say what the updates are doing.
+  it('is done while what the updates are doing is still being found out', async () => {
+    const bridge = {
+      request: async (domain: string) => domain === 'updates' ? await new Promise(() => {}) : REPLIES[domain],
+      onEvent: () => () => {}
+    } as unknown as OrivonInternal
+    const state = new SettingsState(bridge)
+    const first = await Promise.race([state.load().then(() => 'loaded'), new Promise((resolve) => setTimeout(resolve, 2000, 'still waiting'))])
+    expect(first).toBe('loaded')
+    expect(state.updates.auto()).toBeNull()
+  })
+})
+
 describe('SettingsState dispatch', () => {
   it('routes apps.changed to the Web3sites part alone', async () => {
     vi.useFakeTimers()

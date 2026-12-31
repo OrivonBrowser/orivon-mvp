@@ -14,9 +14,13 @@ reason), so an upgrade can re-copy upstream and re-apply the list:
 Why it is here, not reimplemented: [`ADR-0043`](../docs/decisions/ADR-0043-chrome-extensions-run-on-electron-browser-shell-s-libraries.md).
 `chrome.*` itself is Orivon's own code ([`src/main/extension-platform/`](../src/main/extension-platform/)).
 
+[`monocypher/`](monocypher/) is [Monocypher](https://monocypher.org), unmodified, under BSD-2-Clause or CC0-1.0
+(`LICENCE.md`): the Windows setup program compiles its Ed25519 check into itself
+([`packaging/windows-setup/`](../packaging/windows-setup/)). `UPSTREAM.md` names the release and its hash.
+
 [`nym-smolmix/`](nym-smolmix/) is the exception: it holds no copy of Nym's source, only the patches to Nym's `smolmix` WebAssembly client (raw
 TCP and UDP, and a send queue that keeps its packets), the notes on its upstream (`UPSTREAM.md`), and the README of the
-published files. `scripts/build-nym-tunnel.mjs` clones the pinned tag outside this repository and builds it; the
+published files. `scripts/build/build-nym-tunnel.mjs` clones the pinned tag outside this repository and builds it; the
 result is published to IPFS and pinned by hash in `resources/nym-tunnel/nym-tunnel.json`.
 
 **What it depends on.** `electron`, `node:crypto`, `node:fs`, `node:path`, `node:stream`,

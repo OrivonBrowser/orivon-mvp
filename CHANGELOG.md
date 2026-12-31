@@ -10,6 +10,11 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
+  Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
+
 ### Fixed
 
 - **An app's file work no longer fails because the computer is busy.** A call was given up after 15 seconds, and a database or `git` stopped half way. A connection that was written to meanwhile was ended too.

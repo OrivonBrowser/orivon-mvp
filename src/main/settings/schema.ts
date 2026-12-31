@@ -108,8 +108,12 @@ const SPECS = {
   // Whether Orivon offers to keep a login a person types, and to fill one they saved.
   'passwords.offerToSave': { kind: 'bool', default: true },
   'passwords.autofill': { kind: 'bool', default: true },
-  // Whether Orivon asks GitHub, once a day, if a newer release exists. It never installs anything. On by default; a person can turn it off.
+  // Whether Orivon looks for a newer release. Off, it neither tells the person nor downloads anything.
   'updates.check': { kind: 'bool', default: true },
+  // Whether a newer release is downloaded by itself and installed when the browser closes. Off, the person is only told.
+  'updates.install': { kind: 'bool', default: true },
+  // Whether GitHub may serve an update when latest.orivonstack.eth does not answer: set by the person, or by their yes to the question.
+  'updates.github': { kind: 'bool', default: false },
   // An earlier version's switch of every light client. Nothing writes it now: the consumers that took the clients over carry an "off" of it once, each under a carried flag of its own (below, and the one beside the package's rows), and it stays as the person had it until the last has.
   'web3.lightClient': { kind: 'bool', default: true },
   // Whether the earlier switch above was carried into the rows of the packages that took over the light clients' other half: set once their rows were switched off, so a row the person turns on later is not switched off at the next start.

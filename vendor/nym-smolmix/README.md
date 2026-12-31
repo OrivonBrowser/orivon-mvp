@@ -21,4 +21,4 @@ and `mixDNS` are unchanged.
 `crypto.getRandomValues` and timers. One tunnel per module instance.
 
 **Where the source and the patch are.** `vendor/nym-smolmix/` in the Orivon repository
-(`UPSTREAM.md`, the patch, and `scripts/build-nym-tunnel.mjs`, which rebuilds these files).
+(`UPSTREAM.md`, the patch, and `scripts/build/build-nym-tunnel.mjs`, which rebuilds these files).

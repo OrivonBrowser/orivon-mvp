@@ -46,6 +46,7 @@ export function announcePageChanges (services: ShellServices, ctx: SubsystemCont
   services.searchEngines.onChange(() => { services.internalPages.publish('searchEngines.changed', undefined, ['settings']) })
   // A release found by the background look reaches an open Settings too, not only the one its own Check now found.
   services.browserUpdate.onChange((offer) => { services.internalPages.publish('updates.changed', answerOfOffer(offer), ['settings']) })
+  services.browserUpdate.auto.onChange(() => { services.internalPages.publish('updates.auto', services.browserUpdate.auto.view(), ['settings']) })
   services.shortcuts.onChange(() => { services.internalPages.publish('shortcuts.changed', services.shortcuts.rows(), ['settings']) })
   // Every grant/revoke, from every surface (install, the site-info popover, a
   // dev-grant test seam, the Apps list's own revoke), lands through the

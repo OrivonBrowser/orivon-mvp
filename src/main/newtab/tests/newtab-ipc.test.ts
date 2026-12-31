@@ -39,6 +39,7 @@ const background = {
 let offered: UpdatePill | null = null
 const updateListeners = new Set<() => void>()
 const asked = vi.fn()
+const openInternal = vi.fn()
 const update: NewTabUpdate = {
   shown: () => offered,
   onChange: (listener) => { updateListeners.add(listener); return () => { updateListeners.delete(listener) } },
@@ -66,7 +67,7 @@ function dispatch (frameUrl: string, isTopFrame: boolean, command: unknown = { t
 describe('registerNewTabIpc -- isFromDashboard', () => {
   const load = vi.fn(async () => {})
   const bookmarks = { getAll: vi.fn(() => [BOOKMARK]), load } as unknown as BookmarkStore
-  const windows = {} as WindowRegistry
+  const windows = { findOwner: () => ({ tabs: { openInternal } }) } as unknown as WindowRegistry
   registerNewTabIpc(DASHBOARD_URL, windows, bookmarks, featured, background, update, undefined, undefined, search)
 
   it('answers the dashboard\'s own top frame, once the bookmark file has been read', async () => {
@@ -193,6 +194,9 @@ describe('registerNewTabIpc -- the update button', () => {
     await dispatch('https://elsewhere.example/', true, { type: 'askUpdate' })
     await dispatch(DASHBOARD_URL, false, { type: 'askUpdate' })
     expect(asked).toHaveBeenCalledTimes(1)
+    // What it is given opens Settings at About in the window of the pressing tab.
+    ;(asked.mock.calls[0]?.[0] as () => void)()
+    expect(openInternal).toHaveBeenCalledExactlyOnceWith('settings', '/about')
   })
 
   it('tells a dashboard that asked, and has not left, when the button changes', async () => {
