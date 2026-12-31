@@ -105,15 +105,12 @@ describe('a plain request to the server of a written name', () => {
     expect((await ask(front, `http://${HOST}/`)).headers.location).toBe(expected)
   })
 
-  it('leaves the Host and the redirect of any other host as they are', async () => {
+  it('leaves the Host and the redirect of a server that stands for no written name as they are', async () => {
     const at = await server('http://bob@place/x')
     const { front } = await rig(ADDRESSED, at.port)
-    const answer = await ask(front, 'http://plain.ox-not/')
-    expect(answer.statusCode).toBe(403)
-    NAME_FORMS.set([])
-    const other = await ask(front, `http://${HOST}/`)
-    expect(other.headers.location).toBe('http://bob@place/x')
-    expect(at.seen.map((headers) => headers.host)).toEqual([HOST])
+    const answer = await ask(front, 'http://www.alice.ox/')
+    expect(answer.headers.location).toBe('http://bob@place/x')
+    expect(at.seen.map((headers) => headers.host)).toEqual(['www.alice.ox'])
   })
 
   it.each([
