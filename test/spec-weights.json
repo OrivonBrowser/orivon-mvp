@@ -260,6 +260,7 @@
   "test/extensions/e2e-extensions-sweep.test.ts": 45,
   "test/extensions/e2e-extensions-toolbar.test.ts": 11,
   "test/extensions/e2e-extensions-uninstall-data.test.ts": 17,
+  "test/extensions/e2e-extensions-webrequest-busy.test.ts": 55,
   "test/extensions/e2e-extensions-webrequest-served-addresses.test.ts": 29,
   "test/extensions/e2e-extensions-webrequest.test.ts": 24,
   "test/integrations/agent-leak-words.test.ts": 1,
