@@ -22,7 +22,8 @@ with main, and main sends it the requests from the default session's `webRequest
   `onCompleted`, `onErrorOccurred`) become fan-out events of the same owner.
 - A blocking listener needs `webRequestBlocking` and manifest version 2, as in Chrome; a manifest
   version 3 extension may only observe. Main waits at most 10 seconds for a blocking answer, then
-  lets the request go on without it.
+  lets the request go on without it. A page or worker that has answered nothing for 10 seconds is
+  still sent each request, and none waits for it until it answers something.
 - An extension sees a request only as Chrome would show it: from a page in the default session,
   never Orivon's own main-process requests, an `orivon:` page, another extension's pages or the
   Chrome Web Store; and only with host access to the URL and, for a subresource, its initiator.
@@ -67,7 +68,9 @@ written for Chrome behaves as it does there.
 
 - Each request an extension listens to crosses to its background page or worker and back; a
   blocking listener adds that round trip to the request, as it does in Chrome for MV2.
-- A blocking listener that never answers delays its requests by the timeout, never forever.
+- A blocking listener that never answers delays its requests by the timeout, never forever. One whose
+  page is too busy to answer anything delays them by one timeout in all, however many are made one
+  after another, and has no say in those made from then until it answers.
 - `onAuthRequired` listeners are accepted and never called; a `requestBody` carries raw bytes only,
   never `formData`; `filterResponseData` (Firefox's) is absent.
 - A service worker's listeners hear events only while the worker runs, where Chrome would wake it.
