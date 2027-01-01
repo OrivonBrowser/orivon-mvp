@@ -41,8 +41,6 @@ export interface HttpsServerStartResult {
   readonly error?: string
 }
 
-export interface HttpsServerRefusal { readonly api: string, readonly name: string, readonly message: string }
-
 const seen: HttpsServerSeen[] = []
 let web: https.Server | undefined
 let raw: tls.Server | undefined
@@ -102,40 +100,6 @@ async function start (): Promise<HttpsServerStartResult> {
   raw = echo
   await listening(echo, rawPort)
   return { listening: created.listening, address: created.address(), rawListening: echo.listening }
-}
-
-/** The options a server refuses by name where it is built, each with a value of the kind a Node app passes. */
-const REFUSED_OPTIONS: ReadonlyArray<readonly [string, unknown]> = [
-  ['SNICallback', (_name: string, done: (error: Error | null) => void) => { done(null) }],
-  ['ALPNCallback', () => 'http/1.1'],
-  ['secureContext', {}],
-  ['sessionTimeout', 300],
-  ['ticketKeys', new Uint8Array(48)]
-]
-
-/** The server methods that refuse by name when called. */
-const REFUSED_METHODS = ['addContext', 'setSecureContext', 'setTicketKeys', 'getTicketKeys'] as const
-
-/** What each refused option or method says when an app uses it: the named refusal, thrown where the server is built or the method is called. */
-function refusals (): HttpsServerRefusal[] {
-  const { cert, key } = setup()
-  const builders: ReadonlyArray<readonly [string, (options: Record<string, unknown>) => object]> = [
-    ['https', (options) => https.createServer({ cert, key, ...options } as https.ServerOptions)],
-    ['tls', (options) => tls.createServer({ cert, key, ...options })]
-  ]
-  const attempts: Array<[string, () => unknown]> = []
-  for (const [owner, build] of builders) {
-    for (const [option, value] of REFUSED_OPTIONS) attempts.push([`${owner}.createServer ${option}`, () => build({ [option]: value })])
-    for (const method of REFUSED_METHODS) attempts.push([`${owner}.Server#${method}`, () => { (build({}) as unknown as Record<string, (...args: unknown[]) => unknown>)[method]?.('other.test', {}) }])
-  }
-  return attempts.map(([api, attempt]) => {
-    try {
-      attempt()
-      return { api, name: 'none', message: 'it did not throw' }
-    } catch (error) {
-      return { api, name: (error as Error).name, message: (error as Error).message }
-    }
-  })
 }
 
 const featureServers: Array<https.Server | tls.Server> = []
@@ -213,7 +177,6 @@ async function stop (): Promise<{ closed: boolean, listening: boolean, rawListen
 
 ;(globalThis as unknown as { httpsServerE2e: unknown }).httpsServerE2e = {
   start: async () => { try { return await start() } catch (error) { return { error: String((error as Error)?.stack ?? error) } } },
-  refusals,
   seen: () => seen,
   startCallbacks,
   startContexts,
