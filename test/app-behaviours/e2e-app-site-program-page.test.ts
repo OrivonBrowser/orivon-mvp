@@ -111,15 +111,17 @@ it('[app:site-program-page-socket] a page serves its program a Unix socket path:
   ]))
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:site-program-input-device] a page feeds its program an input device: listed in /dev/input as an event device and a joystick, read, rumbled, unplugged and plugged in again', async () => {
+it('[app:site-program-input-device] a page feeds its program an input device: listed in /dev/input as an event device and a joystick, read, rumbled, unplugged and plugged in again; what it reported before it was unplugged is still read, then ENODEV', async () => {
   const result = await call('device', sha256(PROGRAMS['page-devices']))
   expect(result.errors).toBe('')
   expect(result.code).toBe(0)
   const lines = result.output.split('\n')
   expect(lines).toEqual(expect.arrayContaining([
     '/dev/input: event0 js0', 'name 6: A pad', 'event 1 304 1', 'js 1 0 1', 'now x 32767, south held 1',
-    'gone: -1 1, hangup 1', 'deleted event0', 'created event0', 'again: 1'
+    'gone: -1 1, hangup 1', 'deleted event0', 'created event0', 'again: 1', 'event 1 305 1', 'still gone: -1 1'
   ]))
+  // The release of the held button is read after the unplugging, and only then ENODEV.
+  expect(result.output).toContain('event 1 304 0\nevent 0 0 0\ngone: -1 1')
   expect(result.seen).toEqual(expect.arrayContaining(['open', 'rumble 49152 16384', 'close']))
 }, QA_TEST_TIMEOUT_MS)
 

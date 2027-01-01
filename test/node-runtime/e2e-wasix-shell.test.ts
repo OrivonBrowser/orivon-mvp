@@ -1,5 +1,6 @@
 // What a script in the shell a site is given finds in its files and leaves behind: the folders at `/`, a file another
 // tab changes under an open descriptor, the threads of a script that is killed, and a hard link whose tab is closed.
+// And which file the shell is to itself when the page names it by a path.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasix-shell.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -24,6 +25,7 @@ const TITLE = 'wasix shell'
 const SEEN_WITHIN_MS = 500
 /** Threads a renderer starts and ends on its own, whatever the page runs. */
 const SLACK = 3
+const BESIDE = 'its data\n'
 /** More links than are made before the tab is closed, and few enough to be looked through at once. */
 const LINKS = 400
 
@@ -32,7 +34,8 @@ let first: Page
 let shellSum: string
 
 type Shell = { wasixShell: ShellApi }
-const start = async (view: Page, script: string, inPage?: string): Promise<number> => await view.evaluate(({ script, inPage }) => (globalThis as unknown as Shell).wasixShell.start(script, inPage), { script, inPage })
+const start = async (view: Page, script: string, inPage?: string, named?: { argv0: string, files?: object[] }): Promise<number> =>
+  await view.evaluate(({ script, inPage, named }) => (globalThis as unknown as Shell).wasixShell.start(script, inPage, named), { script, inPage, named })
 const printed = async (view: Page, id: number): Promise<{ text: string, ended: boolean }> => await view.evaluate((of) => (globalThis as unknown as Shell).wasixShell.printed(of), id)
 const write = async (view: Page, id: number, text: string): Promise<void> => { await view.evaluate(({ id, text }) => { (globalThis as unknown as Shell).wasixShell.write(id, text) }, { id, text }) }
 
@@ -41,8 +44,8 @@ async function until (view: Page, id: number, text: string, ms = 30_000): Promis
   return (await printed(view, id)).text
 }
 
-async function run (view: Page, script: string): Promise<string> {
-  const id = await start(view, script)
+async function run (view: Page, script: string, inPage?: string, named?: { argv0: string, files?: object[] }): Promise<string> {
+  const id = await start(view, script, inPage, named)
   expect(await waitFor(async () => (await printed(view, id)).ended, 60_000), script).toBe(true)
   return (await printed(view, id)).text
 }
@@ -68,6 +71,7 @@ beforeAll(async () => {
   // The shell, served as a program of the site's own: the utilities it runs are the ones every site is given.
   files['/bin/dash.wasm'] = new Uint8Array(gunzipSync(readFileSync(join(PROGRAMS, 'dash.wasm.gz'))))
   shellSum = createHash('sha256').update(files['/bin/dash.wasm'] as Uint8Array).digest('hex')
+  files['/data/beside'] = new TextEncoder().encode(BESIDE)
   const manifest: Manifest = {
     orivonApiVersion: 0, id: 'app.orivon.wasix-shell-e2e', name: 'wasix shell e2e fixture', version: '1.0.0', entry: 'index.html',
     assets: Object.keys(files).map((path) => path.slice(1)).filter((path) => path !== 'index.html'), crossOriginIsolated: true,
@@ -145,4 +149,19 @@ describe('a script in the shell a site is given', () => {
       expect(names, 'the program ran on after its tab was closed').toBeLessThan(LINKS)
     }
   }, 180_000)
+
+  it('[app:wasix-program-is-the-file-argv0-names] answers /proc/self/exe with the path the page names it by, and finds what lies beside it', async () => {
+    const own = '/usr/lib/shell-e2e/sh'
+    const files = [
+      { path: own, url: '/bin/dash.wasm', sha256: shellSum, executable: true },
+      { path: '/usr/lib/shell-e2e/beside', url: '/data/beside', sha256: createHash('sha256').update(BESIDE).digest('hex'), size: BESIDE.length }
+    ]
+    // Asked in a substitution: a shell given one command becomes that program.
+    const itself = 'exe=$(readlink /proc/$$/exe); echo "$exe"'
+    expect(await run(first, `${itself}; cat "\${exe%/*}/beside"`, shellSum, { argv0: own, files })).toBe(`${own}\n${BESIDE}`)
+    // A bare name changes nothing, and neither does a path where another file is.
+    expect(await run(first, itself, shellSum, { argv0: 'sh' })).toBe('/bin/dash.wasm\n')
+    await run(first, 'echo other > /orivon/app/taken')
+    expect(await run(first, itself, shellSum, { argv0: '/orivon/app/taken' })).toBe('/bin/dash.wasm\n')
+  }, 120_000)
 })
