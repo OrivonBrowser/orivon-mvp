@@ -124,8 +124,8 @@ describe('a script in the shell a site is given', () => {
     for (const after of [1, 3, 6, 10, 15]) {
       const id = await start(first, 'i=0; while [ $i -lt 30 ]; do (sleep 300; true) & i=$((i+1)); echo "n$i"; done; wait')
       expect(await until(first, id, `n${after}\n`)).toContain(`n${after}\n`)
-      // The programs have threads of their own here, or the count below would prove nothing.
-      expect(await threads()).toBeGreaterThan(before + SLACK)
+      // The programs have threads of their own here, or the count below would prove nothing. The script goes on starting them meanwhile.
+      expect(await waitFor(async () => await threads() > before + SLACK, 10_000), 'the programs got no threads').toBe(true)
       await first.evaluate((of) => { (globalThis as unknown as Shell).wasixShell.killAll(of) }, id)
       const gone = await waitFor(async () => await threads() <= before + SLACK, 30_000)
       expect(gone, `${String(await threads())} threads after ${String(after)} starts were killed, ${String(before)} before any`).toBe(true)
