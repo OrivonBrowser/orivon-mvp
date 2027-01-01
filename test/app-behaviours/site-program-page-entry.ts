@@ -39,7 +39,10 @@ const PAD: DeviceDescription = {
   forceFeedback: [0x50]
 }
 
-/** The page is a gamepad: pressed when the program asks for the first rumble, unplugged and plugged in again at the second. */
+/**
+ * The page is a gamepad: pressed when the program asks for the first rumble; at the second, the button is released and it is
+ * unplugged and plugged in again; at the third, the one that came back is pressed.
+ */
 async function device (sha256: string): Promise<Result> {
   const { port1, port2 } = new MessageChannel()
   const seen: string[] = []
@@ -48,7 +51,9 @@ async function device (sha256: string): Promise<Result> {
     seen.push(data.type === 'rumble' ? `rumble ${String(data.strong)} ${String(data.weak)}` : data.type)
     if (data.type !== 'play') return
     if (data.count === 1) send({ type: 'report', events: Int32Array.of(1, 0x130, 1, 3, 0, 32767) })
+    if (data.count === 3) send({ type: 'report', events: Int32Array.of(1, 0x131, 1) })
     if (data.count === 2) {
+      send({ type: 'report', events: Int32Array.of(1, 0x130, 0) })
       send({ type: 'remove' })
       setTimeout(() => { send({ type: 'add', describe: PAD }) }, 200)
     }
