@@ -465,6 +465,156 @@ describe('blocking events', () => {
   })
 })
 
+describe('a page that is too busy to answer', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+  })
+
+  const WAIT = BLOCKING_REPLY_TIMEOUT_MS
+
+  /** Pages with one blocking listener each. `request` makes a request and `took` is how long it was held, once it goes on. */
+  function busySetup (...hosts: Array<[FakeHost, string]>) {
+    const { dispatcher, fake } = setup()
+    for (const [host, id] of hosts) dispatcher.addListener(apiEvent(host, id), 'onBeforeRequest', 1, FILTER, ['blocking'])
+    const request = (): { done: Promise<unknown>, took: () => number | undefined } => {
+      const askedAt = Date.now()
+      let took: number | undefined
+      const done = (fake.runs.get('onBeforeRequest') as Run)(electronRequest(), {}).then((answer: unknown) => { took = Date.now() - askedAt; return answer })
+      return { done, took: () => took }
+    }
+    return { dispatcher, request }
+  }
+  const idOf = (host: FakeHost, call: number): number => (host.send.mock.calls.at(call) as unknown[])[2] as number
+
+  it('holds requests made one after another for one wait in all, and is still asked about each', async () => {
+    const host = fakeHost()
+    const { request } = busySetup([host, ME])
+    const startedAt = Date.now()
+    const chain = (async () => { for (let n = 0; n < 5; n++) await request().done; return Date.now() - startedAt })()
+    await vi.advanceTimersByTimeAsync(5 * WAIT)
+    expect(await chain).toBe(WAIT)
+    expect(host.send).toHaveBeenCalledTimes(5)
+  })
+
+  it('ends the wait of every request that is held when its silence is full, also of one asked late', async () => {
+    const { request } = busySetup([fakeHost(), ME])
+    const first = request()
+    await vi.advanceTimersByTimeAsync(WAIT - 3_000)
+    const second = request()
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect([first.took(), second.took()]).toEqual([WAIT, 3_000])
+  })
+
+  it('is waited for again once it answers, be it a request that went on long ago', async () => {
+    const host = fakeHost()
+    const { dispatcher, request } = busySetup([host, ME])
+    const first = request()
+    await vi.advanceTimersByTimeAsync(WAIT)
+    await first.done
+    await request().done
+    dispatcher.reply(apiEvent(host), idOf(host, 0), { cancel: true })
+
+    const back = request()
+    await vi.advanceTimersByTimeAsync(WAIT - 1)
+    expect(back.took()).toBeUndefined()
+    dispatcher.reply(apiEvent(host), idOf(host, -1), { cancel: true })
+    await expect(back.done).resolves.toEqual({ cancel: true })
+    const silentAgain = request()
+    await vi.advanceTimersByTimeAsync(WAIT)
+    expect(silentAgain.took()).toBe(WAIT)
+  })
+
+  it('stays silent when the late answer is another extension\'s or comes from another page', async () => {
+    const host = fakeHost()
+    const { dispatcher, request } = busySetup([host, ME])
+    const first = request()
+    await vi.advanceTimersByTimeAsync(WAIT)
+    await first.done
+    dispatcher.reply(apiEvent(host, OTHER), idOf(host, 0), null)
+    dispatcher.reply(apiEvent(fakeHost()), idOf(host, 0), null)
+    const next = request()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(next.took()).toBe(0)
+  })
+
+  it('moves the end of its silence with each answer, never past a request\'s own wait', async () => {
+    const host = fakeHost()
+    const { dispatcher, request } = busySetup([host, ME])
+    const first = request()
+    await vi.advanceTimersByTimeAsync(5_000)
+    const second = request()
+    await vi.advanceTimersByTimeAsync(2_000)
+    dispatcher.reply(apiEvent(host), idOf(host, 0), null)
+    await first.done
+    await vi.advanceTimersByTimeAsync(2_000)
+    const third = request()
+    await vi.advanceTimersByTimeAsync(WAIT)
+    // Silent from second 7 on: the second request ends 10 s after it was asked, at 15, and the third with the silence, at 17.
+    expect([second.took(), third.took()]).toEqual([WAIT, WAIT - 2_000])
+  })
+
+  it('is not silent while it answers others: the one it never answers ends by itself and the next is waited for', async () => {
+    const host = fakeHost()
+    const { dispatcher, request } = busySetup([host, ME])
+    const never = request()
+    for (let second = 1; second < WAIT / 1_000; second++) {
+      await vi.advanceTimersByTimeAsync(1_000)
+      const other = request()
+      dispatcher.reply(apiEvent(host), idOf(host, -1), null)
+      await other.done
+      expect(other.took()).toBe(0)
+    }
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(never.took()).toBe(WAIT)
+    await vi.advanceTimersByTimeAsync(WAIT)
+    const later = request()
+    await vi.advanceTimersByTimeAsync(WAIT - 1)
+    expect(later.took()).toBeUndefined()
+    dispatcher.reply(apiEvent(host), idOf(host, -1), { cancel: true })
+    await expect(later.done).resolves.toEqual({ cancel: true })
+  })
+
+  it('takes no time from another extension, whose answer still counts', async () => {
+    const mine = fakeHost()
+    const theirs = fakeHost(OTHER)
+    const { dispatcher, request } = busySetup([mine, ME], [theirs, OTHER])
+    const first = request()
+    dispatcher.reply(apiEvent(theirs, OTHER), idOf(theirs, 0), null)
+    await vi.advanceTimersByTimeAsync(WAIT)
+    expect(first.took()).toBe(WAIT)
+    const second = request()
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(second.took()).toBeUndefined()
+    dispatcher.reply(apiEvent(theirs, OTHER), idOf(theirs, 1), { cancel: true })
+    await expect(second.done).resolves.toEqual({ cancel: true })
+    expect(second.took()).toBe(4_000)
+  })
+
+  it.each([
+    ['crashes', (host: FakeHost) => { host.emit('render-process-gone', { reason: 'crashed' }) }],
+    ['navigates away', (host: FakeHost) => { host.emit('did-navigate', 'https://example.com/') }],
+    ['loads again', (host: FakeHost) => { host.emit('did-navigate', `chrome-extension://${ME}/background.html`) }]
+  ])('starts afresh after it %s', async (_what, leave) => {
+    const host = fakeHost()
+    const { dispatcher, request } = busySetup([host, ME])
+    const first = request()
+    await vi.advanceTimersByTimeAsync(WAIT)
+    await first.done
+    leave(host)
+    dispatcher.addListener(apiEvent(host), 'onBeforeRequest', 1, FILTER, ['blocking'])
+    const next = request()
+    await vi.advanceTimersByTimeAsync(WAIT - 1)
+    expect(next.took()).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(next.took()).toBe(WAIT)
+  })
+})
+
 describe('a page that no longer holds its listeners', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
