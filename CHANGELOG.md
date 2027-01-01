@@ -22,6 +22,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Fixed
 
+- **Sites that build an audio worklet from text can run it**, with two scripts the Node shim provides; a script made from text stays refused. A file opened to be emptied and appended to at once opens too.
 - **An app's file work no longer fails because the computer is busy.** A call was given up after 15 seconds, and a database or `git` stopped half way. A connection that was written to meanwhile was ended too.
 - **An app can answer after the other side has finished sending**, as many network programs expect. The connection was closed on both sides, and the answer was lost.
 - **A connection an app closes is closed for the other side too.** What the other side sent after that was taken and thrown away for some ten seconds; it is refused at once now.
@@ -36,6 +37,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Changed for apps
 
+- **`audio-worklet-from-text`**: new, with `orivon-shim` 0.17.1: a worklet made from text loads on a site that carries the shim's two worklet scripts. Sites that want it add them. Recheck: apps that play sound through an audio library.
+- **`node-fs-open-empties-and-appends`**: new, with `orivon-shim` 0.17.1: `O_TRUNC` and `O_APPEND` together empty the file and append. Apps change nothing. Recheck: apps that store through `localdrive`.
 - **`contracts/integrations.ts`**, **`contracts/index.ts`**, **`contracts/name-forms.ts`**: a name resolver may say how people write its names when they are not hosts, such as `alice@bitcoin` (`writtenAs`). Resolvers that leave it out change nothing. Recheck: none.
 - **`names-open-as-their-system-writes-them`**: new. Such a name is offered in the suggestions and opens over plain http, with the written name in `Host`. Apps change nothing. Recheck: none.
 - **`tcp-answer-after-the-peer-has-ended`**: new. A connection stays open for writing after the other end has ended its side, plain, secure and through a tunnel, where the browser ended both. An app that uses `orivon.net` itself closes the socket once it has read it to its end; `net` and `tls` of `orivon-shim` do it as Node does. Recheck: apps that call `orivon.net` without the shim.
