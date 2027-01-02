@@ -1,4 +1,4 @@
-// The catalogue this build ships: the apps of Orivon Featured, listed from memory so that a profile with no catalogue
+// The catalogue this build ships: a few of the apps the new tab features, listed from memory so that a profile with no catalogue
 // installed still has one. Its entries are not fetched, so there is no feed to keep. An app joins `provides` here when it
 // ships an integration declaration for the code, record type, namespace or type the entry names; until then it is listed
 // and matches nothing.

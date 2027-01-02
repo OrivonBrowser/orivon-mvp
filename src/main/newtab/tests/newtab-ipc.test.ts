@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 }))
 
 const { registerNewTabIpc } = await import('../newtab-ipc.js')
-const { NEWTAB_COMMAND_CHANNEL } = await import('../../channels.js')
+const { NEWTAB_COMMAND_CHANNEL, NEWTAB_FEATURED_CHANGED_CHANNEL } = await import('../../channels.js')
 
 const DASHBOARD_URL = 'http://localhost:5999/newtab/'
 const BOOKMARK: Bookmark = { url: 'https://a.example/', title: 'A', favicon: null }
@@ -64,10 +64,11 @@ function dispatch (frameUrl: string, isTopFrame: boolean, command: unknown = { t
   return handler(event, command)
 }
 
+const windows = { findOwner: () => ({ tabs: { openInternal } }) } as unknown as WindowRegistry
+
 describe('registerNewTabIpc -- isFromDashboard', () => {
   const load = vi.fn(async () => {})
   const bookmarks = { getAll: vi.fn(() => [BOOKMARK]), load } as unknown as BookmarkStore
-  const windows = { findOwner: () => ({ tabs: { openInternal } }) } as unknown as WindowRegistry
   registerNewTabIpc(DASHBOARD_URL, windows, bookmarks, featured, background, update, undefined, undefined, search)
 
   it('answers the dashboard\'s own top frame, once the bookmark file has been read', async () => {
@@ -90,26 +91,46 @@ describe('registerNewTabIpc -- isFromDashboard', () => {
   })
 })
 
-describe('registerNewTabIpc -- the Featured row\'s choices', () => {
-  const hidden = { type: 'getFeatured' }
+describe('registerNewTabIpc -- the featured apps', () => {
+  const arrangement = { dock: [{ app: 'explore' }], home: [{ app: 'asgardex', x: 2, y: 1 }], hidden: ['thelounge'] }
 
-  it('answers the pin and the hidden tiles, and changes them only for the dashboard', async () => {
+  it('answers what the person arranged, and keeps what the dashboard sends and nobody else', async () => {
     featured.setNewcomerPin('asgardex')
-    expect(await dispatch(DASHBOARD_URL, true, hidden)).toEqual({ newcomerPin: 'asgardex', newcomerName: null, unpinned: [], hidden: [] })
-    expect(await dispatch(DASHBOARD_URL, true, { type: 'hideFeatured', id: 'explore' })).toMatchObject({ hidden: ['explore'] })
-    expect(await dispatch('https://elsewhere.example/', true, { type: 'hideFeatured', id: 'thelounge' })).toBeUndefined()
-    expect(await dispatch(DASHBOARD_URL, false, hidden)).toBeUndefined()
-    expect(featured.get().hidden).toEqual(['explore'])
+    expect(await dispatch(DASHBOARD_URL, true, { type: 'getFeatured' })).toEqual({ newcomerPin: 'asgardex', newcomerName: null, dock: null, home: [], hidden: [] })
+    await dispatch(DASHBOARD_URL, true, { type: 'arrangeFeatured', arrangement })
+    await dispatch('https://elsewhere.example/', true, { type: 'arrangeFeatured', arrangement: { dock: [], home: [], hidden: [] } })
+    await dispatch(DASHBOARD_URL, false, { type: 'arrangeFeatured', arrangement: { dock: [], home: [], hidden: [] } })
+    expect(await dispatch(DASHBOARD_URL, true, { type: 'getFeatured' })).toMatchObject(arrangement)
   })
 
-  it('removes the pin for good when the person unpins it, and brings hidden tiles back', async () => {
-    expect(await dispatch(DASHBOARD_URL, true, { type: 'unpinFeatured', id: 'asgardex' })).toMatchObject({ newcomerPin: null, unpinned: ['asgardex'] })
-    expect(featured.setNewcomerPin('asgardex')).toBe(false)
-    expect(await dispatch(DASHBOARD_URL, true, { type: 'showHiddenFeatured' })).toMatchObject({ hidden: [], newcomerPin: null })
+  it('tells the other new tabs that asked, so that they draw it too', async () => {
+    const send = vi.fn()
+    const frame = { url: DASHBOARD_URL } as unknown as Electron.WebFrameMain
+    await dispatch(DASHBOARD_URL, true, { type: 'getFeatured' }, { mainFrame: frame, send })
+    await dispatch(DASHBOARD_URL, true, { type: 'arrangeFeatured', arrangement: { ...arrangement, hidden: [] } })
+    expect(send).toHaveBeenCalledWith(NEWTAB_FEATURED_CHANGED_CHANNEL)
+  })
+})
+
+describe('registerNewTabIpc -- a tab beside', () => {
+  const open = (activeTabId: string, made: string): { navigate: ReturnType<typeof vi.fn>, createTab: ReturnType<typeof vi.fn> } => {
+    const tabs = { navigate: vi.fn(), createTab: vi.fn(() => made), getState: () => ({ activeTabId }), record: () => ({ tunnelChoice: 'kept' }) }
+    windows.findTab = () => ({ window: { tabs }, tabId: activeTabId }) as unknown as ReturnType<WindowRegistry['findTab']>
+    return tabs
+  }
+
+  it('opens the address behind the tab that asked, with its tunnel choice', async () => {
+    const tabs = open('1', '2')
+    await dispatch(DASHBOARD_URL, true, { type: 'openBeside', input: 'ipfs://a.eth' })
+    expect(tabs.createTab).toHaveBeenCalledWith(undefined, false, undefined, 'kept')
+    expect(tabs.navigate).toHaveBeenCalledWith('2', 'ipfs://a.eth')
   })
 
-  it('ignores an id that is no string', async () => {
-    expect(await dispatch(DASHBOARD_URL, true, { type: 'hideFeatured', id: 4 })).toMatchObject({ hidden: [] })
+  it('does not take the tab that asked when there is no room for another, nor open what is no text', async () => {
+    const tabs = open('1', '1')
+    await dispatch(DASHBOARD_URL, true, { type: 'openBeside', input: 'ipfs://a.eth' })
+    await dispatch(DASHBOARD_URL, true, { type: 'openBeside', input: 4 })
+    expect(tabs.navigate).not.toHaveBeenCalled()
   })
 })
 

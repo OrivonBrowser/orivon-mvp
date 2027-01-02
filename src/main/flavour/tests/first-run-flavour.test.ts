@@ -87,8 +87,8 @@ describe('applyFirstRunFlavour', () => {
   it('leaves the pin removed when the person removed it: nothing gives a second', () => {
     install()
     applyFirstRunFlavour('freetube')
-    featured.hide('freetube')
+    featured.arrange({ dock: [], home: [], hidden: [] })
     expect(featured.setNewcomerPin('ipfs://freetube.orivonstack.eth', 'FreeTube')).toBe(false)
-    expect(featured.get().newcomerPin).toBeNull()
+    expect(featured.get().dock).toEqual([])
   })
 })

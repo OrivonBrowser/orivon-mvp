@@ -47,6 +47,7 @@
 // past its 800-line test ceiling) -- this file is scenarios, that one is
 // plumbing.
 import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -267,15 +268,16 @@ async function main () {
         JSON.stringify(dashboardShell)
       )
 
-      const tiles = await evaluateRetrying(dashboardView, () => ({
-        title: document.querySelector('#featured-section .tile-section-title')?.textContent,
-        labels: Array.from(document.querySelectorAll('#featured-grid .tile .tile-label')).map((el) => el.textContent),
-        inert: Array.from(document.querySelectorAll('#featured-grid .tile')).filter((el) => el.disabled).length
+      const apps = await evaluateRetrying(dashboardView, () => ({
+        dock: document.querySelectorAll('#dock [data-app]').length,
+        all: new Set(Array.from(document.querySelectorAll('.apps-screen [data-app]')).map((el) => el.dataset.app)).size,
+        unnamed: Array.from(document.querySelectorAll('#dock .app-tile, .apps-screen .app-tile')).filter((el) => el.disabled || (el.querySelector('.app-name')?.textContent ?? '') === '').length
       }))
+      const shipped = JSON.parse(readFileSync(new URL('../../src/renderer/newtab/featured/featured.json', import.meta.url), 'utf8')).length
       check(
-        'the dashboard shows Orivon Featured: Explore, Orivon Store, WebTorrent, ASGARDEX, Ledger Wallet and The Lounge, each a live tile',
-        /^orivon featured$/i.test(tiles.title ?? '') && tiles.labels.join() === 'Explore,Orivon Store,WebTorrent,ASGARDEX,Ledger Wallet,The Lounge' && tiles.inert === 0,
-        JSON.stringify(tiles)
+        'the dashboard shows the featured apps, some in the dock and every one in All apps, each a live tile with its name',
+        apps.dock >= 3 && apps.all === shipped && apps.unnamed === 0,
+        JSON.stringify({ ...apps, shipped })
       )
 
       // Real UI interaction on the dashboard's OWN page, not a direct

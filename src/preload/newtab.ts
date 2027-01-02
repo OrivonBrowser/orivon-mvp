@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Bookmark } from '../main/browsing/bookmarks.js'
-import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../main/channels.js'
+import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_FEATURED_CHANGED_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../main/channels.js'
 import type { NewTabCommand } from '../main/newtab/newtab-ipc.js'
 import { exposeOrdinaryTabSurface } from './ordinary-tab.js'
 import { inMainFrame } from './frame.js'
@@ -41,8 +41,11 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
   }
 
   contextBridge.exposeInMainWorld('orivonNewTab', {
-    /** This profile's Featured choices (src/main/newtab/featured-store.ts); the page checks the shape. */
+    /** This profile's featured apps as the person arranged them (src/main/newtab/featured-store.ts); the page checks the shape. */
     getFeatured: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getFeatured' }),
+    onFeaturedChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_FEATURED_CHANGED_CHANNEL, () => { listener() }) },
+    /** Keeps the dock, the Home grid and the hidden apps as they are now; main checks the shape. */
+    arrangeFeatured: (arrangement: unknown): void => { send({ type: 'arrangeFeatured', arrangement }) },
     /** What this profile's new tab draws behind the page: the Orivon picture, nothing, or the bytes of the person's own (src/main/newtab/background-store.ts); the page checks the shape. */
     getBackground: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getBackground' }),
     onBackgroundChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_BACKGROUND_CHANGED_CHANNEL, () => { listener() }) },
@@ -59,9 +62,6 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
     onSearchChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_SEARCH_CHANGED_CHANNEL, () => { listener() }) },
     /** Puts searches in the other mode, for the whole browser. It takes no argument, so the page names no engine. */
     toggleSearchMode: (): void => { send({ type: 'toggleSearchMode' }) },
-    hideFeatured: async (id: string): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'hideFeatured', id }),
-    unpinFeatured: async (id: string): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'unpinFeatured', id }),
-    showHiddenFeatured: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'showHiddenFeatured' }),
     getBookmarks: async (): Promise<Bookmark[]> => {
       const result: unknown = await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getBookmarks' })
       return Array.isArray(result) ? result as Bookmark[] : []
@@ -72,6 +72,8 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
      * typed query and an absolute bookmark URL are both handled
      * correctly by the one mechanism, not two. */
     navigate: (input: string): void => { send({ type: 'navigate', input }) },
+    /** Opens an address in a new tab behind this one. */
+    openBeside: (input: string): void => { send({ type: 'openBeside', input }) },
     /** Why the dashboard the person chose is not the page shown, or null when it is; the page checks the shape. */
     getDashboardNotice: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getDashboardNotice' }),
     /** Asks for the person's own dashboard again, in this tab. */

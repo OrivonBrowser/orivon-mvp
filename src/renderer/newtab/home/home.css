@@ -1,0 +1,340 @@
+/* The new tab's screens, the Home grid, the dock and what opens over them. Sizes that the arithmetic knows too are named in plan.ts and drop-target.ts. */
+
+.desk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.desk button { user-select: none; }
+
+/* ---- the screens side by side */
+.screens {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  transition: opacity 150ms ease;
+}
+.screen {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  /* A screen is the window's width whatever is on it: left to itself it grows to its widest line. */
+  min-width: 0;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.screen[hidden] { display: none; }
+.screens-names {
+  position: absolute;
+  z-index: 2;
+  left: 50%;
+  bottom: 111px;
+  display: flex;
+  gap: 4px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  transition: opacity 150ms ease;
+}
+.screens-names[hidden] { display: none; }
+.screen-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  color: #f1f3f8;
+  text-shadow: var(--text-on-picture-shadow);
+  opacity: 0.72;
+}
+.screen-name:hover { opacity: 1; background: rgba(13, 14, 20, 0.4); }
+.screen-name[aria-current] { opacity: 1; font-weight: 650; }
+.screen-dots { display: flex; gap: 4px; }
+.screen-dot { width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0.45; }
+.screen-dot.on { opacity: 1; }
+.screens-arrow {
+  position: absolute;
+  z-index: 2;
+  top: calc(50% - 32px);
+  width: 34px;
+  height: 44px;
+  padding: 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(13, 14, 20, 0.6);
+  color: #fff;
+  transition: opacity 150ms ease;
+}
+.screens-arrow:hover { background: rgba(13, 14, 20, 0.85); }
+.screens-arrow[hidden] { display: none; }
+.screens-arrow.left { left: 8px; }
+.screens-arrow.right { right: 8px; }
+.screens-arrow svg { width: 20px; height: 20px; }
+/* Nothing else asks to be pressed while a thing is held or the list is open. */
+.desk.listing > :is(.screens, .screens-names, .screens-arrow) { opacity: 0; pointer-events: none; }
+.desk.holding > :is(.screens-names, .screens-arrow) { opacity: 0; pointer-events: none; }
+
+/* ---- an app, wherever it is */
+.app-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 2px 6px;
+  border-radius: 12px;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: center;
+  touch-action: pan-x;
+  --icon: 50px;
+}
+.app-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 24%;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.22);
+}
+.app-icon img { display: block; width: 100%; height: 100%; }
+.app-letter { background: var(--waccent); color: #fff; font-size: calc(var(--icon) * 0.46); font-weight: 700; }
+.folder-icon {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: calc(var(--icon) * 0.07);
+  place-content: center;
+  width: var(--icon);
+  height: var(--icon);
+  border-radius: 24%;
+  background: rgba(240, 241, 250, 0.3);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 1px 4px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(14px);
+}
+.folder-icon .app-icon { --icon: 18px; box-shadow: none; }
+/* Names that sit on the picture. */
+.home-grid .app-name, .apps-screen .app-name {
+  font-weight: 600;
+  color: #f1f3f8;
+  text-shadow: 0 0 2px #000, 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 12px rgba(0, 0, 0, 0.85);
+}
+:is(.home-grid, .apps-screen) .app-tile:hover { background: rgba(13, 14, 20, 0.42); }
+.desk.holding .app-tile:hover { background: none; }
+
+/* ---- Home */
+.home-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(16px, 3.6vh, 30px);
+  padding: clamp(24px, 9.4vh, 86px) 24px 0;
+}
+.home-head > * { position: relative; z-index: 1; }
+.home-head .search-form { max-width: 672px; height: 46px; border-radius: 23px; }
+.home-head .bookmarks { margin-top: -8px; max-width: min(100%, 900px); }
+.home-grid { position: absolute; inset: 12px 46px 146px; pointer-events: none; }
+.home-cell, .home-aim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--cell-width);
+  height: var(--cell-height);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  transition: transform 200ms var(--ease);
+}
+.home-cell.new { transition: none; }
+.home-cell .app-tile { width: min(94px, 100%); pointer-events: auto; touch-action: none; }
+/* The corners of the cells, only while something is held. */
+.home-grid::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.6) 1.3px, transparent 1.9px) calc(var(--cell-width) / -2 + 2px) calc(var(--cell-height) / -2 + 2px) / var(--cell-width) var(--cell-height);
+  transition: opacity 180ms ease;
+}
+.desk.holding .home-grid::before { opacity: 0.75; }
+.home-aim { transition-duration: 120ms; }
+.home-aim[hidden] { display: none; }
+.home-aim::after, .dock-gap::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  box-sizing: border-box;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 25%;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+/* ---- the thing held, and the one it would join */
+.held { position: fixed; left: 0; top: 0; z-index: 20; width: 0; height: 0; pointer-events: none; --icon: 54px; }
+.held > * {
+  position: absolute;
+  left: -27px;
+  top: -27px;
+  transform: scale(1.14);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.5);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 160ms ease;
+  animation: lifted 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.held.small > * { transform: scale(0.72); }
+.held.going > * { transform: scale(0.8); opacity: 0.55; }
+.held.landing { transition: transform 170ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.held.landing > * { transform: scale(0.92); opacity: 1; box-shadow: none; }
+@keyframes lifted { from { transform: scale(0.92); } }
+.app-tile :is(.app-icon, .folder-icon) { transition: transform 180ms var(--ease), box-shadow 180ms ease; }
+.joining :is(.app-tile > .app-icon, .folder-icon), .app-tile.joining > :is(.app-icon, .folder-icon) {
+  transform: scale(0.8);
+  box-shadow: 0 0 0 9px rgba(255, 255, 255, 0.3), 0 0 0 11px rgba(255, 255, 255, 0.85);
+}
+.desk.holding, .desk.holding * { cursor: grabbing; }
+.remove-place {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: clamp(14px, 8.6vh, 80px);
+  height: 44px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(13, 14, 20, 0.8);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -8px) scale(0.94);
+  transition: 160ms var(--ease);
+}
+.desk.holding .remove-place { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.desk.holding .remove-place.on { background: #c8322a; border-color: #ff9d95; transform: translate(-50%, 0) scale(1.07); }
+.home-head .brand { transition: opacity 120ms ease; }
+.desk.holding .home-head .brand { opacity: 0; }
+
+/* ---- the dock */
+.dock {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 22px;
+  border: 1px solid var(--wglass-line);
+  background: var(--wglass);
+  backdrop-filter: blur(26px) saturate(1.35);
+  transform: translateX(-50%);
+}
+.dock.full { outline: 2px solid #ff7b72; }
+.dock-apps { display: flex; }
+.dock .app-tile { width: 74px; padding: 7px 2px 5px; gap: 5px; font-size: 11.5px; color: var(--wink); touch-action: none; --icon: 44px; }
+.dock .app-tile:hover { background: var(--whover); }
+.dock .dock-all[aria-expanded="true"] { background: var(--won); }
+.dock .folder-icon { background: var(--won); }
+.dock .folder-icon .app-icon { --icon: 16px; }
+.dock-line { width: 1px; height: 52px; margin: 0 8px; background: var(--wglass-line); }
+.dock-all-icon { background: var(--waccent); color: #fff; }
+.dock-all-icon svg { width: 22px; height: 22px; }
+.dock-empty { padding: 0 24px; font-size: 13px; color: var(--wink-dim); }
+.dock-gap { position: relative; width: 74px; height: 66px; }
+.dock-gap::after { width: 44px; height: 44px; margin-left: -22px; }
+
+/* ---- what opens over the page */
+.app-menu, .folder {
+  position: absolute;
+  z-index: 7;
+  border: 1px solid var(--wglass-line);
+  background: var(--wsolid);
+  backdrop-filter: blur(26px) saturate(1.35);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  color: var(--wink);
+}
+.app-menu[hidden], .folder[hidden] { display: none; }
+.app-menu { min-width: 212px; max-width: 300px; padding: 6px; border-radius: 14px; font-size: 13px; }
+.app-menu-head { display: flex; align-items: center; gap: 10px; margin: 0 0 5px; padding: 6px 10px 9px; border-bottom: 1px solid var(--wglass-line); --icon: 28px; }
+.app-menu-head .app-name { font-weight: 600; }
+.app-words { min-width: 0; display: flex; flex-direction: column; text-align: left; }
+.app-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.8px; color: var(--wink-dim); }
+.app-menu-item { display: block; width: 100%; padding: 7px 10px; border-radius: 8px; text-align: left; }
+.app-menu-item:hover, .app-menu-item:focus-visible { background: var(--whover); }
+.folder { z-index: 6; padding: 12px 12px 8px; border-radius: 24px; animation: unfold 180ms var(--ease); }
+@keyframes unfold { from { opacity: 0; transform: scale(0.7); } }
+.folder-apps { display: grid; grid-template-columns: repeat(var(--folder-columns), 92px); }
+.folder .app-tile { touch-action: none; --icon: 48px; }
+.folder .app-tile:hover { background: var(--whover); }
+.folder-name { width: 100%; margin-top: 4px; padding: 7px 8px 5px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 13.5px; font-weight: 650; text-align: center; }
+.folder-name:focus { background: var(--whover); outline: none; }
+.said {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 118px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border-radius: 14px;
+  border: 1px solid #3a3b44;
+  background: #15161b;
+  color: #fff;
+  font-size: 13px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 12px);
+  transition: 220ms var(--ease);
+}
+.said.shown { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.said-undo { padding: 3px 10px; border-radius: 9px; color: #b3aeff; font-weight: 650; }
+.said-undo:hover { background: rgba(255, 255, 255, 0.1); }
+
+/* A short window: everything closer, so that the apps keep their room. */
+@media (max-height: 760px) {
+  .home-head { gap: 14px; padding-top: 22px; }
+  .home-head .brand { gap: 10px; }
+  .home-head .mark { width: 28px; height: 28px; }
+  .home-head .wordmark { font-size: 18px; }
+  .home-head .bookmarks { margin-top: -2px; }
+  .home-grid { top: 8px; bottom: 140px; }
+  .home-grid .app-tile { --icon: 46px; }
+  .remove-place { height: 38px; }
+}
+/* Beside a side panel or in a split view: the dock takes the width, and the words above it say the rest. */
+@media (max-width: 639px) {
+  .home-grid { inset-inline: 8px; }
+  .home-head { padding-top: 58px; padding-inline: 12px; }
+  .screens-arrow { display: none; }
+  .dock { bottom: 10px; border-radius: 18px; }
+  .dock-line { margin: 0 3px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk *, .held, .held > * { transition: none; animation: none; }
+}

@@ -1,4 +1,4 @@
-// The new tab's "Report a bug" button: a small pill with a bug icon in the window's bottom left, clear of every row of the
+// The new tab's "Report a bug" button: a small pill with a bug icon in the window's bottom left, clear of everything else on the
 // page, which opens orivon://report/ in a tab of its own.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
@@ -16,7 +16,7 @@ const dashboards = (app: ElectronApplication): Page[] => app.windows().filter((w
 const reportPages = (app: ElectronApplication): Page[] => app.windows().filter((w) => w.url().startsWith('orivon://report') && !w.isClosed())
 const tabCount = async (chrome: Page): Promise<number> => await chrome.locator('.tab').count()
 
-it('shows a small "Report a bug" button with a bug icon at the bottom left, clear of every row of the page, and opens the bug report in a tab of its own', async () => {
+it('shows a small "Report a bug" button with a bug icon at the bottom left, clear of everything else on the page, and opens the bug report in a tab of its own', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
@@ -30,17 +30,15 @@ it('shows a small "Report a bug" button with a bug icon at the bottom left, clea
     expect((await button.textContent())?.trim()).toBe('Report a bug')
     expect(await button.locator('svg').count()).toBe(1)
 
-    // It sits at the bottom of the page, which is the window's corner unless the window is too short for the rows.
-    await button.scrollIntoViewIfNeeded()
     const placed = await dashboard.evaluate(() => {
       const box = (document.querySelector('#report-bug') as HTMLElement).getBoundingClientRect()
       const page = document.documentElement
-      // Every row of the dashboard that is drawn: the pill lies over none of them.
-      const overlaps = [...document.querySelectorAll<HTMLElement>('.dashboard > *')]
+      // Everything else of the page that is drawn and can be pressed: the pill lies over none of it.
+      const overlaps = [...document.querySelectorAll<HTMLElement>('.home-head > *, .home-cell, #dock, .screens-names')]
         .map((row) => row.getBoundingClientRect())
         .filter((row) => row.width > 0 && row.height > 0)
         .filter((row) => row.left < box.right && box.left < row.right && row.top < box.bottom && box.top < row.bottom).length
-      return { left: box.left, bottom: page.scrollHeight - (box.bottom + window.scrollY), width: box.width, height: box.height, overlaps }
+      return { left: box.left, bottom: page.clientHeight - box.bottom, width: box.width, height: box.height, overlaps }
     })
     // At the bottom left corner of the page, and small: a pill, not a banner.
     expect(placed.left).toBeGreaterThanOrEqual(8)

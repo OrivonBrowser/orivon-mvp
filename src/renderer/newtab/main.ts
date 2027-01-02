@@ -1,23 +1,17 @@
 import type { Bookmark } from '../../main/browsing/bookmarks.js'
-import { circle, closeIcon, faviconElement, path, svg } from '../icons.js'
-import { FEATURED, iconUrl } from './featured.js'
+import { circle, faviconElement, path, svg } from '../icons.js'
 import { pictureUrlOf, readBackground, readBrightness, type PageBackground } from './background-model.js'
 import { noticeWords, readNotice } from './dashboard-notice.js'
-import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
+import { startHome, type HomeControl, type HomeShell } from './home/start.js'
 import { startSearchSwitch, type SearchSwitchShell } from './search-switch.js'
 import { startWidgets, type WidgetsShell } from './widgets.js'
 import { readUpdate, updateLabel, updateWords, type PageUpdate } from './update-model.js'
 
-// The dashboard's whole job: a search box that says what it searches with, the featured apps, real bookmark tiles and the widgets the person added -- see
-// index.html's own header for the scope note.
+// The dashboard's whole job: a search box that says what it searches with, the person's bookmarks, the featured apps as they arranged them (home/) and
+// the widgets they added.
 
-interface OrivonNewTab extends WidgetsShell, SearchSwitchShell {
+interface OrivonNewTab extends WidgetsShell, SearchSwitchShell, HomeShell {
   getBookmarks: () => Promise<Bookmark[]>
-  navigate: (input: string) => void
-  getFeatured: () => Promise<unknown>
-  hideFeatured: (id: string) => Promise<unknown>
-  unpinFeatured: (id: string) => Promise<unknown>
-  showHiddenFeatured: () => Promise<unknown>
   getBackground: () => Promise<unknown>
   getDashboardNotice: () => Promise<unknown>
   tryDashboardAgain: () => void
@@ -54,16 +48,15 @@ const searchSwitch = document.querySelector<HTMLButtonElement>('#search-switch')
 const searchModeMark = document.querySelector<HTMLButtonElement>('#search-mode-mark')
 const bookmarksSection = document.querySelector<HTMLElement>('#bookmarks-section')
 const bookmarksGrid = document.querySelector<HTMLDivElement>('#bookmarks-grid')
-const featuredGrid = document.querySelector<HTMLDivElement>('#featured-grid')
-const showHiddenButton = document.querySelector<HTMLButtonElement>('#featured-show-hidden')
+const moreBookmarks = document.querySelector<HTMLButtonElement>('#bookmarks-more')
 const widgetsSection = document.querySelector<HTMLElement>('#widgets-section')
 const widgetsGrid = document.querySelector<HTMLElement>('#widgets-grid')
-const widgetsEmpty = document.querySelector<HTMLElement>('#widgets-empty')
 const reportBugButton = document.querySelector<HTMLButtonElement>('#report-bug')
 const updatePillButton = document.querySelector<HTMLButtonElement>('#update-pill')
 
 /** The page the "Report a bug" button opens: main shows it in a tab of its own, or brings the one already open to the front. */
 const REPORT_URL = 'orivon://report/'
+const BOOKMARKS_URL = 'orivon://bookmarks/'
 
 /** Set on the root element, and announced as an event on the document, once every row has been drawn. Main reads both by these literal names. */
 const SETTLED_ATTRIBUTE = 'settled'
@@ -92,8 +85,12 @@ if (shell !== undefined) {
 
   showDashboardNotice(shell)
 
+  // The featured apps make room for what comes and goes around them: the widgets' screen, the update button.
+  let home: HomeControl | undefined
+  const placedWidgets = new Set<() => void>()
+
   // Not among the rows below: it appears when main has a release to offer, whenever that is, and holds nothing back.
-  if (updatePillButton !== null) startUpdate(shell, updatePillButton)
+  if (updatePillButton !== null) startUpdate(shell, updatePillButton, () => { home?.refresh() })
 
   // Every row that main fills in; the page says it is settled once each has answered, or failed to.
   const drawing: Array<Promise<unknown>> = []
@@ -101,14 +98,19 @@ if (shell !== undefined) {
   if (searchForm !== null && searchSwitch !== null && searchModeMark !== null) {
     drawing.push(startSearchSwitch(shell, { form: searchForm, button: searchSwitch, pill: searchModeMark }))
   }
-  if (featuredGrid !== null && showHiddenButton !== null) drawing.push(startFeatured(shell, featuredGrid, showHiddenButton))
+  drawing.push(startHome(shell, () => { for (const again of placedWidgets) again() }).then((started) => { home = started }))
 
-  if (widgetsSection !== null && widgetsGrid !== null && widgetsEmpty !== null) {
-    drawing.push(startWidgets(shell, { section: widgetsSection, grid: widgetsGrid, empty: widgetsEmpty }, () => { searchInput?.focus() }))
+  if (widgetsSection !== null && widgetsGrid !== null) {
+    drawing.push(startWidgets(shell, {
+      section: widgetsSection,
+      grid: widgetsGrid,
+      onMoved: (again) => { placedWidgets.add(again) },
+      shown: () => { home?.refresh() }
+    }, () => { searchInput?.focus() }))
   }
 
-  if (bookmarksSection !== null && bookmarksGrid !== null) {
-    drawing.push(renderBookmarks(shell, bookmarksSection, bookmarksGrid))
+  if (bookmarksSection !== null && bookmarksGrid !== null && moreBookmarks !== null) {
+    drawing.push(renderBookmarks(shell, bookmarksSection, bookmarksGrid, moreBookmarks))
   }
 
   // The welcome screen waits for this before it takes the picture it blurs behind its telemetry popup (src/main/shell/intro-view.ts).
@@ -200,9 +202,9 @@ function startBackground (shell: OrivonNewTab): Promise<void> {
 /**
  * The update button at the page's top left: shown while main has a newer release on offer, hidden otherwise, and kept in step
  * while the page is open (a release found, the running version catching up, the setting going off). A press asks main to put
- * the question (the two downloads) under the address bar again; the page names no release.
+ * the question (the two downloads) under the address bar again; the page names no release. `changed` hears it appear and go.
  */
-function startUpdate (shell: OrivonNewTab, button: HTMLButtonElement): void {
+function startUpdate (shell: OrivonNewTab, button: HTMLButtonElement, changed: () => void): void {
   button.prepend(updateIcon())
   // The words are the text node after the icon.
   const text = button.lastChild
@@ -216,111 +218,62 @@ function startUpdate (shell: OrivonNewTab, button: HTMLButtonElement): void {
     // Another answer came while this one was awaited: it is the one to show.
     if (turn !== latest) return
     button.hidden = update === null
-    if (update === null) return
+    if (update === null) { changed(); return }
     const label = updateLabel(update)
     const words = updateWords(update)
     if (text !== null) text.textContent = words
     button.title = label
     // The visible words come first in the name, so a person who says them to a voice control is understood.
     button.setAttribute('aria-label', `${words}. ${label}`)
+    changed()
   }
   button.addEventListener('click', () => { shell.askUpdate() })
   shell.onUpdateChanged(() => { void draw() })
   void draw()
 }
 
-/** The row is drawn once main has said what this profile pinned and hid, so it never shows in the wrong order first. */
-async function startFeatured (shell: OrivonNewTab, grid: HTMLDivElement, showHidden: HTMLButtonElement): Promise<void> {
-  const draw = (prefs: FeaturedPrefs, focus?: { id: string } | { index: number }): void => {
-    const { tiles, hiddenCount } = featuredRow(FEATURED, prefs)
-    grid.replaceChildren(...tiles.map((tile) => featuredTile(tile, {
-      open: () => { shell.navigate(tile.url) },
-      hide: () => { void shell.hideFeatured(tile.id).then((answer) => { draw(readPrefs(answer), { index: tiles.findIndex((t) => t.id === tile.id) }) }) },
-      unpin: () => { void shell.unpinFeatured(tile.id).then((answer) => { draw(readPrefs(answer), { id: tile.id }) }) }
-    })))
-    showHidden.hidden = hiddenCount === 0
-    showHidden.textContent = `Show hidden (${hiddenCount})`
-    showHidden.onclick = () => {
-      void shell.showHiddenFeatured().then((answer) => { draw(readPrefs(answer)); searchInput?.focus() })
-    }
-    // A tile that was just hidden or moved leaves the keyboard on a control that is gone: it goes to the tile now at that place.
-    const buttons = [...grid.querySelectorAll<HTMLButtonElement>('.tile')]
-    if (focus === undefined) return
-    const next = 'id' in focus ? buttons.find((button) => button.dataset['id'] === focus.id) : buttons[Math.min(focus.index, buttons.length - 1)]
-    next?.focus()
-  }
-  draw(await shell.getFeatured().then(readPrefs, () => NO_PREFS))
-}
-
-async function renderBookmarks (
-  shell: OrivonNewTab,
-  section: HTMLElement,
-  grid: HTMLDivElement
-): Promise<void> {
+/** One line of the person's bookmarks under the search box. Those the line has no room for are behind its last button, which opens all of them. */
+async function renderBookmarks (shell: OrivonNewTab, section: HTMLElement, grid: HTMLDivElement, more: HTMLButtonElement): Promise<void> {
   const bookmarks = await shell.getBookmarks()
   if (bookmarks.length === 0) return
-
-  for (const bookmark of bookmarks) {
-    grid.append(tileFor(bookmark.title.length > 0 ? bookmark.title : bookmark.url, bookmark.url, faviconElement(bookmark.favicon), () => { shell.navigate(bookmark.url) }))
-  }
-
+  const tiles = bookmarks.map((bookmark) => bookmarkTile(bookmark, () => { shell.navigate(bookmark.url) }))
+  grid.replaceChildren(...tiles)
   section.hidden = false
+  more.addEventListener('click', () => { shell.navigate(BOOKMARKS_URL) })
+
+  const fit = (): void => {
+    for (const tile of tiles) tile.hidden = false
+    more.hidden = true
+    const overflows = (): boolean => section.scrollWidth > section.clientWidth + 1
+    if (!overflows()) return
+    more.hidden = false
+    for (let last = tiles.length - 1; last > 0 && overflows(); last--) {
+      (tiles[last] as HTMLButtonElement).hidden = true
+      more.textContent = `${String(tiles.length - last)} more`
+    }
+  }
+  fit()
+  let width = section.parentElement?.clientWidth
+  new ResizeObserver(() => {
+    if (section.parentElement?.clientWidth === width) return
+    width = section.parentElement?.clientWidth
+    fit()
+  }).observe(section.parentElement ?? section)
 }
 
-/** One tile, the same for a bookmark and a featured app: it opens `url` and shows `icon`. */
-function tileFor (title: string, url: string, icon: Element, open: () => void): HTMLButtonElement {
+function bookmarkTile (bookmark: Bookmark, open: () => void): HTMLButtonElement {
   const tile = document.createElement('button')
-  tile.className = 'tile'
+  tile.className = 'bookmark tile'
   tile.type = 'button'
-  tile.title = url
-
+  tile.title = bookmark.url
+  const icon = faviconElement(bookmark.favicon)
   icon.classList.add('tile-icon')
-
   const label = document.createElement('span')
   label.className = 'tile-label'
-  label.textContent = title
-
+  label.textContent = bookmark.title.length > 0 ? bookmark.title : bookmark.url
   tile.append(icon, label)
   tile.addEventListener('click', open)
   return tile
-}
-
-/** A featured app's tile with its two small controls, which show on hover and on keyboard focus: Unpin (only on a pinned tile) and Hide. */
-function featuredTile (tile: FeaturedTile, actions: { open: () => void, hide: () => void, unpin: () => void }): HTMLDivElement {
-  const source = iconUrl(tile.icon)
-  const icon = source === null ? letterIcon(tile.name) : faviconElement(source)
-  const button = tileFor(tile.name, tile.url, icon, actions.open)
-  button.dataset['id'] = tile.id
-
-  const controls = document.createElement('div')
-  controls.className = 'tile-actions'
-  if (tile.pinned) controls.append(actionButton(`Unpin ${tile.name}`, pinIcon(), actions.unpin))
-  controls.append(actionButton(`Hide ${tile.name}`, closeIcon(), actions.hide))
-
-  const wrap = document.createElement('div')
-  wrap.className = 'tile-wrap'
-  wrap.append(button, controls)
-  return wrap
-}
-
-function actionButton (name: string, icon: Element, run: () => void): HTMLButtonElement {
-  const button = document.createElement('button')
-  button.className = 'tile-action'
-  button.type = 'button'
-  button.title = name
-  button.setAttribute('aria-label', name)
-  button.append(icon)
-  button.addEventListener('click', run)
-  return button
-}
-
-/** A neutral mark for an app with no icon of its own: the first letter of its name. */
-function letterIcon (name: string): HTMLSpanElement {
-  const mark = document.createElement('span')
-  mark.className = 'tile-letter'
-  mark.textContent = name.charAt(0).toUpperCase()
-  mark.setAttribute('aria-hidden', 'true')
-  return mark
 }
 
 /** Lucide's `bug` (ISC licence, https://lucide.dev), as the other hand-drawn icons here are. */
@@ -346,15 +299,5 @@ function bugIcon (): SVGSVGElement {
 function updateIcon (): SVGSVGElement {
   const icon = svg('0 0 24 24')
   icon.append(circle(12, 12, 10), path('m16 12-4-4-4 4', '2'), path('M12 16V8', '2'))
-  return icon
-}
-
-/** Lucide's `pin` (ISC licence, https://lucide.dev), as the other hand-drawn icons here are. */
-function pinIcon (): SVGSVGElement {
-  const icon = svg('0 0 24 24')
-  icon.append(
-    path('M12 17v5', '2'),
-    path('M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z', '2')
-  )
   return icon
 }

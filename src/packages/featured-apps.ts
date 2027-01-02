@@ -1,6 +1,7 @@
-// The apps Orivon Featured offers, by id, each with the `host` of the address that row opens it at: data the build ships, read by core as a list and named nowhere else
-// in it. `src/renderer/newtab/featured/featured.json` ships the same apps for the new tab page, and a test keeps the two lists level. The catalogue entry and the origin the
-// usage statistics count both take the app's name from `host`. Like `preinstalled.ts`, this file is no package: core imports it, and it imports nothing.
+// The apps of the built-in catalogue, by id, each with the `host` of the address it opens at: data the build ships, read by core as a list and named nowhere else
+// in it. They are also the sites whose installs the usage statistics count by name (`../main/integrations/featured-origins.ts`), so an app added here is one more that a person's
+// report can name: the privacy notice says so first. The new tab features more apps, in `src/renderer/newtab/featured/featured.json`; a test keeps the entries both have level.
+// Like `preinstalled.ts`, this file is no package: core imports it, and it imports nothing.
 
 export interface FeaturedApp {
   readonly id: string

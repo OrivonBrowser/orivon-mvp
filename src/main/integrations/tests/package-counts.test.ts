@@ -25,13 +25,13 @@ const names = (records: readonly PackageRecord[]): ReturnType<typeof createPacka
 const record = (origin: string, name: string, askedBy?: string): PackageRecord => ({ origin, name, title: name, ...(askedBy === undefined ? {} : { askedBy }) })
 const rowOf = (origin: string, id = 'node'): IntegrationEntry => seeded(installed(nodeDeclaration(id, ['XMR_NET_0_1']), 'XMR_NET_0_1', origin))[0] as IntegrationEntry
 
-describe('the origins of the Featured apps', () => {
-  it('are the https origins of the names the shipped Featured list opens, one for each', () => {
+describe('the origins whose installs are counted by name', () => {
+  it('are the https origins of the built-in catalogue\'s apps, one for each, and of no other app the new tab features', () => {
     const shipped = JSON.parse(readFileSync(new URL('../../../renderer/newtab/featured/featured.json', import.meta.url), 'utf8')) as Array<{ url: string }>
     const origins = featuredOrigins({})
-    expect([...origins].sort()).toEqual(shipped.map((app) => app.url.replace('ipfs://', 'https://')).sort())
+    expect([...origins].sort()).toEqual(FEATURED_APPS.map((app) => `https://${app.host}`).sort())
     expect(origins.has(STORE)).toBe(true)
-    expect(FEATURED_APPS.length).toBe(origins.size)
+    expect(origins.size).toBeLessThan(shipped.length)
   })
 
   it('hold the Orivon Store at the name it opens at, and nothing at the name it left', () => {

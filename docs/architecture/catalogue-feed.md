@@ -13,7 +13,7 @@ A site asks for a standard code that nothing in the browser provides, or a recor
 that nothing gathers. The browser then offers the person the entries of their catalogues that
 provide it: the sheet that follows an Allow, and the same sheet for a code alone (`ctx.catalogue.findOne`, which a Health card's 'Find one' calls). Any Web3site can publish
 a catalogue. The browser ships one of its own, Orivon Featured, whose entries are
-the apps of the new-tab page and are listed from memory, with no feed.
+six of the apps of the new-tab page and are listed from memory, with no feed.
 
 ## The feed
 
