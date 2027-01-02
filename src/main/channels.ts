@@ -41,6 +41,9 @@ export const NEWTAB_UPDATE_CHANGED_CHANNEL = 'orivon-newtab:update-changed'
 /** Main -> a new-tab page: the mode its search box searches in, or an engine it shows, changed, so it asks for them again. */
 export const NEWTAB_SEARCH_CHANGED_CHANNEL = 'orivon-newtab:search-changed'
 
+/** Main to a new tab: the person's featured apps were arranged in another tab. The page asks for them again. */
+export const NEWTAB_FEATURED_CHANGED_CHANNEL = 'orivon-newtab:featured-changed'
+
 // APPEND POINT: one const per channel, newest last.
 
 /** Ordinary tab -> broker: orivon.app.manifest/grants and orivon.fs.readFile/

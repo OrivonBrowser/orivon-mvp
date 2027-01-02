@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyHeight, boxOf, cellStep, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, movesOf, NO_WIDGETS, readPlacement, readWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
+import { bodyHeight, boxOf, cellStep, COLUMN_WIDTH, DEFAULT_BODY_HEIGHT, hasRoom, inSight, movesOf, NO_WIDGETS, readPlacement, readWidgets, rowsOfWidgets, sameBox, spansBothColumns } from '../widgets-model.js'
 
 const WEATHER = { id: 'https://weather.eth#widget:weather', name: 'Weather', origin: 'weather.eth', minWidth: 200, minHeight: 240 }
 
@@ -79,6 +79,30 @@ describe('where a widget sits in the page', () => {
     expect(sameBox(box, { ...box, y: 300.4 })).toBe(true)
     expect(sameBox(box, { ...box, y: 300.5 })).toBe(false)
     expect(sameBox(box, { ...box, width: 289 })).toBe(false)
+  })
+})
+
+describe('the rows of the Widgets screen', () => {
+  const plain = { minWidth: null, minHeight: null }
+  const many = (count: number): Array<typeof plain> => Array.from({ length: count }, () => plain)
+
+  it('are one while the widgets fit side by side, and more only when they do not', () => {
+    expect([1, 2, 5, 6, 8].map((count) => rowsOfWidgets(many(count), 1824, 754))).toEqual([1, 1, 1, 2, 2])
+    expect(rowsOfWidgets([{ ...plain, minWidth: 600 }, plain], 720, 754)).toBe(2)
+  })
+
+  it('are never more than the window shows whole', () => {
+    expect(rowsOfWidgets(many(8), 528, 480)).toBe(2)
+    expect(rowsOfWidgets(many(8), 528, 300)).toBe(1)
+    expect(rowsOfWidgets([{ ...plain, minHeight: 900 }, plain], 300, 500)).toBe(1)
+  })
+})
+
+describe('a place on a screen beside the one in front', () => {
+  it('is out of sight until any of it is in the window', () => {
+    const box = { x: 24, y: 300, width: 290, height: 180 }
+    expect([24, 999, -289].map((x) => inSight({ ...box, x }, 1000))).toEqual([true, true, true])
+    expect([1000, -290, -1900].map((x) => inSight({ ...box, x }, 1000))).toEqual([false, false, false])
   })
 })
 

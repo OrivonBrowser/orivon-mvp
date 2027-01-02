@@ -202,7 +202,7 @@
     "src/protocols/resolution/walk.ts": 3,
     "src/protocols/resolution/web3-target.ts": 4,
     "src/protocols/route-pace.ts": 2,
-    "src/renderer/newtab/featured-model.ts": 6,
+    "src/renderer/newtab/featured-model.ts": 3,
     "src/renderer/pages/integrations/package-model.ts": 1,
     "src/renderer/pages/integrations/path-model.ts": 1,
     "src/renderer/pages/integrations/payment-rules.ts": 17,

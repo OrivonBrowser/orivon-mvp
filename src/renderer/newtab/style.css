@@ -17,6 +17,12 @@
   --wink-dim: rgba(0, 0, 0, 0.50);
   --waccent: #4f46e5;
   --wmark: #ff6900;
+  /* What lies over the picture: see-through for the dock, nearly solid for what is read. */
+  --wglass: rgba(247, 247, 252, 0.8);
+  --wsolid: rgba(248, 248, 252, 0.95);
+  --wglass-line: rgba(0, 0, 0, 0.1);
+  --whover: rgba(0, 0, 0, 0.06);
+  --won: rgba(0, 0, 0, 0.11);
   color-scheme: light dark;
 }
 
@@ -27,6 +33,11 @@
     --wborder: #3b3c42;
     --wink: #e6e7e8;
     --wink-dim: #9a9ba5;
+    --wglass: rgba(20, 21, 28, 0.66);
+    --wsolid: rgba(22, 23, 30, 0.9);
+    --wglass-line: rgba(255, 255, 255, 0.1);
+    --whover: rgba(255, 255, 255, 0.09);
+    --won: rgba(255, 255, 255, 0.15);
   }
 }
 
@@ -39,22 +50,23 @@ html, body {
   color: var(--wink);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-/* At least the window tall, and as tall as its rows when they need more: the "Report a bug" button is placed against its bottom edge. */
+/* One window, never taller: nothing on this page scrolls down. */
 body {
   position: relative;
-  height: auto;
-  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* Behind the page: the Orivon picture (a voxel valley under a floating crystal), the person's own, or the plain base colour, chosen by the
    data-background attribute that main.ts sets from the Settings choice. Until it is set the page shows the base
    colour the shell backs the view with (main's theme-colors.ts, DASHBOARD_BACKGROUND). A picture is drawn as it is,
    in its own colours, with nothing laid over it: only the search box and tiles follow the OS scheme, so whatever sits
-   on the picture itself (.wordmark, .tile-section-title, .link-button) has fixed light colours and a soft shadow below,
-   which keeps it readable on a bright picture too. The picture is a layer of its own, fixed to the window so a tall
-   bookmark grid neither scrolls nor tiles it, over the root's base colour and under everything else: the Settings
-   brightness (--new-tab-brightness, set by main.ts) filters that layer alone, and never the base colour, the text, the tiles
-   or the search box. */
+   on the picture itself (.wordmark, the names under the apps) has fixed light colours and a soft shadow below,
+   which keeps it readable on a bright picture too. The picture is a layer of its own, over the root's base colour and under
+   everything else: the Settings brightness (--new-tab-brightness, set by main.ts) filters that layer alone, and never the base
+   colour, the text, the tiles or the search box. It is wider than the window and moved (--picture-drift, 0 to 1, set by
+   home/strip.ts) as the screens go by: a transform, since moving the picture inside the layer would draw it again each frame. */
 html {
   background: #0d0e14;
   --text-on-picture-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 8px rgba(0, 0, 0, 0.6), 0 0 22px rgba(0, 0, 0, 0.5);
@@ -63,12 +75,20 @@ html[data-background="orivon"]::before,
 html[data-background="custom"]::before {
   content: "";
   position: fixed;
-  inset: 0;
+  inset: 0 -18% 0 0;
   z-index: -1;
   pointer-events: none;
   background: center / cover no-repeat;
-  filter: brightness(var(--new-tab-brightness, 0.8));
+  filter: brightness(calc(var(--new-tab-brightness, 0.8) * var(--picture-dim)));
+  transform: translateX(calc(var(--picture-drift, 0) * -15.25%));
 }
+/* Every name of All apps sits on the picture, so it is a little darker there, and darker still under the list. Only that fades, which is why it is
+   a number of its own: a fade on the filter would hold back the brightness of Settings too, in a tab behind until it is looked at. */
+@property --picture-dim { syntax: '<number>'; inherits: true; initial-value: 1; }
+html { transition: --picture-dim 280ms ease; }
+@media (prefers-reduced-motion: reduce) { html { transition: none; } }
+html.apps-in-front { --picture-dim: 0.78; }
+html:has(.desk.listing) { --picture-dim: 0.72; }
 html[data-background="orivon"]::before {
   background-image: url('../assets/new-tab-background.webp');
 }
@@ -99,17 +119,6 @@ button:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--waccent);
   outline-offset: 2px;
-}
-
-/* Wide enough for the shipped Featured apps to share one row: six 96px tiles and five 12px gaps are 636px, inside the 672px left after the padding. */
-.dashboard {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 96px 24px 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 40px;
 }
 
 .brand {
@@ -220,112 +229,47 @@ input:focus-visible {
   .search-switch, .search-engine { transition: none; }
 }
 
-.tile-section {
-  width: 100%;
-}
-.tile-section-title {
-  margin: 0 0 12px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: rgba(226, 232, 240, 0.95);
-  text-shadow: var(--text-on-picture-shadow);
-}
-.tile-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 12px;
-}
-
-.tile {
+/* The bookmarks: one line of small pills under the search box. */
+.bookmarks {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  justify-content: center;
   gap: 8px;
-  padding: 16px 8px;
-  border-radius: 14px;
-  background: var(--wsurface);
-  border: 1px solid var(--wborder);
-  color: var(--wink);
-  transition: border-color 150ms ease;
-}
-.tile:hover {
-  border-color: color-mix(in srgb, var(--waccent) 50%, transparent);
-}
-/* The same box whether the tile got the site's real favicon or the globe
-   fallback (icons.ts's faviconElement) -- a tile whose icon is a different
-   size depending on which one it got would break the grid's rhythm. */
-.tile-icon { width: 22px; height: 22px; color: var(--wink-dim); }
-img.tile-icon { border-radius: 4px; object-fit: contain; }
-.tile-label {
-  font-size: 12px;
-  font-weight: 500;
   max-width: 100%;
+  overflow: hidden;
+}
+.bookmarks-row { display: flex; gap: 8px; }
+.bookmark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 190px;
+  height: 30px;
+  padding: 0 12px 0 7px;
+  border-radius: 15px;
+  border: 1px solid var(--wglass-line);
+  background: var(--wglass);
+  backdrop-filter: blur(26px) saturate(1.35);
+  color: var(--wink);
+  font-size: 12.5px;
+}
+#bookmarks-more { padding: 0 12px; }
+.bookmark[hidden] { display: none; }
+.bookmark:hover { background: var(--wsolid); }
+.tile-icon { flex: none; width: 18px; height: 18px; color: var(--wink-dim); }
+/* On a light plate in both themes: a site's own icon is often dark and made for one. */
+img.tile-icon { border-radius: 4px; object-fit: contain; background: #fff; }
+.tile-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* A featured tile holds its two small controls, shown only while the tile is hovered or has the keyboard, so the row
-   looks as a bookmark row does until the person reaches for one. */
-.tile-wrap { display: grid; }
-/* Both share the one cell, the controls in its top right corner. The wrapper is not positioned: a positioned box
-   changes how the text painted after the row is rendered. */
-.tile-wrap > * { grid-area: 1 / 1; }
-.tile-actions {
-  justify-self: end;
-  align-self: start;
-  margin: 4px;
-  display: flex;
-  gap: 2px;
-  /* Hidden, not faded out: a transparent layer would take the sub-pixel text rendering from everything painted after the
-     row. The tile holding the keyboard shows them, so the next Tab reaches them. */
-  visibility: hidden;
-}
-.tile-wrap:hover .tile-actions,
-.tile-wrap:focus-within .tile-actions { visibility: visible; }
-.tile-action {
-  width: 22px;
-  height: 22px;
-  padding: 4px;
-  display: flex;
-  border-radius: 6px;
-  color: var(--wink-dim);
-}
-.tile-action:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 12%, transparent); }
-.tile-action svg { width: 100%; height: 100%; }
-
-/* The stand-in for an app that ships no icon. */
-.tile-letter {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  background: color-mix(in srgb, var(--waccent) 25%, transparent);
-  color: var(--wink);
-}
-
-.link-button {
-  margin-top: 12px;
-  padding: 2px 4px;
-  font-size: 12px;
-  color: rgba(226, 232, 240, 0.9);
-  text-decoration: underline;
-  text-shadow: var(--text-on-picture-shadow);
-}
-.link-button:hover { color: #e2e8f0; }
-
-/* A small pill at the bottom left of the page, in the fixed light colours of the other text that sits on the picture. In a window
-   taller than the page that is the window's corner; in a shorter one it follows the last row, inside the dashboard's bottom padding,
-   so it never covers a tile (a fixed button would, on a crowded page at the top of its scroll). It is last in the document, so
-   nothing paints after it. */
+/* A small pill at the window's bottom left, in the fixed light colours of the other text that sits on the picture. The dock leaves it its room
+   (home/plan.ts, BESIDE_DOCK); in a window too narrow for both it is its icon alone, above the dock. */
 .report-bug {
   position: absolute;
+  z-index: 1;
   left: 16px;
   bottom: 16px;
   display: inline-flex;
@@ -349,9 +293,12 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   background: rgba(13, 14, 20, 0.82);
 }
 .report-bug svg { width: 14px; height: 14px; flex: none; }
+@media (max-width: 639px) {
+  .report-bug { bottom: 104px; gap: 0; padding: 0 7px; font-size: 0; }
+}
 
 /* The line over the page when the dashboard the person chose is not the one shown: a bar across the top, in the page's own
-   surface colours so it reads on the picture in either theme. It is in the flow, first in the page, so the dashboard starts below it
+   surface colours so it reads on the picture in either theme. It is in the flow, first in the page, so the rest starts below it
    at any width and it covers nothing. */
 .dashboard-notice {
   display: flex;
@@ -378,21 +325,26 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
 .dashboard-notice-button:hover { border-color: var(--waccent); }
 .dashboard-notice-button:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }
 
-/* The Widgets row: two columns of cells, each a header and an empty place. The widget itself is a view of the browser laid over the place,
-   so the place is only kept free; it shows its surface colour for as long as the view has not loaded. */
+/* The Widgets screen: cells in as few rows as its width allows, going on sideways when there are more than it shows. A cell is a header and an empty place. The widget
+   itself is a view of the browser laid over the place, so the place is only kept free; it shows its surface colour for as long as the view has not loaded. */
+.widgets-screen { overflow: auto hidden; scrollbar-width: none; }
 .widgets-grid {
+  box-sizing: border-box;
+  min-width: 100%;
+  width: max-content;
+  height: 100%;
+  padding: 36px 48px 146px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--widget-rows, 1), auto);
+  grid-auto-flow: column;
+  grid-auto-columns: min(354px, 100vw - 32px);
+  place-content: center;
+  align-items: start;
   gap: 12px;
 }
-.widgets-grid:empty { display: none; }
-.widgets-empty {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
-  color: rgba(226, 232, 240, 0.7);
-}
-.widgets-empty[hidden] { display: none; }
+/* A view of the browser lies over everything the page draws: what opens over the screens has the widgets leave first. */
+.desk:is(.listing, .holding) .widgets-grid,
+.desk:has(> .app-menu:not([hidden]), > .folder:not([hidden])) .widgets-grid { translate: -400vw; }
 .widget {
   min-width: 0;
   display: flex;
@@ -402,7 +354,7 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   border: 1px solid var(--wborder);
   overflow: hidden;
 }
-.widget.wide { grid-column: 1 / -1; }
+.widget.wide { grid-column: span 2; }
 /* Title and site on one line; the menu strip lies over the whole header, so it needs no room of its own below. */
 .widget-head {
   position: relative;
@@ -480,20 +432,18 @@ img.tile-icon { border-radius: 4px; object-fit: contain; }
   text-align: center;
   color: var(--wink-dim);
 }
-@media (max-width: 600px) {
-  .widgets-grid { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .widgets-grid { padding-inline: 16px; }
 }
 
-/* The button that tells a newer release is on offer, at the page's top left: the accent fill makes it the one thing on the page to act
-   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. It follows the dashboard notice in the
-   document and leaves `top` automatic, so it stands where it would in the flow: at the top of the page, or just under the notice bar when
-   that shows, at any width. The 16px margin is the gap to the edge above it, and the dashboard's 96px of top padding keeps every row clear
-   of it, so it never covers a tile. */
+/* The button that tells a newer release is on offer, at the top left: the accent fill makes it the one thing on the page to act
+   on, white on it reads on any picture, and the ring and shadow keep its edge on a bright one. It stands in the room of the apps, which
+   starts under the notice bar when that shows, so it never covers the bar; the apps of Home make room for it while it shows (home/start.ts). */
 .update-pill {
   position: absolute;
-  top: auto;
+  z-index: 1;
+  top: 16px;
   left: 16px;
-  margin-top: 16px;
   display: flex;
   align-items: center;
   gap: 6px;

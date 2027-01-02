@@ -1,10 +1,10 @@
 import { path, svg } from '../icons.js'
-import { bodyHeight, boxOf, cellStep, movesOf, NO_WIDGETS, readPlacement, readWidgets, spansBothColumns } from './widgets-model.js'
+import { bodyHeight, boxOf, cellStep, inSight, movesOf, NO_WIDGETS, readPlacement, readWidgets, rowsOfWidgets, spansBothColumns } from './widgets-model.js'
 import type { Box, WidgetInfo, WidgetList } from './widgets-model.js'
 
-// The "Widgets" row: a cell for each widget the person added, each with a header (the widget, its site, a menu) and an empty place
-// below it. A widget is a view of the browser's own laid over this page, so the page only keeps the place free and tells main where
-// it is, again whenever the page scrolls or its layout moves. Nothing of the widget is ever drawn by this page.
+// The Widgets screen: a cell for each widget the person added, each with a header (the widget, its site, a menu) and an empty place
+// below it. The screen is there only while the person has one. A widget is a view of the browser's own laid over this page, so the page only keeps the place free and tells main where
+// it is, again whenever the screens move or the layout does. Nothing of the widget is ever drawn by this page.
 
 /** What the row asks of the bridge `src/preload/newtab.ts` exposes. */
 export interface WidgetsShell {
@@ -20,7 +20,10 @@ export interface WidgetsShell {
 export interface WidgetsParts {
   readonly section: HTMLElement
   readonly grid: HTMLElement
-  readonly empty: HTMLElement
+  /** Hands over what to call whenever the screens moved or something opened over them: a widget's view lies over the page, so it must leave with its place. */
+  readonly onMoved: (again: () => void) => void
+  /** Hears the screen appear and go. */
+  readonly shown: () => void
 }
 
 const COULD_NOT_SHOW = 'This widget could not be shown.'
@@ -142,6 +145,14 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
   let scheduled = false
   let turn = 0
 
+  /** Folds the cells into the rows this window has room for. */
+  function fold (): void {
+    const style = getComputedStyle(parts.grid)
+    const room = (size: number, ...padding: string[]): number => size - padding.reduce((sum, each) => sum + Number.parseFloat(each), 0)
+    const rows = rowsOfWidgets([...slots.values()].map((slot) => slot.info), room(parts.section.clientWidth, style.paddingLeft, style.paddingRight), room(parts.section.clientHeight, style.paddingTop, style.paddingBottom))
+    parts.grid.style.setProperty('--widget-rows', String(rows))
+  }
+
   function schedule (): void {
     if (scheduled) return
     scheduled = true
@@ -154,7 +165,7 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
     for (const slot of slots.values()) {
       const box = boxOf(slot.body.getBoundingClientRect())
       const step = cellStep({ asked: slot.asked, placed: slot.handle !== null, last: slot.last, failed: slot.failed }, box)
-      if (step === 'ask') {
+      if (step === 'ask' && inSight(box, innerWidth)) {
         slot.asked = true
         void put(slot, box)
       } else if (step === 'follow' && slot.handle !== null) {
@@ -226,8 +237,12 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
     })
     // Moved only when the order changed: taking a cell out of the page costs it the keyboard.
     if (cells.length !== parts.grid.children.length || cells.some((cell, index) => parts.grid.children[index] !== cell)) parts.grid.replaceChildren(...cells)
-    parts.empty.hidden = list.widgets.length > 0
-    parts.section.hidden = list.widgets.length === 0 && !list.editable
+    const none = list.widgets.length === 0
+    if (parts.section.hidden !== none) {
+      parts.section.hidden = none
+      parts.shown()
+    }
+    fold()
     schedule()
     if (focus === undefined) return
     const next = 'id' in focus ? slots.get(focus.id) : slots.get(list.widgets[Math.min(focus.index, list.widgets.length - 1)]?.id ?? '')
@@ -292,10 +307,10 @@ export async function startWidgets (shell: WidgetsShell, parts: WidgetsParts, af
   document.addEventListener('click', (event) => {
     for (const slot of slots.values()) if (!slot.cell.contains(event.target as Node | null)) closeMenu(slot, false)
   })
-  addEventListener('scroll', schedule, { passive: true })
-  addEventListener('resize', schedule)
+  parts.onMoved(schedule)
+  parts.section.addEventListener('scroll', schedule, { passive: true })
+  addEventListener('resize', () => { fold(); schedule() })
   document.addEventListener('visibilitychange', schedule)
-  // What lies above the row moves it when that changes height (the Featured row drawing, a tile coming back), whatever the grid does.
   const resized = new ResizeObserver(schedule)
   for (const watched of [parts.grid, parts.section.parentElement, document.body]) if (watched !== null) resized.observe(watched)
   shell.onWidgetsChanged(() => { void refresh() })

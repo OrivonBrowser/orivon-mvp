@@ -1,6 +1,6 @@
 // The origins a page of an app Orivon Featured asks from. A package added through `orivon.integrations.install` by one of these is the only kind
 // the usage statistics count (`package-counts.ts`): a name a person made for themselves would single them out, and a site the browser lists in its
-// own Featured row is a public place that offers packages to anyone. A test build may name more origins in `ORIVON_TEST_FEATURED_ORIGINS`, a list
+// own catalogue is a public place that offers packages to anyone. A test build may name more origins in `ORIVON_TEST_FEATURED_ORIGINS`, a list
 // separated by commas, so a spec can be a Featured app from this computer; the variable is read only where the compiled-in flag the developer grant
 // uses is set, and scripts/check-dev-grant-absent.mjs looks for its name in an ordinary build.
 import { FEATURED_APPS } from '../../packages/featured-apps.js'

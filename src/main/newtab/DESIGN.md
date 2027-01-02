@@ -37,6 +37,13 @@ picture on a fixed layer behind everything (`html::before` in `../../renderer/ne
 base colour, the text, the tiles and the search box stay as they are, and nothing is laid over the picture. The same filter applies to the Orivon picture and
 the person's own; the Settings row is hidden while the choice is no picture, and the saved value waits for the picture's return.
 
+**What the person arranged is one value, sent whole.** The page works on its own copy and sends all of it after each change (`arrangeFeatured`), since a move can change the dock, Home and the
+places of apps that stepped aside at once, and Undo is then only the last value sent again. Main reads it piece by piece and drops what is no arrangement: the page shows no site's content, but
+it lives in an ordinary tab. Two new tabs open at once follow each other, and the last change wins. The file keeps its version: a build from before the dock reads
+the fields it knows, and the dock's are null or absent in one it wrote.
+
+**An app is named by its id, never by its address**, so a featured app that moves to another name stays where the person put it, and one the build stops shipping is simply not drawn.
+
 ## The dashboard
 
 **The page runs as its site.** An integration dashboard is the ordinary page of its site's origin, in a session of its own, with the

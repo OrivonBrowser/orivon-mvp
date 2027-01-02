@@ -1,6 +1,6 @@
 // Visual QA of choosing the dashboard a new tab opens: the Dashboard type page with the radios that say which is in use and the
 // Use button, the banner on Orivon's new tab when the dashboard the person chose could not be shown, with Try again and Change,
-// and the Widgets row of Orivon's own new tab with two widgets added, with and without the menu of one open.
+// and the Widgets screen of Orivon's own new tab with two widgets added, with and without the menu of one open.
 // Each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/
 // for a reader (npm run qa:report lists them). The profile is seeded with the installed dashboard, and for the banner with a
 // record of files that are not on disk, which is the way a chosen dashboard fails to load.
@@ -93,7 +93,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`Orivon's new tab draws the Widgets row with two added widgets laid over their cells, and the menu of one (${scheme})`, async () => {
+  it(`Orivon's new tab draws the Widgets screen with two added widgets laid over their cells, and the menu of one (${scheme})`, async () => {
     const site = await startAppServer(widgetSiteRoutes())
     const { app, chrome } = await launchShell({ scheme })
     try {
@@ -101,12 +101,14 @@ for (const scheme of SCHEMES) {
       await registerBareSite(app, site.origin, 'app.orivon.widgets.site')
       expect(await addWidget(app, site.origin, WEATHER)).toBe(true)
       expect(await addWidget(app, site.origin, CLOCK)).toBe(true)
-      await runPhase('visual state of the Widgets row of the new tab', async (check) => {
+      await runPhase('visual state of the Widgets screen of the new tab', async (check) => {
         const prefix = `${site.origin}/widgets/`
         const shown = (): Promise<Page | undefined> => Promise.all(app.windows().map(async (window) => window.url().includes('/newtab/') && await window.evaluate(() => document.visibilityState === 'visible' && document.documentElement.dataset['settled'] === '1' && document.querySelectorAll('#widgets-grid .widget').length === 2).catch(() => false) ? window : undefined)).then((each) => each.find((window) => window !== undefined))
         let page: Page | undefined
         check('the new tab draws both widgets', await waitFor(async () => { page = await shown(); return page !== undefined }, 30_000))
         const tabAt = await (page as Page).evaluate(() => location.href)
+        await (page as Page).locator('.screen-name[data-name="Widgets"]').click()
+        check('the Widgets screen is in front', await waitFor(async () => await (page as Page).locator('#widgets-section').evaluate((section) => Math.abs(section.getBoundingClientRect().left) < 1), 10_000))
         check('both widget pages are over the tab and ran', await waitFor(async () => (await stackOf(app, tabAt, prefix)).widgets.length === 2 && await inContents(app, prefix, 'document.body.dataset.orivon') === 'object', 30_000))
         const tab = (await stackOf(app, tabAt, prefix)).tab as Rect
         // The address of the loopback site names a port that differs on every run: its text is not compared.
@@ -115,7 +117,7 @@ for (const scheme of SCHEMES) {
         // A virtual display leaves its own pointer over the middle of the page, which lights the tile under it: park the page's pointer where nothing is drawn.
         await (page as Page).mouse.move(1230, 420)
         await state(check, app, `newtab-widgets-${scheme}`, {
-          expected: 'Orivon\'s own new tab in the window: wallpaper, the Orivon mark and name, the search box and the "Orivon Featured" row as on any start. Under the row a small heading "Widgets" and two boxed cells side by side in the page\'s own surface colour with rounded corners. Each cell has a one-line header: the widget name at the left in bold ("Weather" in the left cell, "Clock" in the right), the address of its site beside it in dimmer text, and at the right end a small button with three dots. Under each header the widget\'s own page fills the rest of the cell inside a small margin: a light blue-grey page with the widget name as a large heading ("Weather", "Clock"). The widget pages do not cover the headers, are cut at no side and stay inside their cells. The "Report a bug" pill is in the bottom left corner. Nothing is lit as if the pointer were on it and the dim text is readable in this colour scheme.',
+          expected: 'Orivon\'s own new tab on its Widgets screen: the wallpaper, and in the middle of the room above the dock two boxed cells side by side in the page\'s own surface colour with rounded corners. Each cell has a one-line header: the widget name at the left in bold ("Weather" in the left cell, "Clock" in the right), the address of its site beside it in dimmer text, and at the right end a small button with three dots. Under each header the widget\'s own page fills the rest of the cell inside a small margin: a light blue-grey page with the widget name as a large heading ("Weather", "Clock"). The widget pages do not cover the headers, are cut at no side and stay inside their cells. No search box is on this screen. Above the dock the words "Widgets", "Home" and "All apps" with "Widgets" the bright one, and at the right edge of the page a small arrow. The dock at the bottom holds app icons with names and, after a thin line, "All apps". The "Report a bug" pill is in the bottom left corner, clear of the dock. Nothing is lit as if the pointer were on it and the dim text is readable in this colour scheme.',
           action: 'Added two widgets of a loopback site to the running browser and waited for both widget pages to run over the new tab.',
           ignore
         })

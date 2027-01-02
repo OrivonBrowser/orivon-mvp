@@ -1,12 +1,13 @@
-// The Featured row's choices for one profile, in <userData>/new-tab.json. A private session passes no path and keeps
-// them in memory. Read once, synchronously: the file is a few bytes and the first tab asks for it at once.
+// One profile's featured apps as the person arranged them, in <userData>/new-tab.json. A private session passes no path and keeps
+// them in memory. Read once, synchronously: the file is a few kilobytes and the first tab asks for it at once.
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import { giveNewcomerPin, hideTile, parseState, serializeState, showHidden, unpinTile, type FeaturedState } from './featured-state.js'
+import { writeFileBehind } from '../../broker/adapters/write-behind.js'
+import { arrange, giveNewcomerPin, parseState, serializeState, type FeaturedState } from './featured-state.js'
 
 export class FeaturedStore {
   private state: FeaturedState | undefined
+  private readonly listeners = new Set<() => void>()
 
   constructor (private readonly filePath: string | null) {}
 
@@ -15,21 +16,24 @@ export class FeaturedStore {
     return this.state
   }
 
-  /** Puts `appIdOrUrl` (an app's id, or its address) first in this profile's Featured row, and reports whether it did. `name` is what its tile says when the app is not among the shipped entries. It does nothing once the profile was given a pin, whether the person kept it or removed it. */
+  /** Puts `appIdOrUrl` (an app's id, or its address) first in this profile's dock, and reports whether it did. `name` is what its tile says when the app is not among the shipped entries. It does nothing once the profile was given an app, whether the person kept it or removed it. */
   setNewcomerPin (appIdOrUrl: string, name?: string): boolean {
     const before = this.get()
     this.change(giveNewcomerPin(before, appIdOrUrl, name))
     return this.get() !== before
   }
 
-  hide (id: string): void { this.change(hideTile(this.get(), id)) }
-  unpin (id: string): void { this.change(unpinTile(this.get(), id)) }
-  showHidden (): void { this.change(showHidden(this.get())) }
+  /** Keeps the arrangement a new tab sent, as far as it is one. */
+  arrange (sent: unknown): void { this.change(arrange(this.get(), sent)) }
+
+  /** Called after each change, so that the other new tabs draw it too. */
+  onChange (listener: () => void): void { this.listeners.add(listener) }
 
   private change (next: FeaturedState): void {
-    if (next === this.get()) return
+    if (next === this.get() || serializeState(next) === serializeState(this.get())) return
     this.state = next
     this.write()
+    for (const listener of this.listeners) listener()
   }
 
   private read (): FeaturedState {
@@ -47,7 +51,7 @@ export class FeaturedStore {
     if (this.filePath === null) return
     try {
       mkdirSync(dirname(this.filePath), { recursive: true })
-      writeFileAtomic(this.filePath, serializeState(this.get()))
+      writeFileBehind(this.filePath, serializeState(this.get()))
     } catch (error) {
       console.error('[orivon] could not save the new-tab choices:', error)
     }

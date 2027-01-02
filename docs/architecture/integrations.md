@@ -275,8 +275,8 @@ site declared it when the person added it. It has no declaration, no principal a
 that site, so adding one asks a single low-risk question ('Show Weather from https://weather.eth on your new tab?') and grants nothing. The
 group is additive and its own, so a widget never becomes the active dashboard. A dashboard learns of the widgets through
 `WIDGETS_0_1`, which the browser answers itself, and places them in its own page: each is a view of the window laid over the
-dashboard's tab, kept inside the area the tab fills and below the browser's own panels. Orivon's own new tab shows them in a Widgets
-row under Featured, two to a row, each cell headed with the widget's name and site and a menu that moves it one place down or up
+dashboard's tab, kept inside the area the tab fills and below the browser's own panels. Orivon's own new tab shows them on a Widgets
+screen beside Home, each cell headed with the widget's name and site and a menu that moves it one place down or up
 and removes it; the new tab asks the browser for the same views through its own channel. A private window shows only a widget the
 person let in there.
 

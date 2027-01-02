@@ -12,6 +12,8 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Added
 
+- **A new tab like a phone's Home screen**, with dozens of Web3sites: drag an app to any place, drop one on another for a folder, keep your own in a dock.
+  One move to the right, or "All apps", shows them all by category. Widgets have a screen of their own, left of Home.
 - **Names that are not made of dots**: an integration can bring names written with any sign, such as `alice@place`. Typing one still searches; the suggestions under the address bar offer to open it.
   You can add your own in Settings, Search: `~bob` for `https://github.com/bob`, for example.
 - **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.

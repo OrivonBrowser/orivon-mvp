@@ -72,6 +72,22 @@ export const bodyHeight = (widget: Pick<WidgetInfo, 'minHeight'>): number => Mat
 
 export const spansBothColumns = (widget: Pick<WidgetInfo, 'minWidth'>): boolean => (widget.minWidth ?? 0) > COLUMN_WIDTH
 
+/** A cell's width, the space between two, and what a cell is taller than its widget's place: the header, the margins and the borders. */
+export const CELL_WIDTH = 354
+const CELL_GAP = 12
+const CELL_REST = 54
+
+/**
+ * How many rows the cells take in a screen of this size: as few as its width allows, so that two widgets sit side by side, and never more than its height
+ * shows whole. What is left over goes on sideways.
+ */
+export function rowsOfWidgets (widgets: ReadonlyArray<Pick<WidgetInfo, 'minWidth' | 'minHeight'>>, width: number, height: number): number {
+  const fit = (room: number, size: number): number => Math.max(1, Math.floor((room + CELL_GAP) / (size + CELL_GAP)))
+  const cells = widgets.reduce((sum, widget) => sum + (spansBothColumns(widget) ? 2 : 1), 0)
+  const tallest = Math.max(DEFAULT_BODY_HEIGHT, ...widgets.map(bodyHeight)) + CELL_REST
+  return Math.max(1, Math.min(fit(height, tallest), Math.ceil(cells / fit(width, CELL_WIDTH))))
+}
+
 /** A place in the page, in CSS pixels from its top left corner. */
 export interface Box {
   readonly x: number
@@ -86,6 +102,9 @@ export function boxOf (rect: { readonly left: number, readonly top: number, read
 
 /** Whether a place has room for a view at all: a hidden section or a page not shown measures none. */
 export const hasRoom = (box: Box): boolean => box.width >= 1 && box.height >= 1
+
+/** Whether any of a place is in the window: a widget's page is not loaded before its screen is first looked at. */
+export const inSight = (box: Box, windowWidth: number): boolean => box.x < windowWidth && box.x + box.width > 0
 
 /** Whether two places differ by less than half a pixel, which no one sees and main would only be told again. */
 export function sameBox (a: Box | null, b: Box): boolean {

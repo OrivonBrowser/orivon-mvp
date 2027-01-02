@@ -1,5 +1,5 @@
 // The new-tab dashboard's IPC surface: read-only access to the bookmarks that are web addresses, what the page
-// draws (its Featured choices, its picture and how bright it is, the update button, the engines of its search box), navigating
+// draws (its featured apps, its picture and how bright it is, the update button, the engines of its search box), navigating
 // the CALLING tab, the update button's press and the switch of the search mode -- nothing else. The dashboard replaces about:blank for a fresh tab.
 //
 // A separate channel and a separate sender check from ipc.ts's
@@ -16,7 +16,7 @@
 // layer trusts the other.
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { Bookmark, BookmarkStore } from '../browsing/bookmarks.js'
-import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../channels.js'
+import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_FEATURED_CHANGED_CHANNEL, NEWTAB_SEARCH_CHANGED_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../channels.js'
 import type { BackgroundStore, PageBackground } from './background-store.js'
 import type { FeaturedState } from './featured-state.js'
 import type { FeaturedStore } from './featured-store.js'
@@ -31,8 +31,8 @@ import { createWidgetWatch } from './newtab-widget-watch.js'
 /** The dashboard's grid holds no more than this many tiles. */
 const DASHBOARD_TILES = 24
 
-/** What the page needs of this profile's Featured choices to draw the row. */
-export type FeaturedPrefs = Pick<FeaturedState, 'newcomerPin' | 'newcomerName' | 'unpinned' | 'hidden'>
+/** What the page needs to draw this profile's featured apps. */
+export type FeaturedPrefs = Omit<FeaturedState, 'given'>
 
 export type NewTabCommand =
   | { type: 'getBookmarks' }
@@ -43,18 +43,17 @@ export type NewTabCommand =
   | { type: 'askUpdate' }
   | { type: 'getSearch' }
   | { type: 'toggleSearchMode' }
-  | { type: 'hideFeatured'; id: string }
-  | { type: 'unpinFeatured'; id: string }
-  | { type: 'showHiddenFeatured' }
+  | { type: 'arrangeFeatured'; arrangement: unknown }
   | { type: 'navigate'; input: string }
+  | { type: 'openBeside'; input: string }
   | { type: 'getDashboardNotice' }
   | { type: 'tryDashboardAgain' }
   | { type: 'changeDashboard' }
   | NewTabWidgetCommand
 
 function prefsOf (featured: FeaturedStore): FeaturedPrefs {
-  const { newcomerPin, newcomerName, unpinned, hidden } = featured.get()
-  return { newcomerPin, newcomerName, unpinned, hidden }
+  const { given: _given, ...prefs } = featured.get()
+  return prefs
 }
 
 function isFromDashboard (event: IpcMainInvokeEvent, dashboardUrl: string): boolean {
@@ -78,7 +77,7 @@ export function registerNewTabIpc (
   /** What the search box shows of the mode and its engines. Absent, the page draws no switch. */
   search?: NewTabSearch
 ): void {
-  // The dashboards that asked for the picture, its brightness, the update button or the search's engines, to be told when any changes (a page asks for all four).
+  // The dashboards that asked for the picture, its brightness, the featured apps, the update button or the search's engines, to be told when any changes (a page asks for them all).
   // A page that has left the dashboard is dropped.
   const following = new Set<WebContents>()
   const watched = new WeakSet<WebContents>()
@@ -101,6 +100,7 @@ export function registerNewTabIpc (
   }
   background.onChange(() => { tellFollowers(NEWTAB_BACKGROUND_CHANGED_CHANNEL) })
   background.onBrightnessChange(() => { tellFollowers(NEWTAB_BRIGHTNESS_CHANGED_CHANNEL) })
+  featured.onChange(() => { tellFollowers(NEWTAB_FEATURED_CHANGED_CHANNEL) })
   update.onChange(() => { tellFollowers(NEWTAB_UPDATE_CHANGED_CHANNEL) })
   search?.onChange(() => { tellFollowers(NEWTAB_SEARCH_CHANGED_CHANNEL) })
   const widgetWatch = createWidgetWatch(dashboardUrl, widgets)
@@ -140,16 +140,11 @@ export function registerNewTabIpc (
           search?.toggle()
           return undefined
         case 'getFeatured':
+          follow(event.sender)
           return prefsOf(featured)
-        case 'hideFeatured':
-          if (typeof command.id === 'string') featured.hide(command.id)
-          return prefsOf(featured)
-        case 'unpinFeatured':
-          if (typeof command.id === 'string') featured.unpin(command.id)
-          return prefsOf(featured)
-        case 'showHiddenFeatured':
-          featured.showHidden()
-          return prefsOf(featured)
+        case 'arrangeFeatured':
+          featured.arrange(command.arrangement)
+          return undefined
         case 'getDashboardNotice':
           return dashboard()?.notice() ?? null
         case 'tryDashboardAgain': {
@@ -181,6 +176,17 @@ export function registerNewTabIpc (
           // tab navigates itself, nothing else.
           const found = windows.findTab(event.sender)
           if (found !== null) found.window.tabs.navigate(found.tabId, command.input)
+          return undefined
+        }
+        case 'openBeside': {
+          // Behind the tab that asked and with its tunnel choice: a fresh tab, then the navigation the address bar would make. With no room for a
+          // tab, `createTab` answers the one in front, which must not be navigated in its place.
+          const found = windows.findTab(event.sender)
+          if (found === null || typeof command.input !== 'string') return undefined
+          const { tabs } = found.window
+          const front = tabs.getState().activeTabId
+          const made = tabs.createTab(undefined, false, undefined, tabs.record(found.tabId)?.tunnelChoice)
+          if (made !== '' && made !== front) tabs.navigate(made, command.input)
           return undefined
         }
       }

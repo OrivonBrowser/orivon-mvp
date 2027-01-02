@@ -8,13 +8,10 @@ import { catalogueSource, FEATURED_CATALOGUE_ID, featuredFeed } from '../builtin
 const shipped = JSON.parse(readFileSync(new URL('../../../renderer/newtab/featured/featured.json', import.meta.url), 'utf8')) as Array<{ id: string, name: string, url: string }>
 
 describe('the built-in catalogue', () => {
-  it('lists the apps Orivon Featured ships, in its order, at the names they open at', () => {
-    expect(FEATURED_APPS.map((app) => [app.id, app.name])).toEqual(shipped.map((app) => [app.id, app.name]))
-    expect(featuredFeed().entries.map((entry) => `ipfs://${entry.address}`)).toEqual(shipped.map((app) => app.url))
-  })
-
-  it('names each app by the host of the address Featured opens it at', () => {
-    expect(FEATURED_APPS.map((app) => [app.id, app.host])).toEqual(shipped.map((app) => [app.id, new URL(app.url).host]))
+  it('lists apps the new tab features, under the same id and name and at the address the new tab opens', () => {
+    const onNewTab = new Map(shipped.map((app) => [app.id, [app.name, new URL(app.url).host]]))
+    for (const app of FEATURED_APPS) expect(onNewTab.get(app.id), app.id).toEqual([app.name, app.host])
+    expect(featuredFeed().entries.map((entry) => entry.address)).toEqual(FEATURED_APPS.map((app) => app.host))
   })
 
   it('has the Orivon Store at store.orivon.eth, and the apps not moved at their orivonstack.eth names', () => {

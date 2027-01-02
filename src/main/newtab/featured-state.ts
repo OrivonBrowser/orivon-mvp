@@ -1,23 +1,38 @@
-// What a profile chose about the "Orivon Featured" row: the app a new profile was given first, the entries it
-// unpinned and the ones it hid. Pure functions over a plain value; `featured-store.ts` keeps it on disk. A tile is named
-// by its key: an app's id (the name label of its `.orivonstack.eth` address), or the full address of any other app.
+// What a profile chose about the featured apps of the new tab: the dock and the Home grid as the person arranged them, the apps they hid, and the
+// app a new profile was given first. Pure functions over a plain value; `featured-store.ts` keeps it on disk. An app is named
+// by its key: an app's id, or the full address of any other app.
 
-export interface FeaturedState {
-  /** The app shown first because the profile was given it; null once the person removed it, or when none was given. */
-  readonly newcomerPin: string | null
-  /** What to call the pinned app when it is not among the shipped entries; null shows the key. */
-  readonly newcomerName: string | null
-  /** A pin was given once. It is never given again, not even after the person removed it. */
-  readonly given: boolean
-  readonly unpinned: readonly string[]
+/** One app, or a folder of them. */
+export type FeaturedItem = { readonly app: string } | { readonly name: string, readonly apps: readonly string[] }
+
+/** What the person arranged, and the new tab draws. A place on Home counts columns from the middle of the window, so x may be negative. */
+export interface FeaturedArrangement {
+  /** Null while the person never changed anything: the page then shows the dock the build ships. */
+  readonly dock: readonly FeaturedItem[] | null
+  readonly home: ReadonlyArray<FeaturedItem & { readonly x: number, readonly y: number }>
   readonly hidden: readonly string[]
 }
 
-export const EMPTY_STATE: FeaturedState = { newcomerPin: null, newcomerName: null, given: false, unpinned: [], hidden: [] }
+export interface FeaturedState extends FeaturedArrangement {
+  /** The app this profile was given first; it stays named here after the person took it out of their dock. */
+  readonly newcomerPin: string | null
+  /** What to call that app when it is not among the shipped entries; null shows the key. */
+  readonly newcomerName: string | null
+  /** An app was given once. None is ever given again. */
+  readonly given: boolean
+}
+
+export const EMPTY_STATE: FeaturedState = { newcomerPin: null, newcomerName: null, given: false, dock: null, home: [], hidden: [] }
 
 const FILE_VERSION = 1
 const MAX_KEY_LENGTH = 2048
 const MAX_KEYS = 500
+/** More than any window shows; a page that sends more keeps the first. */
+const MAX_DOCK = 40
+const MAX_HOME = 300
+const MAX_FOLDER = 100
+const MAX_PLACE = 200
+const MAX_NAME_LENGTH = 40
 const SLUG = /^[a-z0-9-]{1,63}$/
 const ORIVON_NAME = /^ipfs:\/\/([a-z0-9-]{1,63})\.orivonstack\.eth\/?$/
 
@@ -36,60 +51,63 @@ export function appKey (appIdOrUrl: string): string | null {
   }
 }
 
-function added (list: readonly string[], key: string): readonly string[] {
-  return list.includes(key) ? list : [...list, key].slice(-MAX_KEYS)
-}
-
-const MAX_NAME_LENGTH = 40
-
-/** A name to show for an app: printable text of a modest length, else null. */
+/** A name to show: printable text of a modest length, else null. */
 function displayName (name: unknown): string | null {
   if (typeof name !== 'string') return null
   const text = name.replace(/\p{C}/gu, '').trim()
   return text === '' || text.length > MAX_NAME_LENGTH ? null : text
 }
 
-/** Gives the profile its newcomer pin. Does nothing once one was given (shown, or removed by the person), or for text that is no app. */
+/** Gives the profile its first app, at the start of its dock. Does nothing once one was given, whether the person kept it or removed it, or for text that is no app. */
 export function giveNewcomerPin (state: FeaturedState, appIdOrUrl: string, name?: string): FeaturedState {
   const key = appKey(appIdOrUrl)
   if (key === null || state.given) return state
-  return { ...state, newcomerPin: key, newcomerName: displayName(name), given: true }
+  const dock = state.dock === null ? null : [{ app: key }, ...state.dock.filter((item) => !('app' in item) || item.app !== key)]
+  return { ...state, newcomerPin: key, newcomerName: displayName(name), given: true, dock }
 }
 
-/** The pin and its name after `key` is removed from the row: gone when it was the pin, as they were otherwise. */
-function withoutPin (state: FeaturedState, key: string): Pick<FeaturedState, 'newcomerPin' | 'newcomerName'> {
-  return state.newcomerPin === key ? { newcomerPin: null, newcomerName: null } : { newcomerPin: state.newcomerPin, newcomerName: state.newcomerName }
+const listOf = (value: unknown): readonly unknown[] => Array.isArray(value) ? value as unknown[] : []
+
+function keysOf (value: unknown, most: number): string[] {
+  const keys = listOf(value).filter((item): item is string => typeof item === 'string' && appKey(item) === item)
+  return [...new Set(keys)].slice(0, most)
 }
 
-/** Hides a tile. A hidden newcomer pin is removed for good. */
-export function hideTile (state: FeaturedState, id: string): FeaturedState {
-  const key = appKey(id)
-  return key === null ? state : { ...state, ...withoutPin(state, key), hidden: added(state.hidden, key) }
+function itemOf (value: unknown): FeaturedItem | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { app, name, apps } = value as Record<string, unknown>
+  if (typeof app === 'string') return appKey(app) === app ? { app } : null
+  const keys = keysOf(apps, MAX_FOLDER)
+  return keys.length === 0 ? null : { name: displayName(name) ?? 'Folder', apps: keys }
 }
 
-/** Unpins a tile: it stays in the row at its place among the rest. An unpinned newcomer pin is removed for good. */
-export function unpinTile (state: FeaturedState, id: string): FeaturedState {
-  const key = appKey(id)
-  return key === null ? state : { ...state, ...withoutPin(state, key), unpinned: added(state.unpinned, key) }
+const placeOf = (value: unknown, least: number): number | null => typeof value === 'number' && Number.isInteger(value) && value >= least && value <= MAX_PLACE ? value : null
+
+/** The arrangement out of a page's message or a file. Anything that is not one is dropped, piece by piece: a page is not trusted and a person can edit the file. */
+export function readArrangement (value: unknown): FeaturedArrangement {
+  const record = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  return {
+    dock: Array.isArray(record['dock']) ? listOf(record['dock']).flatMap((each) => itemOf(each) ?? []).slice(0, MAX_DOCK) : null,
+    home: listOf(record['home']).flatMap((each) => {
+      const item = itemOf(each)
+      if (item === null) return []
+      const { x, y } = each as Record<string, unknown>
+      const [column, row] = [placeOf(x, -MAX_PLACE), placeOf(y, 0)]
+      return column === null || row === null ? [] : [{ ...item, x: column, y: row }]
+    }).slice(0, MAX_HOME),
+    hidden: keysOf(record['hidden'], MAX_KEYS)
+  }
 }
 
-/** Brings every hidden tile back. A removed newcomer pin stays removed. */
-export function showHidden (state: FeaturedState): FeaturedState {
-  return state.hidden.length === 0 ? state : { ...state, hidden: [] }
-}
+/** The state with the arrangement a page sent. */
+export const arrange = (state: FeaturedState, sent: unknown): FeaturedState => ({ ...state, ...readArrangement(sent) })
 
-function keysOf (value: unknown): string[] {
-  if (!Array.isArray(value)) return []
-  const keys = (value as unknown[]).flatMap((item) => typeof item === 'string' && appKey(item) === item ? [item] : [])
-  return keys.slice(-MAX_KEYS)
-}
-
-/** The state out of a parsed file; anything that is not what this version wrote is dropped, since a person can edit the file. */
+/** The state out of a parsed file. */
 export function parseState (parsed: unknown): FeaturedState {
   const record = typeof parsed === 'object' && parsed !== null ? parsed as Record<string, unknown> : {}
   if (record['version'] !== FILE_VERSION) return EMPTY_STATE
   const pin = typeof record['newcomerPin'] === 'string' && appKey(record['newcomerPin']) === record['newcomerPin'] ? record['newcomerPin'] : null
-  return { newcomerPin: pin, newcomerName: pin === null ? null : displayName(record['newcomerName']), given: record['given'] === true || pin !== null, unpinned: keysOf(record['unpinned']), hidden: keysOf(record['hidden']) }
+  return { newcomerPin: pin, newcomerName: pin === null ? null : displayName(record['newcomerName']), given: record['given'] === true || pin !== null, ...readArrangement(record) }
 }
 
 export function serializeState (state: FeaturedState): string {

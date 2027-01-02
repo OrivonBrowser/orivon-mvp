@@ -1,9 +1,10 @@
-// Widgets on Orivon's own new tab, in the real shell. Under Featured the new tab has a "Widgets" row: while the person added none it
-// says how to add one; a widget they add (here through the developer-only hook, since a loopback site's manifest cannot be read;
+// Widgets on Orivon's own new tab, in the real shell. They have a screen of their own, left of Home, which is there only while the person has
+// one; a widget they add (here through the developer-only hook, since a loopback site's manifest cannot be read;
 // the question that adds one from a site's popover is e2e-widget-add.test.ts) appears at once in a cell with its name and its site,
-// and the widget's own page is laid as a view directly over the empty place in that cell, in the cell's rectangle, running as its
-// site. A second widget takes the other column. The cell's menu moves a widget one place down or up and removes it: the views follow
-// the cells (also when the page scrolls or the window is resized), and a removed widget's view is closed and its row is gone from the registry. The page can name no row but a widget, and
+// and, once its screen is looked at, the widget's own page is laid as a view directly over the empty place in that cell, in the cell's rectangle, running as its
+// site. A second widget stands beside the first. The cell's menu moves a widget one place down or up and removes it: the views follow
+// the cells (also when the screen scrolls or the window is resized) and leave while something opens over the page, and a removed widget's view is closed and its row is gone
+// from the registry. The page can name no row but a widget, and
 // the views end with the page. Compositing cannot be seen under xvfb, so the spec reads the window's children in stacking order and
 // their bounds. The site is the fixture of test/apps/integrations/widget-fixture/.
 //
@@ -20,8 +21,6 @@ import { registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { CLOCK, WEATHER, addWidget, addressesStarting, clipped, inContents, stackOf, widgetSiteRoutes } from './widget-support.js'
 import type { Box } from './widget-support.js'
-
-const EMPTY_WORDS = "No widgets yet. Web3sites can offer widgets: add one from the site's info panel."
 
 let app: ElectronApplication
 let chrome: Page
@@ -128,6 +127,12 @@ async function widgetPages (): Promise<string[]> {
   return (await addressesStarting(app, prefix())).sort()
 }
 
+/** Goes to the Widgets screen, and waits until it stands still there. */
+async function showWidgets (page: Page): Promise<void> {
+  await page.locator('.screen-name[data-name="Widgets"]').click()
+  expect(await waitFor(async () => await page.locator('#widgets-section').evaluate((section) => Math.abs(section.getBoundingClientRect().left) < 1), 10_000), 'the Widgets screen is in front').toBe(true)
+}
+
 async function pressMenu (page: Page, id: string, act: 'up' | 'down' | 'remove'): Promise<void> {
   const cell = page.locator(`#widgets-grid .widget[data-id="${id}"]`)
   await cell.locator('.widget-menu-button').click()
@@ -135,17 +140,12 @@ async function pressMenu (page: Page, id: string, act: 'up' | 'down' | 'remove')
   await cell.locator(`[data-act="${act}"]`).click()
 }
 
-it('[app:new-tab-shows-added-widgets] the new tab says how to add a widget while there are none', async () => {
+it('[app:new-tab-shows-added-widgets] the new tab has no Widgets screen while there are none', async () => {
   const page = await newTab()
   tabAt = await page.evaluate(() => location.href)
-  expect(await page.locator('#widgets-section').isVisible()).toBe(true)
-  expect(await page.locator('#widgets-section .tile-section-title').textContent()).toBe('Widgets')
-  expect(await page.locator('#widgets-empty').textContent()).toBe(EMPTY_WORDS)
-  expect(await page.locator('#widgets-empty').isVisible()).toBe(true)
+  expect(await page.locator('#widgets-section').isVisible()).toBe(false)
+  expect(await page.locator('.screen-name').allInnerTexts()).toEqual(['Home', 'All apps'])
   expect(await cells(page)).toEqual([])
-  const featured = await page.locator('#featured-section').boundingBox()
-  const widgets = await page.locator('#widgets-section').boundingBox()
-  expect(widgets!.y, 'the Widgets row lies under Featured').toBeGreaterThan(featured!.y + featured!.height - 1)
   expect((await stackOf(app, tabAt, prefix())).widgets).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -153,10 +153,14 @@ it('[app:new-tab-shows-added-widgets] a widget the person adds appears in a cell
   const page = await newTab()
   expect(await addWidget(app, widgetSite.origin, WEATHER)).toBe(true)
   await waitForCells(page, ['Weather'], 'the open new tab draws the widget that was added')
+  // Home stays in front, and the widget's page is not loaded before its screen is looked at.
+  expect(await page.locator('.screen-name[aria-current]').innerText()).toBe('Home')
+  expect(await page.locator('.screen-name').allInnerTexts()).toEqual(['Widgets', 'Home', 'All apps'])
+  expect(await widgetPages()).toEqual([])
+  await showWidgets(page)
   const [cell] = await cells(page)
   expect(cell?.origin, 'the cell names the site').toBe(new URL(widgetSite.origin).host)
   expect(cell?.id).toBe(weatherId())
-  expect(await page.locator('#widgets-empty').isVisible(), 'the words about adding one are gone').toBe(false)
   expect(cell?.body.height, 'the place is as tall as the widget asks, or the usual').toBeGreaterThanOrEqual(180)
   await viewsFollowCells(page, 'one widget')
   const stack = await stackOf(app, tabAt, prefix())
@@ -178,6 +182,15 @@ it('[app:new-tab-shows-added-widgets] a second widget takes the other column, an
   expect(await widgetPages()).toEqual([`${widgetSite.origin}/widgets/clock.html`, `${widgetSite.origin}/widgets/weather.html`])
 }, QA_TEST_TIMEOUT_MS)
 
+/** What opens over the page is never under a widget: its view leaves first, and is back when that closes. */
+it('[app:new-tab-shows-added-widgets] the views leave while All apps is open over them', async () => {
+  const page = await newTab()
+  await page.locator('#dock .dock-all').click()
+  expect(await waitFor(async () => (await stackOf(app, tabAt, prefix())).widgets.length === 0, 10_000), 'no widget view is over the list').toBe(true)
+  await page.keyboard.press('Escape')
+  await viewsFollowCells(page, 'after the list closed')
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:new-tab-shows-added-widgets] the cell\'s menu moves a widget down and up, and the views and the registry follow', async () => {
   const page = await newTab()
   const before = await cells(page)
@@ -197,19 +210,20 @@ it('[app:new-tab-shows-added-widgets] the cell\'s menu moves a widget down and u
   await viewsFollowCells(page, 'after Move up')
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:new-tab-shows-added-widgets] the views follow the cells when the page scrolls and when the window is resized', async () => {
+it('[app:new-tab-shows-added-widgets] the views follow the cells when the screen scrolls and when the window is resized', async () => {
   const page = await newTab()
   const original = await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows()[0]?.getSize() ?? [1280, 800])
   const resize = async (width: number, height: number): Promise<void> => { await app.evaluate(({ BaseWindow }, size) => { BaseWindow.getAllWindows()[0]?.setSize(size[0]!, size[1]!) }, [width, height]) }
   try {
     await resize(900, 520)
     await viewsFollowCells(page, 'after the window got short')
-    expect(await waitFor(async () => await page.evaluate(() => { window.scrollTo(0, document.documentElement.scrollHeight); return window.scrollY }) > 0, 10_000), 'the page can scroll').toBe(true)
+    // Too narrow for two side by side and too short for two rows: the second goes on sideways, and comes in with the scroll.
+    await resize(620, 460)
+    expect(await waitFor(async () => (await cells(page)).length === 2 && (await cells(page))[1]!.body.x > (await cells(page))[0]!.body.x, 10_000), 'the cells are in one row').toBe(true)
+    await viewsFollowCells(page, 'in one row')
+    expect(await waitFor(async () => await page.locator('#widgets-section').evaluate((section) => { section.scrollLeft = section.scrollWidth; return section.scrollLeft }) > 0, 10_000), 'the screen scrolls sideways').toBe(true)
     await viewsFollowCells(page, 'after scrolling')
     expect((await stackOf(app, tabAt, prefix())).widgets.length, 'scrolling brought a widget into the area').toBeGreaterThan(0)
-    await resize(560, 520)
-    expect(await waitFor(async () => (await cells(page)).length === 2 && (await cells(page))[1]!.body.y > (await cells(page))[0]!.body.y, 10_000), 'under 600 px the cells are in one column').toBe(true)
-    await viewsFollowCells(page, 'in one column')
   } finally {
     await resize(original[0]!, original[1]!)
   }
@@ -239,7 +253,7 @@ it('[app:new-tab-shows-added-widgets] the menu opens along the header, closes wi
   expect(await cell.locator('.widget-menu').isVisible()).toBe(false)
   expect(await cell.locator('.widget-menu-button').getAttribute('aria-expanded')).toBe('false')
   await cell.locator('.widget-menu-button').click()
-  await page.locator('.wordmark').click()
+  await page.locator('#widgets-section').click({ position: { x: 4, y: 4 } })
   expect(await cell.locator('.widget-menu').isVisible(), 'a press elsewhere closes it').toBe(false)
 }, QA_TEST_TIMEOUT_MS)
 
@@ -257,7 +271,7 @@ it('[app:new-tab-shows-added-widgets] the page can ask to remove a widget and no
   expect(await titles(page)).toEqual(['Weather', 'Clock'])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:new-tab-shows-added-widgets] Remove takes the widget off the page, closes its view and deletes its row; the last one brings the words back', async () => {
+it('[app:new-tab-shows-added-widgets] Remove takes the widget off the page, closes its view and deletes its row; the last one takes the screen with it', async () => {
   const page = await newTab()
   await pressMenu(page, clockId(), 'remove')
   await waitForCells(page, ['Weather'], 'the removed widget\'s cell is gone')
@@ -270,8 +284,8 @@ it('[app:new-tab-shows-added-widgets] Remove takes the widget off the page, clos
   await waitForCells(page, [], 'the last cell is gone')
   expect(await widgetRows()).toEqual([])
   expect(await waitFor(async () => (await widgetPages()).length === 0 && (await stackOf(app, tabAt, prefix())).widgets.length === 0, 20_000), 'no widget view is left').toBe(true)
-  expect(await page.locator('#widgets-empty').textContent()).toBe(EMPTY_WORDS)
-  expect(await page.locator('#widgets-empty').isVisible()).toBe(true)
+  expect(await page.locator('#widgets-section').isVisible()).toBe(false)
+  expect(await page.locator('.screen-name').allInnerTexts()).toEqual(['Home', 'All apps'])
   expect(await page.evaluate(() => document.activeElement?.id ?? ''), 'with no widget left the keyboard goes to the search box').toBe('search-input')
 }, QA_TEST_TIMEOUT_MS)
 
@@ -279,6 +293,7 @@ it('[app:new-tab-shows-added-widgets] the views end when the tab leaves the new 
   const page = await newTab()
   expect(await addWidget(app, widgetSite.origin, WEATHER)).toBe(true)
   await waitForCells(page, ['Weather'], 'a widget is added again')
+  await showWidgets(page)
   await viewsFollowCells(page, 'before leaving')
   await visit(app, chrome, `${other.origin}/`)
   expect(await waitFor(async () => (await widgetPages()).length === 0 && (await stackOf(app, `${other.origin}/`, prefix())).widgets.length === 0, 20_000), 'the widget view ended with the new tab\'s page').toBe(true)
