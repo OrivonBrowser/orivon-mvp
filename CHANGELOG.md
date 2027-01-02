@@ -68,6 +68,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 - **`wasix-program-is-the-file-argv0-names`**, **`sqlite-writer-gets-its-turn`**: new; what a program, and an app with an SQLite database, may count on. **`site-program-input-device`**: reworded, what a gamepad reported before it was unplugged is still read. Apps change nothing. Recheck: none.
 - **`tls-server-takes-sni-callback`**, **`page-sync-fs-writes-land`**: both say what every app has, and no longer what an app with an `orivon-shim` older than the one Orivon carries is refused. Apps change nothing. Recheck: none.
 - **`page-loads-while-an-extension-is-busy`**: new. Requests made while an extension answers nothing wait for its blocking `webRequest` listeners 10 seconds in all, where each waited 10 seconds. Apps change nothing. Recheck: none.
+- **`napi-rs-package-runs-in-a-page`**: new; what an app that uses such a package may count on with `orivon-shim` 0.17.3 or later. Apps change nothing. Recheck: none.
 
 ## [0.2.2] - 2026-12-31
 
