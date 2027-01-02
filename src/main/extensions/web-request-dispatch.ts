@@ -24,8 +24,9 @@ import type { ApiEvent } from './api/api-types.js'
  * partition stamp and the granted-origin CSP), which no listener may undo. */
 export const WEB_REQUEST_ORDER = 1100
 
-/** How long a blocking request waits for the listeners it asked. A listener
- * that has not answered by then is taken to have no opinion. */
+/** How long a blocking request waits for the listeners it asked, and how long
+ * a page or worker may answer nothing before no request waits for it. A
+ * listener that has not answered by then is taken to have no opinion. */
 export const BLOCKING_REPLY_TIMEOUT_MS = 10_000
 
 /** The channel an extension's page or worker hears `webRequest.dispatch` on. */
@@ -60,6 +61,16 @@ interface Pending {
   readonly host: DispatchHost
   readonly listenerId: number
   readonly settle: (response: unknown, answered: boolean) => void
+}
+
+/** How long a page or worker has answered nothing. */
+interface Silence {
+  readonly extensionId: string
+  /** The requests that wait for it: silence counts only while there are some. */
+  waiting: number
+  since: number
+  /** It lasted the whole wait: each request is still sent, so that an answer shows that the page is back, and none waits. */
+  full: boolean
 }
 
 export interface WebRequestDispatcherDeps {
@@ -105,6 +116,7 @@ export function createWebRequestDispatcher (deps: WebRequestDispatcherDeps): Web
   const handles = new Map<OwnerEvent, WebRequestHandlerHandle>()
   const pending = new Map<number, Pending>()
   const watchedHosts = new WeakSet<object>()
+  const silences = new WeakMap<DispatchHost, Silence>()
   const warned = new Set<string>()
   let nextDispatchId = 1
 
@@ -124,8 +136,9 @@ export function createWebRequestDispatcher (deps: WebRequestDispatcherDeps): Web
     }
   }
 
-  /** Forgets `host`'s registrations that `drops` picks (all of them by default), and the answers still awaited from them. */
+  /** Forgets `host`'s registrations that `drops` picks (all of them by default), the answers still awaited from them, and its silence. */
   function dropHost (host: DispatchHost, drops: (entry: Registration) => boolean = () => true): void {
+    silences.delete(host)
     const dropped = registrations.filter((entry) => entry.host === host && drops(entry))
     if (dropped.length === 0) return
     registrations = registrations.filter((entry) => !dropped.includes(entry))
@@ -187,28 +200,52 @@ export function createWebRequestDispatcher (deps: WebRequestDispatcherDeps): Web
     }
   }
 
+  function silenceOf ({ host, extensionId }: Registration): Silence {
+    const known = silences.get(host)
+    if (known !== undefined) return known
+    const silence: Silence = { extensionId, waiting: 0, since: 0, full: false }
+    silences.set(host, silence)
+    return silence
+  }
+
   function ask (entry: Registration, details: unknown): Promise<Reply | undefined> {
+    const { extensionId, host, listenerId, installedAt } = entry
     return new Promise((resolve) => {
       const dispatchId = nextDispatchId++
-      const timer = setTimeout(() => {
-        pending.delete(dispatchId)
-        warnOnce(entry.extensionId, `a blocking listener did not answer within ${String(timeoutMs / 1000)} s`)
+      const silence = silenceOf(entry)
+      if (!send(entry, dispatchId, details) || silence.full) {
         resolve(undefined)
-      }, timeoutMs)
-      pending.set(dispatchId, {
-        extensionId: entry.extensionId,
-        host: entry.host,
-        listenerId: entry.listenerId,
-        settle: (response, answered) => {
-          clearTimeout(timer)
-          resolve(answered ? { extensionId: entry.extensionId, installedAt: entry.installedAt, response } : undefined)
-        }
-      })
-      if (!send(entry, dispatchId, details)) {
-        pending.delete(dispatchId)
-        clearTimeout(timer)
-        resolve(undefined)
+        return
       }
+      const askedAt = performance.now()
+      if (silence.waiting++ === 0) silence.since = askedAt
+      let timer: ReturnType<typeof setTimeout>
+      const end = (reply: Reply | undefined): void => {
+        clearTimeout(timer)
+        silence.waiting--
+        resolve(reply)
+      }
+      // An answer given meanwhile moved `since`, so a timer that fires looks again at what is left.
+      const waitOn = (): void => {
+        const now = performance.now()
+        const silentMs = now - silence.since
+        const leftMs = timeoutMs - Math.max(now - askedAt, silentMs)
+        if (leftMs > 0) {
+          timer = setTimeout(waitOn, leftMs)
+          return
+        }
+        silence.full = silentMs >= timeoutMs
+        pending.delete(dispatchId)
+        warnOnce(extensionId, `a blocking listener did not answer within ${String(timeoutMs / 1000)} s`)
+        end(undefined)
+      }
+      pending.set(dispatchId, {
+        extensionId,
+        host,
+        listenerId,
+        settle: (response, answered) => { end(answered ? { extensionId, installedAt, response } : undefined) }
+      })
+      waitOn()
     })
   }
 
@@ -313,7 +350,13 @@ export function createWebRequestDispatcher (deps: WebRequestDispatcherDeps): Web
     },
 
     reply (event, dispatchId, response) {
-      if (typeof dispatchId !== 'number') return
+      if (typeof dispatchId !== 'number' || event.sender === undefined) return
+      // The answer to a request that went on without it counts too: it shows that the page is back.
+      const silence = silences.get(event.sender)
+      if (silence?.extensionId === event.extension.id) {
+        silence.since = performance.now()
+        silence.full = false
+      }
       const entry = pending.get(dispatchId)
       if (entry === undefined || entry.extensionId !== event.extension.id || entry.host !== event.sender) return
       pending.delete(dispatchId)
